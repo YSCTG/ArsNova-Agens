@@ -1706,6 +1706,47 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         card.addView(head);
 
+        // APK 单独给一排按钮：卡片上如果只有"点标题打开"，用户根本不知道能装
+        if (lower.endsWith(".apk")) {
+            LinearLayout apkRow = new LinearLayout(this);
+            apkRow.setOrientation(LinearLayout.HORIZONTAL);
+            LinearLayout.LayoutParams arp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            arp.topMargin = dp(8);
+
+            TextView inst = new TextView(this);
+            inst.setText("安装 APK");
+            inst.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            inst.setTextColor(getColor(R.color.accent));
+            inst.setPadding(dp(14), dp(7), dp(14), dp(7));
+            inst.setBackgroundResource(R.drawable.bg_chip);
+            inst.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    String err = Apks.install(MainActivity.this, f);
+                    if (err != null) toast(err);
+                }
+            });
+            apkRow.addView(inst);
+
+            TextView share = new TextView(this);
+            share.setText("分享");
+            share.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            share.setTextColor(getColor(R.color.label_secondary));
+            share.setPadding(dp(14), dp(7), dp(14), dp(7));
+            share.setBackgroundResource(R.drawable.bg_chip);
+            LinearLayout.LayoutParams slp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            slp.leftMargin = dp(8);
+            share.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    String err = Apks.share(MainActivity.this, f);
+                    if (err != null) toast(err);
+                }
+            });
+            apkRow.addView(share, slp);
+            card.addView(apkRow, arp);
+        }
+
         final LinearLayout body = new LinearLayout(this);
         body.setOrientation(LinearLayout.VERTICAL);
         body.setVisibility(View.GONE);
