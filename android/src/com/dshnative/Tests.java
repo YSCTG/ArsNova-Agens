@@ -107,6 +107,13 @@ public final class Tests {
             total += 4; fails.add("桌面索引用例异常 " + t);
         }
 
+        // ---- 停止原因文案：不能把看门狗说成"你按了停止" ----
+        total++; if (!Agent.stopNote("user").contains("你按了停止")) fails.add("用户停止文案不对");
+        total++; String wt = Agent.stopNote("watchdog-tool:sh");
+        if (!wt.contains("sh") || wt.contains("你按了停止")) fails.add("工具超时文案不对");
+        total++; String wi = Agent.stopNote("watchdog-idle");
+        if (!wi.contains("150 秒") || wi.contains("你按了停止")) fails.add("空转文案不对");
+
         // ---- 崩溃日志挑拣：优先 FATAL，不刷屏 ----
         total++; String ch = ApkBuilder.crashHint(
                 "I/x: 普通行\nE/AndroidRuntime: FATAL EXCEPTION: main\n  at demo.Crashme.onCreate");
