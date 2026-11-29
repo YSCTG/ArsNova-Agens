@@ -936,6 +936,22 @@ public class SettingsActivity extends Activity {
         }
     }
 
+
+
+    /** 声明式宿主动作（设置页能接的那些）。 */
+    private final ExtRenderer.HostActions settingsHostActions = new ExtRenderer.HostActions() {
+        @Override public void onHostAction(String name, JSONObject data) {
+            if (Builtins.ACTION_FILES.equals(name)) {
+                try {
+                    startActivity(new android.content.Intent(SettingsActivity.this,
+                            FilesActivity.class));
+                } catch (Throwable t) {
+                    toast("打不开：" + t.getMessage());
+                }
+            }
+        }
+    };
+
     private void build() {
         runPendingImport();
         final int keepY = scrollView == null ? 0 : scrollView.getScrollY();
@@ -1116,6 +1132,15 @@ public class SettingsActivity extends Activity {
             }
         }
         LinearLayout addCard = card();
+        actionRow(addCard, "重载插件", "改完插件文件不用重启 App，点这里重扫并刷新界面",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        int n = Plugin.reload(SettingsActivity.this);
+                        toast("已重载 " + n + " 个插件");
+                        build();
+                    }
+                });
+        divider(addCard);
         actionRow(addCard, "装示例 .dshp", "写一个能跑的完整例子到 plugins/；长按已有插件可卸载", new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String err = Plugin.installSample(SettingsActivity.this);
@@ -1294,6 +1319,25 @@ public class SettingsActivity extends Activity {
         });
 
         // 关于
+        // 扩展点驱动的设置项：内置的与插件的走同一个渲染器
+        ExtRenderer.setHost(settingsHostActions);
+        Builtins.registerOnce();
+        for (Plugin p : Plugin.installed(this)) {
+            if (Plugin.isOn(this, p.id)) p.registerContributions(this);
+        }
+        int extCount = Ext.list(Ext.SETTINGS).size();
+        if (extCount > 0) {
+            section("插件贡献 · " + extCount);
+            final LinearLayout extCard = card();
+            ExtRenderer.render(this, extCard, Ext.SETTINGS,
+                    new ExtRenderer.RowFactory() {
+                        @Override public void make(LinearLayout parent, String label,
+                                                   String sub, View.OnClickListener click) {
+                            actionRow(parent, label, sub, click);
+                        }
+                    }, true);   // 卡片内的行之间要有分隔线
+        }
+
         section("关于");
         LinearLayout aboutCard = card();
         actionRow(aboutCard, "DSH Native " + versionName(),

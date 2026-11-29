@@ -251,6 +251,10 @@ public class MainActivity extends Activity implements Agent.Listener {
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
         getWindow().setBackgroundDrawableResource(R.color.bg_base);
         setContentView(withDrawer(buildUi()));
+        Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
+        ExtRenderer.setHost(hostActions);
+        Builtins.registerOnce();          // 内置贡献只注册一次（幂等）
+        registerPluginContributions();    // 已启用的插件把贡献注册进来
         initSession();
         refreshBalance();
         if (migratedNote != null) note(migratedNote);
@@ -3372,6 +3376,37 @@ public class MainActivity extends Activity implements Agent.Listener {
         return t;
     }
 
+
+    /**
+     * 内置侧栏条目也注册成"贡献"，走和插件同一条渲染路径。
+     * 这样扩展点不是给插件开的旁路，而是侧栏的唯一来源。
+     */
+
+
+    /** 已启用的插件把贡献注册进扩展点（幂等：按插件先清后注册）。 */
+    private void registerPluginContributions() {
+        for (Plugin p : Plugin.installed(this)) {
+            if (Plugin.isOn(this, p.id)) p.registerContributions(this);
+        }
+    }
+
+    /** 声明式"宿主动作"落到页面功能上：贡献不持有 Activity，靠这里分发。 */
+    private final ExtRenderer.HostActions hostActions = new ExtRenderer.HostActions() {
+        @Override public void onHostAction(String name, JSONObject data) {
+            if (Builtins.ACTION_SEARCH.equals(name)) {
+                showSessionSearch();
+            } else if (Builtins.ACTION_WORKSPACE.equals(name)) {
+                showWorkspaceSheet();
+            } else if (Builtins.ACTION_FILES.equals(name)) {
+                try {
+                    startActivity(new android.content.Intent(MainActivity.this, FilesActivity.class));
+                } catch (Throwable t) {
+                    toast("打不开文件页：" + t.getMessage());
+                }
+            }
+        }
+    };
+
     private void refreshDrawer() {
         if (drawerBody == null) return;
         drawerBody.removeAllViews();
@@ -3379,13 +3414,14 @@ public class MainActivity extends Activity implements Agent.Listener {
         drawerBody.addView(newSessionButton());
 
         drawerBody.addView(sectionLabel("工作区 · " + Workspaces.current(this).name));
-        drawerBody.addView(drawerRow("搜索会话", "在标题和正文里找", new View.OnClickListener() {
-            @Override public void onClick(View v) { closeDrawer(); showSessionSearch(); }
-        }));
-        drawerBody.addView(drawerRow("⇄  切换 / 新建工作区", null,
-                new View.OnClickListener() {
-            @Override public void onClick(View v) { closeDrawer(); showWorkspaceSheet(); }
-        }));
+        // 侧栏条目全部来自扩展点：内置的和插件的走同一个渲染器
+        ExtRenderer.render(this, drawerBody, Ext.SIDEBAR,
+                new ExtRenderer.RowFactory() {
+                    @Override public void make(LinearLayout parent, String label,
+                                               String sub, View.OnClickListener click) {
+                        parent.addView(drawerRow(label, sub, click));
+                    }
+                }, false);
 
         drawerBody.addView(sectionLabel("历史会话 · 长按置顶 / 删除"));
         List<Session> all = Session.list(this, Workspaces.currentId(this));

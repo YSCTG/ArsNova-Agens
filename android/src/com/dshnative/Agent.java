@@ -255,6 +255,18 @@ public final class Agent {
             }
         } catch (Throwable ignored) {}
 
+        // 扩展点 prompt：内置的与插件贡献的说明统一拼进来
+        try {
+            Builtins.registerOnce();
+            for (Plugin pl : Plugin.installed(ctx)) {
+                if (Plugin.isOn(ctx, pl.id)) pl.registerContributions(ctx);
+            }
+            String extPrompt = Ext.promptText();
+            if (!extPrompt.isEmpty()) {
+                sys = sys + "\n\n## 补充说明（由扩展点提供）" + extPrompt + "\n";
+            }
+        } catch (Throwable ignored) {}
+
         if (Plugin.isOn(ctx, "builtin.skills")) {
             String cat = Skill.catalog(ctx);
             if (!cat.isEmpty()) {
@@ -1367,7 +1379,15 @@ public final class Agent {
             String pr = Plugin.call(ctx, plugins, name, a, new Plugin.Gate() {
                 @Override public boolean allow(String cap, String target) { return gate(cap, target); }
             });
-            if (pr != null) return pr;
+            if (pr != null) {
+                // 插件返回"要渲染的界面"时画成卡片，再给模型一句文本结果
+                if (pr.startsWith(Plugin.RENDER_PREFIX)) {
+                    String html = pr.substring(Plugin.RENDER_PREFIX.length());
+                    listener.onRender(html, null);
+                    return "已把插件生成的界面渲染成卡片（" + html.length() + " 字符 HTML）";
+                }
+                return pr;
+            }
             // 插件市场的工具：mkt_<插件id>_<工具名>
             if (name != null && name.startsWith(Market.PREFIX)) {
                 return Market.run(ctx, name, a, 60);
