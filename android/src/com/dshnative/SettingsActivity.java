@@ -1149,6 +1149,36 @@ public class SettingsActivity extends Activity {
             }
         });
 
+        // Python 包索引（给 py_install 装依赖用）
+        section("Python 包索引");
+        LinearLayout indexCard = card();
+        String idxNow = getSharedPreferences("dshnative", MODE_PRIVATE)
+                .getString("py_index", PyDeps.DEFAULT_INDEX);
+        actionRow(indexCard, idxNow, "py_install 从这里找纯 Python 轮子（点按更换）",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        final String[][] choices = {
+                                {"PyPI（官方）", PyDeps.DEFAULT_INDEX},
+                                {"清华镜像", "https://pypi.tuna.tsinghua.edu.cn/simple"},
+                                {"阿里云镜像", "https://mirrors.aliyun.com/pypi/simple"},
+                                {"恢复默认", PyDeps.DEFAULT_INDEX},
+                        };
+                        String[] labels = new String[choices.length];
+                        for (int i = 0; i < choices.length; i++) labels[i] = choices[i][0];
+                        new android.app.AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
+                                .setTitle("Python 包索引")
+                                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
+                                    @Override public void onClick(android.content.DialogInterface d, int which) {
+                                        getSharedPreferences("dshnative", MODE_PRIVATE).edit()
+                                                .putString("py_index", choices[which][1]).apply();
+                                        toast("已设为 " + choices[which][0]);
+                                        build();
+                                    }
+                                })
+                                .show();
+                    }
+                });
+
         // 推理等级
         section("推理等级");
         LinearLayout thinkCard = card();

@@ -49,6 +49,11 @@ public final class Ext {
      * 但"按角色/内容给消息加注记"是插件真正想要的，也足够安全。
      */
     public static final String MESSAGE = "message";
+    /**
+     * 工具卡片样式：插件可以改某个工具卡的文案/图标/颜色。
+     * 只覆盖样式，不替换布局——布局仍然由 {@link ToolCard} 掌握。
+     */
+    public static final String TOOLSTYLE = "toolstyle";
 
     /** 宿主需要为一个贡献渲染什么。 */
     public static final class Contribution {
@@ -166,7 +171,7 @@ public final class Ext {
         JSONObject con = manifest == null ? null : manifest.optJSONObject("contributes");
         if (con == null) return 0;
         int n = 0;
-        for (String point : new String[]{SIDEBAR, SETTINGS, PANEL, TOOL, PROMPT, MESSAGE}) {
+        for (String point : new String[]{SIDEBAR, SETTINGS, PANEL, TOOL, PROMPT, MESSAGE, TOOLSTYLE}) {
             JSONArray arr = con.optJSONArray(point);
             if (arr == null) continue;
             for (int i = 0; i < arr.length(); i++) {
@@ -314,6 +319,16 @@ public final class Ext {
             if (!label.isEmpty()) out.add(label);
         }
         return out;
+    }
+
+
+    /** 查某个工具的卡片样式；没有就返回 null（宿主用内置动词表）。 */
+    public static JSONObject toolStyle(String tool) {
+        if (tool == null) return null;
+        for (Contribution c : list(TOOLSTYLE)) {
+            if (tool.equals(c.data.optString("tool", ""))) return c.data;
+        }
+        return null;
     }
 
 }
