@@ -161,6 +161,21 @@ jobs:
           xcrun simctl io "$DEV" screenshot /tmp/ask.png
           ls -l /tmp/ask.png
 
+          # 7.8) 崩溃日志：先故意崩一次，再启动看它有没有写下来
+          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          sleep 1
+          xcrun simctl launch "$DEV" com.dshnative.mini -crashtest || true
+          sleep 6
+          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          sleep 1
+          CONTAINER=$(xcrun simctl get_app_container "$DEV" com.dshnative.mini data)
+          echo "--- crash.log ---"
+          head -6 "$CONTAINER/Documents/crash.log" 2>/dev/null || echo "(没有 crash.log)"
+          xcrun simctl launch "$DEV" com.dshnative.mini -crashlog || true
+          sleep 3
+          xcrun simctl io "$DEV" screenshot /tmp/crashlog.png
+          ls -l /tmp/crashlog.png
+
           # 8) 文件浏览 + 任务面板
           xcrun simctl terminate "$DEV" com.dshnative.mini || true
           sleep 1
@@ -195,6 +210,7 @@ jobs:
             /tmp/md.png
             /tmp/files.png
             /tmp/ask.png
+            /tmp/crashlog.png
             /tmp/tasks.png
             /tmp/uitest-screen.png
           if-no-files-found: warn

@@ -4,6 +4,16 @@ import DSHEngine
 // iOS App 入口（Xcode 工程用；Playgrounds 单文件版本用各自的 setLiveView 入口）
 @main
 struct DSHNativeApp: App {
+
+    init() {
+        CrashReporter.install()
+        // CI 用 -crashtest 故意崩一次，验证钩子真写出日志
+        if CommandLine.arguments.contains("-crashtest") {
+            DispatchQueue.main.asyncAfter(deadline: .now() + 1.5) {
+                fatalError("DSHNative 崩溃日志自测")
+            }
+        }
+    }
     // CI 用 `simctl launch ... -selfcheck` 启动时，直接进入自检页
     private let selfCheck = CommandLine.arguments.contains("-selfcheck")
     private let uiDemo = CommandLine.arguments.contains("-uidemo")
@@ -15,6 +25,7 @@ struct DSHNativeApp: App {
     private let filesDemo = CommandLine.arguments.contains("-files")
     private let tasksDemo = CommandLine.arguments.contains("-tasks")
     private let askDemo = CommandLine.arguments.contains("-ask")
+    private let crashLogDemo = CommandLine.arguments.contains("-crashlog")
 
     var body: some Scene {
         WindowGroup {
@@ -24,6 +35,8 @@ struct DSHNativeApp: App {
                 UIDemoView()
             } else if tools {
                 ToolCallView()
+            } else if crashLogDemo {
+                CrashLogView()
             } else if askDemo {
                 // 演示 ask_user：进主界面后主动挂起一个提问，界面应弹出输入框
                 RootTabs()
