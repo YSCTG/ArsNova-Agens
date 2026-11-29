@@ -37,6 +37,8 @@ public final class Plugin {
     public final String version;
     public final List<String> capabilities = new ArrayList<>();
     public final JSONArray tools = new JSONArray();
+    /** 插件自带的技能（skills 数组）。.dshp 目录里的 skills/*.md 也会被装进来。 */
+    public final JSONArray skills = new JSONArray();
     public final File dir;
 
     private Plugin(File dir, JSONObject manifest) {
@@ -48,6 +50,13 @@ public final class Plugin {
         if (caps != null) {
             for (int i = 0; i < caps.length(); i++) capabilities.add(caps.optString(i));
         }
+        JSONArray sk = manifest.optJSONArray("skills");
+        if (sk != null) {
+            for (int i = 0; i < sk.length(); i++) {
+                JSONObject o = sk.optJSONObject(i);
+                if (o != null) skills.put(o);
+            }
+        }
         JSONArray ts = manifest.optJSONArray("tools");
         if (ts != null) {
             for (int i = 0; i < ts.length(); i++) {
@@ -55,6 +64,20 @@ public final class Plugin {
                 if (t != null) tools.put(t);
             }
         }
+    }
+
+
+    /** 所有已装插件带来的技能（会被 Skill.all 合并进目录）。 */
+    public static List<JSONObject> allSkills(Context c) {
+        List<JSONObject> out = new ArrayList<>();
+        for (Plugin p : installed(c)) {
+            if (!isOn(c, p.id)) continue;      // 开关关掉就不进目录
+            for (int i = 0; i < p.skills.length(); i++) {
+                JSONObject o = p.skills.optJSONObject(i);
+                if (o != null) out.add(o);
+            }
+        }
+        return out;
     }
 
     public static File root(Context c) {
