@@ -236,6 +236,60 @@ public final class Plugin {
                         String text = read(f);
                         return text.length() > 8000 ? text.substring(0, 8000) + "\n…已截断" : text;
                     }
+                    if ("python".equals(kind)) {
+                        // 差距弥补：让插件能写自己的代码（内嵌 CPython 3.14）
+                        if (!gate.allow("python", p.name)) return "用户拒绝了插件的代码执行请求";
+                        if (!Python.available(c)) {
+                            return "错误：这台设备上没有可用的 Python 运行时";
+                        }
+                        String code = impl.optString("code", "");
+                        if (code.isEmpty()) {
+                            String rel = impl.optString("script", "");
+                            if (rel.isEmpty()) return "错误：python 插件需要 code 或 script";
+                            File f = new File(p.dir == null ? Ws.active(c) : p.dir, rel);
+                            if (!f.isFile()) return "错误：找不到脚本 " + rel;
+                            code = read(f);
+                        }
+                        // 约定：脚本里用 ARGS 这个 dict 拿参数，print 的内容就是返回值
+                        StringBuilder sb = new StringBuilder();
+                        sb.append("import json as _json, os, sys\n");
+                        sb.append("WS = ").append(quote(Ws.active(c).getAbsolutePath())).append("\n");
+                        sb.append("PLUGIN_DIR = ").append(quote(
+                                (p.dir == null ? Ws.active(c) : p.dir).getAbsolutePath())).append("\n");
+                        sb.append("ARGS = _json.loads(").append(quote(args.toString())).append(")\n");
+                        sb.append("def emit(*a):\n");
+                        sb.append("    print(*a, flush=True)\n");
+                        // 工作区内的读写与抓网页：约定只碰 WS 里面的路径
+                        sb.append("def _wp(rel):\n");
+                        sb.append("    p = rel if os.path.isabs(rel) else os.path.join(WS, rel)\n");
+                        sb.append("    ap = os.path.abspath(p)\n");
+                        sb.append("    if not ap.startswith(os.path.abspath(WS)):\n");
+                        sb.append("        raise ValueError('只能读写工作区里的文件: ' + rel)\n");
+                        sb.append("    return ap\n");
+                        sb.append("def read_file(rel, encoding='utf-8'):\n");
+                        sb.append("    with open(_wp(rel), 'r', encoding=encoding) as f:\n");
+                        sb.append("        return f.read()\n");
+                        sb.append("def write_file(rel, text):\n");
+                        sb.append("    p = _wp(rel)\n");
+                        sb.append("    d = os.path.dirname(p)\n");
+                        sb.append("    if d and not os.path.isdir(d): os.makedirs(d)\n");
+                        sb.append("    with open(p, 'w', encoding='utf-8') as f:\n");
+                        sb.append("        f.write(str(text))\n");
+                        sb.append("    return rel\n");
+                        sb.append("def http_get(url, timeout=20):\n");
+                        sb.append("    import urllib.request\n");
+                        sb.append("    req = urllib.request.Request(url, headers={'User-Agent': 'DSHNative'})\n");
+                        sb.append("    with urllib.request.urlopen(req, timeout=timeout) as r:\n");
+                        sb.append("        return r.read().decode('utf-8', 'replace')\n");
+                        sb.append(code).append("\n");
+                        Python.Result r = Python.run(c, sb.toString(), 30000);
+                        String out = r.out == null ? "" : r.out.trim();
+                        if (out.isEmpty()) {
+                            return r.code == 0 ? "（插件没有输出）"
+                                               : ("错误：Python 退出码 " + r.code);
+                        }
+                        return out.length() > 8000 ? out.substring(0, 8000) + "\n…已截断" : out;
+                    }
                     return "错误：不支持的 impl.kind = " + kind;
                 } catch (Exception e) {
                     return "错误：" + e.getMessage();
@@ -303,4 +357,24 @@ public final class Plugin {
         w.write(s);
         w.close();
     }
+
+    /** 把字符串转成 Java 字符串字面量（用来把 JSON 塞进 Python 代码里）。 */
+    static String quote(String s) {
+        StringBuilder b = new StringBuilder("\"");
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            switch (ch) {
+                case '\\': b.append("\\\\"); break;
+                case '"': b.append("\\\""); break;
+                case '\n': b.append("\\n"); break;
+                case '\r': b.append("\\r"); break;
+                case '\t': b.append("\\t"); break;
+                default:
+                    if (ch < 0x20) b.append(String.format("\\u%04x", (int) ch));
+                    else b.append(ch);
+            }
+        }
+        return b.append("\"").toString();
+    }
+
 }

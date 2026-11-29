@@ -87,6 +87,126 @@ public final class Tests {
             total += 7; fails.add("权限用例异常 " + t);
         }
 
+
+
+        // ---- 纯 Python 轮子安装（差距弥补：第三方包）----
+        try {
+            File tmp = new File(c.getCacheDir(), "wheel-test");
+            //noinspection ResultOfMethodCallIgnored
+            tmp.mkdirs();
+            File whl = new File(tmp, "demo_pkg-1.0-py3-none-any.whl");
+            java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(whl));
+            zo.putNextEntry(new java.util.zip.ZipEntry("demo_pkg/__init__.py"));
+            zo.write("VALUE = 42\n".getBytes("UTF-8"));
+            zo.closeEntry();
+            zo.putNextEntry(new java.util.zip.ZipEntry("demo_pkg-1.0.dist-info/METADATA"));
+            zo.write("Metadata-Version: 2.1\nName: demo-pkg\nVersion: 1.0\n".getBytes("UTF-8"));
+            zo.closeEntry();
+            zo.close();
+
+            PyLib.Result ins = PyLib.install(c, whl);
+            total++; if (!ins.ok) fails.add("纯轮子安装失败：" + ins.message);
+
+            total++; if (!PyLib.list(c).toString().contains("demo-pkg")) {
+                fails.add("已装包列表里没有 demo-pkg：" + PyLib.list(c));
+            }
+
+            Python.Result imp = Python.run(c, "import demo_pkg\nprint(demo_pkg.VALUE)", 30000);
+            total++; if (!imp.out.contains("42")) {
+                fails.add("装完 import 不到（site 没进 PYTHONPATH）：" + imp.out.trim());
+            }
+
+            // 带 C 扩展的轮子应该被拒绝并说明原因
+            File bad = new File(tmp, "bad-1.0-py3-none-manylinux2014_x86_64.whl");
+            java.util.zip.ZipOutputStream z2 = new java.util.zip.ZipOutputStream(
+                    new java.io.FileOutputStream(bad));
+            z2.putNextEntry(new java.util.zip.ZipEntry("bad.py"));
+            z2.write("x=1".getBytes("UTF-8"));
+            z2.closeEntry();
+            z2.close();
+            PyLib.Result rej = PyLib.install(c, bad);
+            total++; if (rej.ok || !rej.message.contains("纯 Python")) {
+                fails.add("非纯轮子没被拒绝：" + rej.message);
+            }
+        } catch (Throwable t) {
+            total += 4; fails.add("轮子用例异常 " + t);
+        }
+
+        // ---- python 插件：能跑自己的代码（差距弥补的核心）----
+        try {
+            File plugRoot = Plugin.root(c);
+            File pyDir = new File(plugRoot, "selfcheck-py");
+            //noinspection ResultOfMethodCallIgnored
+            pyDir.mkdirs();
+            JSONObject manifest = new JSONObject()
+                    .put("format", 1)
+                    .put("id", "selfcheck-py")
+                    .put("name", "自检 Python 插件")
+                    .put("tools", new org.json.JSONArray().put(new JSONObject()
+                            .put("name", "py_word_count")
+                            .put("description", "统计字数（Python 实现）")
+                            .put("params", new JSONObject())
+                            .put("impl", new JSONObject()
+                                    .put("kind", "python")
+                                    .put("code", "emit('WS=' + WS)\n"
+                                            + "write_file('plugin-out.txt', 'plugin-wrote-this')\n"
+                                            + "emit('读回=' + read_file('plugin-out.txt'))\n"
+                                            + "try:\n"
+                                            + "    read_file('../escape.txt')\n"
+                                            + "    emit('越界没被拒')\n"
+                                            + "except Exception as e:\n"
+                                            + "    emit('越界被拒')\n"
+                                            + "emit('共 %d 字' % len(str(ARGS.get('text', ''))))"))));
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                    new File(pyDir, "manifest.json"));
+            fo.write(manifest.toString().getBytes("UTF-8"));
+            fo.close();
+
+            List<Plugin> loaded = Plugin.installed(c);
+            boolean found = false;
+            for (Plugin pl : loaded) {
+                if (pl.tools == null) continue;
+                for (int i = 0; i < pl.tools.length(); i++) {
+                    JSONObject t = pl.tools.optJSONObject(i);
+                    if (t != null && "py_word_count".equals(t.optString("name"))) {
+                        found = true;
+                        break;
+                    }
+                }
+                if (found) break;
+            }
+            total++; if (!found) fails.add("python 插件没被装载");
+            if (found) {
+                Plugin.Gate allowAll = new Plugin.Gate() {
+                    @Override public boolean allow(String cap, String who) { return true; }
+                };
+                String out = Plugin.call(c, loaded, "py_word_count",
+                        new JSONObject().put("text", "你好世界"), allowAll);
+                total++; if (out == null || !out.contains("4")) {
+                    fails.add("python 插件执行结果不对：" + out);
+                }
+                total++; if (out == null || !out.contains("WS=")
+                        || !out.contains(Ws.active(c).getAbsolutePath())) {
+                    fails.add("插件拿不到 WS 工作区路径：" + out);
+                }
+                total++; if (out == null || !out.contains("读回=plugin-wrote-this")) {
+                    fails.add("插件 write_file/read_file 不通：" + out);
+                }
+                total++; if (out == null || !out.contains("越界被拒")) {
+                    fails.add("插件能读写工作区外（不该）：" + out);
+                }
+            } else {
+                total++;
+            }
+            // 清理
+            new File(pyDir, "manifest.json").delete();
+            //noinspection ResultOfMethodCallIgnored
+            pyDir.delete();
+        } catch (Throwable t) {
+            total += 2; fails.add("python 插件用例异常 " + t);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["

@@ -125,7 +125,8 @@ public final class Python {
         StringBuilder cmd = new StringBuilder();
         cmd.append("LD_LIBRARY_PATH='").append(ld).append("' ");
         cmd.append("PYTHONHOME='").append(home(c).getAbsolutePath()).append("' ");
-        cmd.append("PYTHONPATH='").append(new File(home(c), "lib/python3.14").getAbsolutePath()).append("' ");
+        cmd.append("PYTHONPATH='").append(new File(home(c), "lib/python3.14").getAbsolutePath())
+           .append(':').append(new File(home(c), "site").getAbsolutePath()).append("' ");
         cmd.append("PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1 ");
         cmd.append("TMPDIR='").append(new File(home(c), "tmp").getAbsolutePath()).append("' ");
         if (Tools.ready(c)) {
@@ -161,7 +162,8 @@ public final class Python {
             StringBuilder cmd = new StringBuilder();
             cmd.append("LD_LIBRARY_PATH='").append(ld).append("' ");
             cmd.append("PYTHONHOME='").append(home(c).getAbsolutePath()).append("' ");
-            cmd.append("PYTHONPATH='").append(new File(home(c), "lib/python3.14").getAbsolutePath()).append("' ");
+            cmd.append("PYTHONPATH='").append(new File(home(c), "lib/python3.14").getAbsolutePath())
+               .append(':').append(new File(home(c), "site").getAbsolutePath()).append("' ");
             cmd.append("PYTHONIOENCODING=utf-8 PYTHONDONTWRITEBYTECODE=1 ");
             cmd.append("TMPDIR='").append(new File(home(c), "tmp").getAbsolutePath()).append("' ");
             if (Tools.ready(c)) {

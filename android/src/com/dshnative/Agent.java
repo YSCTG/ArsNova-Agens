@@ -496,9 +496,11 @@ public final class Agent {
     public void run(String userText, List<String> imagePaths) { run(userText, imagePaths, false); }
 
     public void run(String userText, List<String> imagePaths, boolean resumeMode) {
+        // 长任务：进前台服务，避免退到后台被系统冻结（收尾处配对 end）
+        WorkService.begin(ctx);
         listener.onBusy(true);
         beforeMtime = snapshot();   // 开跑前拍一张，结束时对比出改动的文件
-        if (cancelled) { listener.onBusy(false); return; }
+        if (cancelled) { listener.onBusy(false); WorkService.end(ctx); return; }
         try {
             if (resumeMode) {
                 android.util.Log.i("DSH Native", "resume 上一轮（最后一条是工具结果）");
@@ -688,6 +690,7 @@ public final class Agent {
             diffAndCollect();
             if (!touched.isEmpty()) listener.onFilesTouched(new ArrayList<>(touched));
             listener.onBusy(false);
+        WorkService.end(ctx);
         }
     }
 
@@ -1178,6 +1181,42 @@ public final class Agent {
                     a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
+            if ("py_install".equals(name)) {
+                String url = a.optString("url", "").trim();
+                File w;
+                if (!url.isEmpty()) {
+                    // 从 URL 下载到缓存再装（轮子通常比手抄方便）
+                    if (!gate("net.fetch", url)) return denied("net.fetch");
+                    File dir = new File(ctx.getCacheDir(), "wheels");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    String fname = url.substring(url.lastIndexOf('/') + 1);
+                    if (fname.isEmpty()) fname = "download.whl";
+                    w = new File(dir, fname);
+                    try {
+                        byte[] bytes = downloadBytes(url);
+                        if (bytes == null || bytes.length == 0) return "错误：下载失败（空内容）";
+                        java.io.FileOutputStream fo = new java.io.FileOutputStream(w);
+                        fo.write(bytes);
+                        fo.close();
+                    } catch (Exception e) {
+                        return "错误：下载失败 " + e.getMessage();
+                    }
+                } else {
+                    String rel = a.optString("path", "");
+                    w = new File(Ws.active(ctx), rel);
+                    if (!w.isFile()) return "错误：工作区里没有 " + rel;
+                }
+                PyLib.Result r = PyLib.install(ctx, w);
+                return r.message;
+            }
+            if ("py_packages".equals(name)) {
+                List<String> ps = PyLib.list(ctx);
+                if (ps.isEmpty()) return "（还没有装第三方包）";
+                StringBuilder sb = new StringBuilder();
+                for (String p : ps) sb.append("- ").append(p).append('\n');
+                return sb.toString();
+            }
             if ("python".equals(name)) {
                 String code = a.optString("code", "");
                 if (code == null || code.trim().isEmpty()) return "错误：空代码";
@@ -2212,4 +2251,32 @@ public final class Agent {
     public JSONArray history() { return messages; }
 
     public Mode mode() { return mode; }
+
+    /** 下载到字节数组（轮子安装用）。失败返回 null。 */
+    private static byte[] downloadBytes(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", "DSHNative");
+            if (c.getResponseCode() >= 400) return null;
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bo.write(buf, 0, n);
+                if (bo.size() > 40 * 1024 * 1024) break;   // 40 MB 上限
+            }
+            in.close();
+            return bo.toByteArray();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
 }

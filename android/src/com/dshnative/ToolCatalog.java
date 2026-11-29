@@ -415,6 +415,22 @@ final class ToolCatalog {
                                              "这段代码要做什么（一句话自然语言，会显示在消息流里）",
                                              "超时秒数，默认 30，最大 120"}),
                                new String[]{"code"})));
+
+                // 第三方包：只能装纯 Python 轮子（没有编译环境）
+                a.add("shell", tool("py_install",
+                        "安装一个**纯 Python** 轮子（*.whl，名字里要带 none-any）。"
+                                + "给 path 从工作区装，给 url 直接下载装。装完 Python 里直接 import。"
+                                + "带 C 扩展的包装不了。",
+                        schema(props(new String[]{"path", "url"},
+                                     new String[]{"string", "string"},
+                                     new String[]{"工作区里的 .whl 路径（与 url 二选一）",
+                                             "轮子的下载地址（与 path 二选一）"}),
+                               new String[]{})));
+
+                a.add("shell", tool("py_packages",
+                        "列出已安装的第三方 Python 包。",
+                        schema(props(new String[]{}, new String[]{}, new String[]{})
+                               , new String[]{})));
             }
 
             if (Plugin.isOn(a.ctx, "builtin.terminal")) {
