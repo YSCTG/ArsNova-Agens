@@ -417,6 +417,35 @@ final class ToolCatalog {
                                new String[]{"code"})));
 
                 // 第三方包：只能装纯 Python 轮子（没有编译环境）
+                // 视频取帧：系统 API，不需要 ffmpeg
+                a.add("fs.read", tool("video_frame",
+                        "从视频里取画面（PNG），取完下一轮你就能**真的看到**这些帧。"
+                                + "用系统解码器，不需要 ffmpeg；手机版没装 ffmpeg，别再去找它。",
+                        schema(props(new String[]{"path", "at", "count"},
+                                     new String[]{"string", "number", "integer"},
+                                     new String[]{"视频文件路径",
+                                             "取第几秒（默认取中间）",
+                                             "取几帧（默认 1；会均匀分布整段视频）"}),
+                               new String[]{"path"})));
+
+                a.add("fs.read", tool("video_scan",
+                        "扫一遍视频，挑出画面变化明显的若干帧（自带廉价镜头切换检测），"
+                                + "下一轮你会**同时看到**这些帧，用来判断内容节奏。",
+                        schema(props(new String[]{"path", "count"},
+                                     new String[]{"string", "integer"},
+                                     new String[]{"视频文件路径",
+                                             "最多几帧（1–8，默认 6）"}),
+                               new String[]{"path"})));
+
+                a.add("fs.read", tool("video_audio",
+                        "把视频里的音轨抽成 .m4a，并报采样率/声道/时长。"
+                                + "注意：**不能识别语音内容**（手机没有语音转写），要听内容得自己听。",
+                        schema(props(new String[]{"path", "out"},
+                                     new String[]{"string", "string"},
+                                     new String[]{"视频文件路径",
+                                             "输出文件名（默认 同名.m4a，放工作区）"}),
+                               new String[]{"path"})));
+
                 a.add("shell", tool("py_install",
                         "安装一个**纯 Python** 轮子（*.whl，名字里要带 none-any）。"
                                 + "给 path 从工作区装，给 url 直接下载装。装完 Python 里直接 import。"

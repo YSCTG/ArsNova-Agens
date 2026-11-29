@@ -133,6 +133,7 @@ public final class DeepSeekClient {
      */
     public Result complete(JSONArray messages, JSONArray tools, Hooks hooks) throws Exception {
         Exception last = null;
+        cancelled = false;   // 每次新请求都从未取消开始，否则停过一次就再也不发请求
         for (int attempt = 1; attempt <= 3 && !cancelled; attempt++) {
             final int[] emitted = {0};
             Hooks counted = new Hooks() {

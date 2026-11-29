@@ -549,6 +549,60 @@ public final class Tests {
             total += 3; fails.add("工具卡样式用例异常 " + tf);
         }
 
+
+        // ---- 视频：取帧 / 扫描 / 音轨（系统 API，不用 ffmpeg）----
+        try {
+            File mp4 = new File(c.getCacheDir(), "test-video.mp4");
+            JSONObject spec = new JSONObject();
+            spec.put("width", 320);
+            spec.put("height", 240);
+            spec.put("fps", 15);
+            org.json.JSONArray slides = new org.json.JSONArray();
+            for (int i = 0; i < 3; i++) {
+                JSONObject sl = new JSONObject();
+                sl.put("title", "第 " + (i + 1) + " 页");
+                sl.put("seconds", 1);
+                JSONArray lines = new JSONArray();
+                lines.put("画面 " + (i + 1));
+                sl.put("lines", lines);
+                slides.put(sl);
+            }
+            spec.put("slides", slides);
+            String msg = Media.write(mp4, "mp4", spec);
+            // Media.write 成功时返回的是"已生成 mp4: …"，不是 null——别当成错误
+            boolean bad = msg != null && (msg.startsWith("错误") || msg.contains("失败"));
+            total++;
+            if (bad || !mp4.isFile() || mp4.length() < 1000) {
+                fails.add("生成测试视频失败：" + msg);
+            } else {
+                Frames.Info info = Frames.info(mp4);
+                total++; if (info.durationMs <= 0 || info.width <= 0) {
+                    fails.add("读不到视频元信息：" + info.width + "x" + info.height
+                            + " " + info.durationMs + "ms");
+                }
+                File frame = new File(c.getCacheDir(), "test-frame.png");
+                Frames.frameAt(mp4, info.durationMs / 2, frame);
+                total++; if (!frame.isFile() || frame.length() < 500) {
+                    fails.add("取帧失败或文件太小：" + frame.length());
+                }
+                File fdir = new File(c.getCacheDir(), "test-frames");
+                java.util.List<Long> times = new java.util.ArrayList<>();
+                java.util.List<File> picked = Frames.scan(mp4, 4, fdir, "t", times);
+                total++; if (picked.isEmpty()) fails.add("扫描没挑出帧");
+                total++; if (picked.size() > 4) fails.add("扫描帧数超标：" + picked.size());
+
+                // 无音轨的视频：info 应为 null，提取应返回 false
+                total++; if (AudioTrackExtract.info(mp4) != null) {
+                    fails.add("这个测试视频不该有音轨");
+                }
+                total++; if (AudioTrackExtract.extract(mp4, new File(c.getCacheDir(), "a.m4a"))) {
+                    fails.add("无音轨的视频不该提取成功");
+                }
+            }
+        } catch (Throwable tg) {
+            total += 6; fails.add("视频用例异常 " + tg);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["
