@@ -61,9 +61,13 @@ public final class Skill {
                         o.optString("desc"), o.optString("body")));
             }
         } catch (Exception ignored) {}
-        // 插件带来的技能：只取"启用的插件"，开关关掉就不进目录
+        // 插件带来的技能：市场装的 + .dshp 装的，两条通道都合并进来。
+        // （之前只读了市场那条，导致 .dshp 里声明的 skills 永远看不到。）
+        List<JSONObject> fromPlugins = new ArrayList<>();
+        try { fromPlugins.addAll(Market.installedSkills(c)); } catch (Throwable ignored) {}
+        try { fromPlugins.addAll(Plugin.allSkills(c)); } catch (Throwable ignored) {}
         try {
-            for (JSONObject o : Market.installedSkills(c)) {
+            for (JSONObject o : fromPlugins) {
                 String id = o.optString("id", "");
                 if (id.isEmpty()) continue;
                 boolean dup = false;

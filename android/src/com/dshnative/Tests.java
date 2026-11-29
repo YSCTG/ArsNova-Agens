@@ -148,6 +148,11 @@ public final class Tests {
                     .put("format", 1)
                     .put("id", "selfcheck-py")
                     .put("name", "自检 Python 插件")
+                    .put("skills", new org.json.JSONArray().put(new JSONObject()
+                            .put("id", "selfcheck-skill")
+                            .put("name", "自检技能")
+                            .put("desc", "验证插件能带技能")
+                            .put("body", "这是插件自带的技能正文。")))
                     .put("tools", new org.json.JSONArray().put(new JSONObject()
                             .put("name", "py_word_count")
                             .put("description", "统计字数（Python 实现）")
@@ -182,6 +187,18 @@ public final class Tests {
                 if (found) break;
             }
             total++; if (!found) fails.add("python 插件没被装载");
+
+            // 插件带的 skills：模型应该能在 Skill.all / catalog 里看到
+            Skill.invalidate();
+            boolean skillVisible = false;
+            for (Skill.S sk : Skill.all(c)) {
+                if ("selfcheck-skill".equals(sk.id)) { skillVisible = true; break; }
+            }
+            total++; if (!skillVisible) fails.add("插件 skills 没进 Skill.all");
+            String cat = Skill.catalog(c);
+            total++; if (!cat.contains("自检技能") && !cat.contains("selfcheck-skill")) {
+                fails.add("插件 skills 没出现在 catalog 里");
+            }
             if (found) {
                 Plugin.Gate allowAll = new Plugin.Gate() {
                     @Override public boolean allow(String cap, String who) { return true; }
