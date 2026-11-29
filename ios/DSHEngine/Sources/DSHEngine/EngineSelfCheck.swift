@@ -81,6 +81,24 @@ public enum EngineSelfCheck {
         }
         check((try? ctx.resolve("a/b.txt")) != nil, "工作区内路径放行")
 
+        // ---- 密钥存储（Keychain）----
+        r.lines.append("【密钥存储】")
+        r.lines.append("  后端：\(SecretStore.backend.rawValue)")
+        do {
+            _ = SecretStore.delete("selfcheck-key")
+            check(SecretStore.get("selfcheck-key") == nil, "删除后读不到")
+            check(SecretStore.set("sk-测试值", forKey: "selfcheck-key"), "写入成功（\(SecretStore.backend.rawValue)）")
+            check(SecretStore.get("selfcheck-key") == "sk-测试值", "读回一致")
+            _ = SecretStore.set("sk-覆盖后", forKey: "selfcheck-key")
+            check(SecretStore.get("selfcheck-key") == "sk-覆盖后", "重复写入是覆盖")
+
+            let long = String(repeating: "a", count: 1200)
+            _ = SecretStore.set(long, forKey: "selfcheck-key")
+            check(SecretStore.get("selfcheck-key")?.count == 1200, "长值也能存")
+            _ = SecretStore.delete("selfcheck-key")
+            check(SecretStore.get("selfcheck-key") == nil, "清理干净")
+        }
+
         // ---- 文件工具 ----
         r.lines.append("【文件工具】")
         do {
@@ -447,24 +465,6 @@ public enum EngineSelfCheck {
             check(catalog.contains("加载失败"), "catalog 标出坏文件")
         } catch {
             check(false, "插件异常：\(error)")
-        }
-
-        // ---- 密钥存储（Keychain）----
-        r.lines.append("【密钥存储】")
-        r.lines.append("  后端：\(SecretStore.backend.rawValue)")
-        do {
-            _ = SecretStore.delete("selfcheck-key")
-            check(SecretStore.get("selfcheck-key") == nil, "删除后读不到")
-            check(SecretStore.set("sk-测试值", forKey: "selfcheck-key"), "写入成功（\(SecretStore.backend.rawValue)）")
-            check(SecretStore.get("selfcheck-key") == "sk-测试值", "读回一致")
-            _ = SecretStore.set("sk-覆盖后", forKey: "selfcheck-key")
-            check(SecretStore.get("selfcheck-key") == "sk-覆盖后", "重复写入是覆盖")
-
-            let long = String(repeating: "a", count: 1200)
-            _ = SecretStore.set(long, forKey: "selfcheck-key")
-            check(SecretStore.get("selfcheck-key")?.count == 1200, "长值也能存")
-            _ = SecretStore.delete("selfcheck-key")
-            check(SecretStore.get("selfcheck-key") == nil, "清理干净")
         }
 
         // ---- 客户端可构造 ----
