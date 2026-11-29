@@ -15,6 +15,9 @@ import JavaScriptCore
 ///     properties: [ { name: "text", type: "string", description: "要统计的文本" } ],
 ///     required: ["text"]
 ///   },
+///   skills: [                        // 可选：随插件带的技能
+///     { id: "x", name: "X", desc: "一句话", body: "技能正文" }
+///   ],
 ///   run: function (argsJSON) {       // 必填；参数是 JSON 字符串，返回字符串
 ///     var args = JSON.parse(argsJSON);
 ///     return "共 " + String(args.text).length + " 字";
@@ -32,6 +35,39 @@ public enum PluginHost {
         public let description: String
         public let file: String
         public let builtinConflicts: Bool
+    }
+
+    /// 插件自带的技能（和安卓 .dshp 的 skills 数组同构）。
+    public struct Skill: Sendable {
+        public let id: String
+        public let name: String
+        public let desc: String
+        public let body: String
+        public let plugin: String
+    }
+
+    /// 读出所有插件声明的技能。
+    public static func skills(in workspace: URL) -> [Skill] {
+        var out: [Skill] = []
+        for url in files(in: workspace) {
+            guard let source = try? String(contentsOf: url, encoding: .utf8),
+                  let ctx = JSContext() else { continue }
+            ctx.exceptionHandler = { _, _ in }
+            ctx.evaluateScript(source)
+            guard let plugin = ctx.objectForKeyedSubscript("plugin"),
+                  let arr = plugin.objectForKeyedSubscript("skills")?.toArray() as? [[String: Any]]
+            else { continue }
+            let pluginName = plugin.objectForKeyedSubscript("name")?.toString() ?? url.lastPathComponent
+            for dict in arr {
+                guard let id = dict["id"] as? String, !id.isEmpty else { continue }
+                out.append(Skill(id: id,
+                                 name: (dict["name"] as? String) ?? id,
+                                 desc: (dict["desc"] as? String) ?? "",
+                                 body: (dict["body"] as? String) ?? "",
+                                 plugin: pluginName))
+            }
+        }
+        return out
     }
 
     /// 插件目录。

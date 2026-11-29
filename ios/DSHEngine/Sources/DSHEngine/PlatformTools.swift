@@ -216,11 +216,17 @@ public enum PlatformTools {
             let dir = ctx.workspace.appendingPathComponent("skills", isDirectory: true)
 
             if action == "list" {
-                let names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
+                var names = ((try? FileManager.default.contentsOfDirectory(atPath: dir.path)) ?? [])
                     .filter { $0.hasSuffix(".md") }
                     .map { String($0.dropLast(3)) }
-                    .sorted()
-                return names.isEmpty ? "（skills/ 下没有 .md 文件）" : names.joined(separator: "\n")
+                // 插件带的技能也算（对齐安卓：两条通道合并）
+                let pluginSkills = PluginHost.skills(in: ctx.workspace)
+                for sk in pluginSkills where !names.contains(sk.id) {
+                    names.append(sk.id)
+                }
+                names.sort()
+                if names.isEmpty { return "（skills/ 下没有 .md 文件，插件也没带技能）" }
+                return names.joined(separator: "\n")
             }
 
             if action == "read" {
@@ -230,11 +236,16 @@ public enum PlatformTools {
                 let clean = name.replacingOccurrences(of: "/", with: "_")
                     .replacingOccurrences(of: "..", with: "_")
                 let url = dir.appendingPathComponent(clean + ".md")
-                guard let data = try? Data(contentsOf: url) else {
-                    throw ToolError.failed("没有这个技能：\(clean)")
+                if let data = try? Data(contentsOf: url) {
+                    let text = String(decoding: data, as: UTF8.self)
+                    return text.count > 8000 ? String(text.prefix(8000)) + "\n…（已截断）" : text
                 }
-                let text = String(decoding: data, as: UTF8.self)
-                return text.count > 8000 ? String(text.prefix(8000)) + "\n…（已截断）" : text
+                // 找不到文件就看是不是插件带的技能
+                if let sk = PluginHost.skills(in: ctx.workspace).first(where: { $0.id == clean }) {
+                    let text = "# \(sk.name)\n\n\(sk.body)"
+                    return text.count > 8000 ? String(text.prefix(8000)) + "\n…（已截断）" : text
+                }
+                throw ToolError.failed("没有这个技能：\(clean)")
             }
 
             throw ToolError.badArgument("action 只支持 list/read")

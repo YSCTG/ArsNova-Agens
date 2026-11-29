@@ -425,6 +425,9 @@ public enum EngineSelfCheck {
             var plugin = {
               name: "word_count",
               description: "统计字数",
+              skills: [
+                { id: "plugin_skill_demo", name: "插件技能", desc: "验证用", body: "这是插件带的技能正文。" }
+              ],
               parameters: {
                 properties: [ { name: "text", type: "string", description: "要统计的文本" } ],
                 required: ["text"]
@@ -471,6 +474,15 @@ public enum EngineSelfCheck {
             check(catalog.contains("✓ 可用"), "catalog 标出可用插件")
             check(catalog.contains("与内置工具重名"), "catalog 标出重名冲突")
             check(catalog.contains("加载失败"), "catalog 标出坏文件")
+
+            // 插件带的技能：list 与 read 都要能拿到
+            let listed = try await PlatformTools.Skill().run(
+                .object(["action": .string("list")]), in: ctx)
+            check(listed.contains("plugin_skill_demo"), "skill list 含插件技能")
+            let body = try await PlatformTools.Skill().run(
+                .object(["action": .string("read"),
+                         "name": .string("plugin_skill_demo")]), in: ctx)
+            check(body.contains("插件带的技能正文"), "skill read 读到插件技能")
         } catch {
             check(false, "插件异常：\(error)")
         }
