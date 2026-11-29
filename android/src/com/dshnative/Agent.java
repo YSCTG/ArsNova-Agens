@@ -70,7 +70,6 @@ public final class Agent {
 
     /** 轮次兜底（数的是模型往返，不是工具数）。默认 400；设置里可用 max_turns 覆盖。 */
     private static final int MAX_TURNS = 400;
-    private static final double BUDGET_USD = 0.15;  // 单轮预算闸：约 ¥1
     static final int READ_LIMIT = 200;
     private static final int READ_MAX_BYTES = 64 * 1024;
     static final int UI_MAX_NODES = 120;
@@ -569,13 +568,6 @@ public final class Agent {
                 addMessage(r.assistant);
                 autoCompact();
 
-                // 闸二：预算。大 ctx 下慢慢烧钱比跑飞更难察觉。
-                if (sessionUsage.costUsd() > BUDGET_USD) {
-                    guardNote = "⚠ 本轮已花掉 $" + String.format("%.2f", sessionUsage.costUsd())
-                            + "（超过 $" + String.format("%.2f", BUDGET_USD)
-                            + " 的预算闸），先停下让你看一眼。要继续就回一句「继续」。";
-                    break;
-                }
 
                 JSONArray calls = r.assistant.optJSONArray("tool_calls");
                 if (calls == null || calls.length() == 0) break;
@@ -1220,7 +1212,24 @@ public final class Agent {
                     if (!w.isFile()) return "错误：工作区里没有 " + rel;
                 }
                 PyLib.Result r = PyLib.install(ctx, w);
-                return r.message;
+                StringBuilder msg = new StringBuilder(r.message);
+
+                // 依赖自动安装（默认开；给 deps:false 可关）
+                if (a.optBoolean("deps", true)) {
+                    String index = a.optString("index", "").trim();
+                    if (index.isEmpty()) {
+                        index = Prefs.get(ctx).getString("py_index", PyDeps.DEFAULT_INDEX);
+                    }
+                    if (!gate("net.fetch", index)) return msg.append("\n（用户拒绝了联网装依赖）").toString();
+                    PyDeps.Outcome deps = PyDeps.installDeps(ctx, w, index, 6);
+                    String desc = deps.describe();
+                    if (!desc.isEmpty()) msg.append("\n").append(desc);
+                    if (!deps.failed.isEmpty()) {
+                        msg.append("\n提示：装不上的依赖仍会在 import 时报错；").append(
+                                "国内访问不了 PyPI 的话，可以在设置里把索引换成镜像。");
+                    }
+                }
+                return msg.toString();
             }
             if ("py_packages".equals(name)) {
                 List<String> ps = PyLib.list(ctx);

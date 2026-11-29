@@ -182,6 +182,32 @@ public final class PyLib {
         return bo.toString("UTF-8");
     }
 
+
+    /** 读一个轮子的 Requires-Dist（去重、已剔除可选依赖）。 */
+    public static List<String> requiresDist(ZipFile zf) {
+        List<String> out = new ArrayList<>();
+        Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements()) {
+            ZipEntry e = en.nextElement();
+            if (!e.getName().endsWith(".dist-info/METADATA")) continue;
+            try {
+                InputStream in = zf.getInputStream(e);
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < 200000) bo.write(buf, 0, n);
+                in.close();
+                for (String line : bo.toString("UTF-8").split("\n")) {
+                    if (!line.startsWith("Requires-Dist:")) continue;
+                    String spec = line.substring(14).trim();
+                    if (spec.contains("extra ==")) continue;
+                    if (!spec.isEmpty() && !out.contains(spec)) out.add(spec);
+                }
+            } catch (Exception ignored) {}
+        }
+        return out;
+    }
+
     /** 从 METADATA 里读 Requires-Dist，返回还没装的（只比名字，不管版本约束）。 */
     private static List<String> missingDeps(Context c, ZipFile zf) {
         List<String> need = new ArrayList<>();

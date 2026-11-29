@@ -1,0 +1,102 @@
+package com.dshnative;
+
+import android.app.Activity;
+import android.util.TypedValue;
+import android.view.Gravity;
+import android.view.ViewGroup;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+import org.json.JSONObject;
+
+/**
+ * 工具卡片的渲染器。
+ *
+ * 以前这段是 `MainActivity` 里内联的 30 行：拼 chevron、拼动词、拼细节行。
+ * 现在抽出来，并留了一个**样式覆盖点**：插件可以在 manifest 里声明
+ *
+ * ```json
+ * "contributes": {
+ *   "toolstyle": [
+ *     { "id":"fs", "tool":"fs_write", "label":"写入文件", "icon":"✎", "color":"#2563eb" }
+ *   ]
+ * }
+ * ```
+ *
+ * 宿主渲染时先问扩展点要样式，拿不到就用内置动词表。
+ * 这样"卡片长什么样"是可替换的，同时**布局结构仍由 App 掌握**——
+ * 插件能改的是文案、图标、颜色，不是把整行换成任意 View。
+ */
+public final class ToolCard {
+
+    private ToolCard() {}
+
+    /** 渲染出来的一行，宿主拿这两个 TextView 继续更新（"正在…"→"…了"）。 */
+    public static final class Built {
+        public final LinearLayout row;
+        public final TextView name;
+        public final TextView detail;
+
+        Built(LinearLayout row, TextView name, TextView detail) {
+            this.row = row;
+            this.name = name;
+            this.detail = detail;
+        }
+    }
+
+    /**
+     * 造一行工具卡片。
+     *
+     * @param verb 内置动词（`正在运行命令` / `运行命令`）
+     * @param done 是否已完成
+     */
+    public static Built build(Activity a, String tool, String verb, String detail, boolean done) {
+        JSONObject style = Ext.toolStyle(tool);
+
+        String label = style == null ? verb : style.optString("label", verb);
+        String icon = style == null ? "" : style.optString("icon", "");
+        if (!icon.isEmpty()) label = icon + " " + label;
+
+        LinearLayout card = new LinearLayout(a);
+        card.setOrientation(LinearLayout.HORIZONTAL);
+        card.setGravity(Gravity.CENTER_VERTICAL);
+        card.setPadding(0, dp(a, 4), dp(a, 6), dp(a, 4));
+
+        TextView nm = new TextView(a);
+        boolean hasDetail = detail != null && !detail.trim().isEmpty();
+        nm.setText((done ? "› " : "▾ ") + label + (hasDetail ? " ·" : ""));
+        nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        nm.setTextColor(colorFor(a, style, done));
+        card.addView(nm);
+
+        TextView dt = new TextView(a);
+        dt.setText(detail == null ? "" : detail);
+        dt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        dt.setTextColor(a.getColor(R.color.label_tertiary));
+        dt.setSingleLine(true);
+        dt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);
+        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
+        dlp.leftMargin = dp(a, 10);
+        card.addView(dt, dlp);
+
+        return new Built(card, nm, dt);
+    }
+
+    /** 插件给了颜色就用它，否则沿用内置的两档灰。 */
+    private static int colorFor(Activity a, JSONObject style, boolean done) {
+        if (style != null) {
+            String hex = style.optString("color", "");
+            if (hex != null && hex.startsWith("#") && (hex.length() == 7 || hex.length() == 9)) {
+                try {
+                    return (int) Long.parseLong(hex.substring(1), 16) | (hex.length() == 7 ? 0xFF000000 : 0);
+                } catch (Throwable ignored) {}
+            }
+        }
+        return a.getColor(done ? R.color.label_secondary : R.color.label_primary);
+    }
+
+    private static int dp(Activity a, int v) {
+        return Math.round(v * a.getResources().getDisplayMetrics().density);
+    }
+}

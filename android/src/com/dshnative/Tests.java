@@ -432,6 +432,16 @@ public final class Tests {
             int n2 = Plugin.reload(c);
             int count2 = Ext.count();
             total++; if (n1 != n2) fails.add("重载插件数不一致：" + n1 + " vs " + n2);
+            // 顺带确认示例插件的 toolstyle 真的注册上了（工具卡样式依赖它）
+            JSONObject sampleStyle = Ext.toolStyle("fs_write");
+            total++; if (sampleStyle == null) {
+                StringBuilder pts = new StringBuilder();
+                for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
+                        Ext.PROMPT, Ext.MESSAGE, Ext.TOOLSTYLE, Ext.TOOL}) {
+                    pts.append(pt).append('=').append(Ext.list(pt).size()).append(' ');
+                }
+                fails.add("示例插件 toolstyle 没注册（贡献分布：" + pts.toString().trim() + "）");
+            }
             total++; if (count2 != count1) {
                 fails.add("重载后贡献翻倍：" + count1 + " → " + count2);
             }
@@ -475,6 +485,68 @@ public final class Tests {
             for (Ext.Contribution s4 : snap4) Ext.register(s4);
         } catch (Throwable td) {
             total += 5; fails.add("消息装饰/作用域用例异常 " + td);
+        }
+
+
+        // ---- 依赖解析（纯函数，不联网）----
+        try {
+            total++; if (!"requests".equals(PyDeps.packageName("requests (>=2.0)"))) {
+                fails.add("依赖名解析错：" + PyDeps.packageName("requests (>=2.0)"));
+            }
+            total++; if (!"my-pkg".equals(PyDeps.normalize("My.Pkg"))) {
+                fails.add("包名归一化错：" + PyDeps.normalize("My.Pkg"));
+            }
+            total++; if (PyDeps.compareVersions("1.10.0", "1.9.9") <= 0) {
+                fails.add("版本比较错：1.10.0 应该大于 1.9.9");
+            }
+            total++; if (!"2.31.0".equals(PyDeps.versionOf(
+                    "https://x/y/requests-2.31.0-py3-none-any.whl"))) {
+                fails.add("轮子版本解析错：" + PyDeps.versionOf(
+                        "https://x/y/requests-2.31.0-py3-none-any.whl"));
+            }
+            // 索引里的链接挑选：只认 none-any，并取版本最高的
+            String html = "<a href=\"../../packages/a/requests-2.9.0-py3-none-any.whl\">a</a>"
+                    + "<a href=\"../../packages/b/requests-2.31.0-py3-none-any.whl\">b</a>"
+                    + "<a href=\"../../packages/c/requests-2.31.0-cp311-cp311-linux_x86_64.whl\">c</a>";
+            java.util.regex.Pattern href = java.util.regex.Pattern.compile("href=\"([^\"]+\\.whl[^\"]*)\"");
+            java.util.regex.Matcher m = href.matcher(html);
+            String best = null;
+            while (m.find()) {
+                String hrefVal = m.group(1);
+                if (!hrefVal.toLowerCase().contains("-none-any")) continue;
+                if (best == null || PyDeps.compareVersions(PyDeps.versionOf(hrefVal),
+                        PyDeps.versionOf(best)) > 0) best = hrefVal;
+            }
+            total++; if (best == null || !best.contains("2.31.0-py3-none-any")) {
+                fails.add("没挑出最高版本的纯轮子：" + best);
+            }
+        } catch (Throwable te) {
+            total += 5; fails.add("依赖解析用例异常 " + te);
+        }
+
+
+        // ---- 工具卡样式扩展点 ----
+        try {
+            java.util.List<Ext.Contribution> snap5 = new java.util.ArrayList<>(Ext.list(null));
+            Ext.clearAll();
+            total++; if (Ext.toolStyle("fs_write") != null) {
+                fails.add("没有样式时应该返回 null");
+            }
+            JSONObject st = new JSONObject();
+            st.put("tool", "fs_write").put("label", "写文件").put("icon", "✎");
+            Ext.register(new Ext.Contribution("p:ts", "someplug", Ext.TOOLSTYLE,
+                    "写文件", "", st, null));
+            JSONObject got = Ext.toolStyle("fs_write");
+            total++; if (got == null || !"写文件".equals(got.optString("label"))) {
+                fails.add("样式没被查到：" + got);
+            }
+            total++; if (Ext.toolStyle("fs_read") != null) {
+                fails.add("不该匹配别的工具");
+            }
+            Ext.clearAll();
+            for (Ext.Contribution s5 : snap5) Ext.register(s5);
+        } catch (Throwable tf) {
+            total += 3; fails.add("工具卡样式用例异常 " + tf);
         }
 
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----

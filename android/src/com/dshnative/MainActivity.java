@@ -1093,25 +1093,14 @@ public class MainActivity extends Activity implements Agent.Listener {
         card.setPadding(0, dp(4), dp(6), dp(4));
 
         // 桌面版就是这样一行：chevron + 人话动作，浅灰小字，没有任何底色或竖线
-        TextView nm = new TextView(this);
+        // 卡片内容交给渲染器：插件可以覆盖文案/图标/颜色（扩展点 toolstyle）
         String doneLabel = verbOf(name, true);
         String verb = verbOf(name, done);
-        boolean hasDetail = detail != null && !detail.trim().isEmpty();
-        nm.setText((done ? "› " : "▾ ") + verb + (hasDetail ? " ·" : ""));
-        nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        nm.setTextColor(getColor(done ? R.color.label_secondary : R.color.label_primary));
-        card.addView(nm);
-
-        TextView dt = new TextView(this);
-        dt.setText(detail == null ? "" : detail);
-        dt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        dt.setTextColor(getColor(R.color.label_tertiary));
-        dt.setSingleLine(true);
-        dt.setEllipsize(TextUtils.TruncateAt.MIDDLE);
-        LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
-        dlp.leftMargin = dp(10);
-        card.addView(dt, dlp);
+        ToolCard.Built built = ToolCard.build(this, name, verb, detail, done);
+        TextView nm = built.name;
+        TextView dt = built.detail;
+        card.addView(built.row, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
         if (!done) {
             lastToolName = nm;
@@ -3437,6 +3426,9 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     /** 已启用的插件把贡献注册进扩展点（幂等：按插件先清后注册）。 */
     private void registerPluginContributions() {
+        // 先做一次示例插件迁移：App 已在运行时 onCreate 不会重跑，
+        // 否则"装完新版本但没冷启动"就会一直用旧 manifest（踩过）。
+        Plugin.migrateSample(this);
         for (Plugin p : Plugin.installed(this)) {
             if (Plugin.isOn(this, p.id)) p.registerContributions(this);
         }

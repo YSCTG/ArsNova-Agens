@@ -421,10 +421,12 @@ final class ToolCatalog {
                         "安装一个**纯 Python** 轮子（*.whl，名字里要带 none-any）。"
                                 + "给 path 从工作区装，给 url 直接下载装。装完 Python 里直接 import。"
                                 + "带 C 扩展的包装不了。",
-                        schema(props(new String[]{"path", "url"},
-                                     new String[]{"string", "string"},
+                        schema(props(new String[]{"path", "url", "deps", "index"},
+                                     new String[]{"string", "string", "boolean", "string"},
                                      new String[]{"工作区里的 .whl 路径（与 url 二选一）",
-                                             "轮子的下载地址（与 path 二选一）"}),
+                                             "轮子的下载地址（与 path 二选一）",
+                                             "是否自动装依赖，默认 true",
+                                             "simple 索引地址（留空用设置里的，默认 PyPI）"}),
                                new String[]{})));
 
                 a.add("shell", tool("py_packages",
