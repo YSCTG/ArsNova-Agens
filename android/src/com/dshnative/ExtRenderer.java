@@ -91,9 +91,27 @@ public final class ExtRenderer {
     }
 
     private static HostActions host;
+    private static String hostOwner;
 
     public static void setHost(HostActions h) {
         host = h;
+    }
+
+    /**
+     * 记下当前宿主的所有者名（页面类名）。
+     * 页面销毁时调 {@link #releaseHost()}，把该页面注册的贡献和作用域一起清掉。
+     */
+    public static void setHostOwner(String owner) {
+        hostOwner = owner;
+    }
+
+    /** 页面销毁：摘掉宿主回调，并释放它名下的作用域贡献。 */
+    public static void releaseHost() {
+        host = null;
+        if (hostOwner != null) {
+            Ext.releaseScope(hostOwner);
+            hostOwner = null;
+        }
     }
 
     public static void clearHost(HostActions h) {

@@ -439,6 +439,44 @@ public final class Tests {
             total += 2; fails.add("热重载用例异常 " + tc);
         }
 
+
+        // ---- 消息装饰 / 作用域注册（这两条对应"不做"清单里的两项）----
+        try {
+            java.util.List<Ext.Contribution> snap4 = new java.util.ArrayList<>(Ext.list(null));
+            Ext.clearAll();
+
+            // 1) 消息装饰：按角色 + 内容匹配
+            JSONObject d1 = new JSONObject();
+            d1.put("label", "阿插件");
+            d1.put("match", new JSONObject().put("role", "assistant").put("contains", "插件"));
+            Ext.register(new Ext.Contribution("p:m1", "someplug", Ext.MESSAGE,
+                    "阿插件", "", d1, null));
+            total++; if (Ext.decoratorsFor("assistant", "这段讲插件").size() != 1) {
+                fails.add("消息装饰没匹配上（角色+内容）");
+            }
+            total++; if (!Ext.decoratorsFor("user", "这段讲插件").isEmpty()) {
+                fails.add("消息装饰没按角色过滤");
+            }
+            total++; if (!Ext.decoratorsFor("assistant", "别的内容").isEmpty()) {
+                fails.add("消息装饰没按内容过滤");
+            }
+
+            // 2) 作用域注册：release 后清干净，且不影响别人的贡献
+            Ext.register(new Ext.Contribution("other:x", "builtin", Ext.SIDEBAR,
+                    "别人", "", null, null));
+            Ext.registerScoped("pageA", new Ext.Contribution("pageA:y", "pageA", Ext.SIDEBAR,
+                    "页面A", "", null, null));
+            total++; if (Ext.get("pageA:y") == null) fails.add("作用域注册没生效");
+            Ext.releaseScope("pageA");
+            total++; if (Ext.get("pageA:y") != null) fails.add("释放作用域没清干净");
+            total++; if (Ext.get("other:x") == null) fails.add("释放作用域误伤了别的贡献");
+
+            Ext.clearAll();
+            for (Ext.Contribution s4 : snap4) Ext.register(s4);
+        } catch (Throwable td) {
+            total += 5; fails.add("消息装饰/作用域用例异常 " + td);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["

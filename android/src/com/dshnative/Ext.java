@@ -43,6 +43,12 @@ public final class Ext {
     public static final String PANEL = "panel";
     public static final String TOOL = "tool";
     public static final String PROMPT = "prompt";
+    /**
+     * 消息装饰：在聊天消息上方加一枚小标签。
+     * 不做"替换整个气泡"——那等于把聊天界面重写一遍，风险远大于收益；
+     * 但"按角色/内容给消息加注记"是插件真正想要的，也足够安全。
+     */
+    public static final String MESSAGE = "message";
 
     /** 宿主需要为一个贡献渲染什么。 */
     public static final class Contribution {
@@ -160,7 +166,7 @@ public final class Ext {
         JSONObject con = manifest == null ? null : manifest.optJSONObject("contributes");
         if (con == null) return 0;
         int n = 0;
-        for (String point : new String[]{SIDEBAR, SETTINGS, PANEL, TOOL, PROMPT}) {
+        for (String point : new String[]{SIDEBAR, SETTINGS, PANEL, TOOL, PROMPT, MESSAGE}) {
             JSONArray arr = con.optJSONArray(point);
             if (arr == null) continue;
             for (int i = 0; i < arr.length(); i++) {
@@ -195,6 +201,10 @@ public final class Ext {
                     android.content.Intent i = new android.content.Intent(c, PanelActivity.class);
                     i.putExtra(PanelActivity.EXTRA_TITLE, o.optString("title", o.optString("label", "")));
                     i.putExtra(PanelActivity.EXTRA_HTML, html);
+                    // 权限随面板一起带过去：只放行插件声明过的只读工具
+                    org.json.JSONArray allow = o.optJSONObject("bridge") == null
+                            ? null : o.optJSONObject("bridge").optJSONArray("tools");
+                    if (allow != null) i.putExtra(PanelActivity.EXTRA_ALLOWED, allow.toString());
                     i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                     c.startActivity(i);
                 }
@@ -250,6 +260,59 @@ public final class Ext {
     public static List<String> toolNames() {
         List<String> out = new ArrayList<>();
         for (Contribution c : list(TOOL)) out.add(c.label);
+        return out;
+    }
+
+
+    // ---------------- 作用域注册（解决"贡献持有 Activity"的泄漏） ----------------
+
+    private static final Map<String, List<String>> scopes = new ConcurrentHashMap<>();
+
+    /**
+     * 注册一个"跟着某个所有者走"的贡献。
+     * 页面销毁时调 {@link #releaseScope} 一次性清掉，避免 Activity 被贡献持有而泄漏。
+     */
+    public static void registerScoped(String owner, Contribution c) {
+        if (owner == null || c == null) return;
+        register(c);
+        List<String> ids = scopes.get(owner);
+        if (ids == null) {
+            ids = new CopyOnWriteArrayList<>();
+            scopes.put(owner, ids);
+        }
+        if (!ids.contains(c.id)) ids.add(c.id);
+    }
+
+    /** 清掉某个所有者的全部贡献。 */
+    public static void releaseScope(String owner) {
+        List<String> ids = scopes.remove(owner);
+        if (ids == null) return;
+        boolean changed = false;
+        for (String id : ids) changed |= items.remove(id) != null;
+        if (changed) notifyChanged();
+    }
+
+    // ---------------- 消息装饰 ----------------
+
+    /**
+     * 找出匹配某条消息的装饰标签。
+     * 声明格式：`{ "id":"x", "label":"插件标记",
+     *              "match": { "role":"assistant", "contains":"插件" } }`
+     * 不写 match 就等于匹配任何消息（插件自己负责别太吵）。
+     */
+    public static List<String> decoratorsFor(String role, String text) {
+        List<String> out = new ArrayList<>();
+        if (role == null) role = "";
+        String body = text == null ? "" : text;
+        for (Contribution c : list(MESSAGE)) {
+            JSONObject m = c.data.optJSONObject("match");
+            String wantRole = m == null ? "" : m.optString("role", "");
+            String wantText = m == null ? "" : m.optString("contains", "");
+            if (!wantRole.isEmpty() && !wantRole.equals(role)) continue;
+            if (!wantText.isEmpty() && !body.contains(wantText)) continue;
+            String label = c.data.optString("label", c.label);
+            if (!label.isEmpty()) out.add(label);
+        }
         return out;
     }
 

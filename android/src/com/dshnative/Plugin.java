@@ -236,7 +236,7 @@ public final class Plugin {
             String text = read(mf);
             JSONObject m = new JSONObject(text);
             // 用世代号判断，避免每加一个字段就得改条件
-            if (m.optInt("gen", 0) >= 2) return;
+            if (m.optInt("gen", 0) >= 3) return;
             // 备份用户可能的改动？示例插件是自带的，直接重建
             deleteDir(d);
             installSample(c);
@@ -294,7 +294,7 @@ public final class Plugin {
             m.put("id", "sample.quick");
             m.put("name", "快捷入口（示例）");
             m.put("version", "0.1.0");
-            m.put("gen", 2);   // 示例插件世代号：迁移靠它判断要不要重建
+            m.put("gen", 3);   // 示例插件世代号：迁移靠它判断要不要重建
             m.put("tier", "declarative");
             m.put("capabilities", new JSONArray().put("net.fetch").put("app.launch"));
 
@@ -350,6 +350,16 @@ public final class Plugin {
         pr.put("id", "hint");
         pr.put("text", "需要演示插件能力时，可以让用户打开侧栏的「示例面板」看效果。");
         con.put("prompt", new JSONArray().put(pr));
+        // 消息装饰：匹配到含"插件"的助手消息时加一枚标签
+        JSONObject deco = new JSONObject();
+        deco.put("id", "deco");
+        deco.put("label", "插件相关");
+        deco.put("match", new JSONObject().put("role", "assistant").put("contains", "插件"));
+        con.put("message", new JSONArray().put(deco));
+        // 面板桥允许调用的只读工具（白名单，缺省为空）
+        JSONObject bridge = new JSONObject();
+        bridge.put("tools", new JSONArray().put("fs_list").put("fs_read").put("dev_info"));
+        m.put("bridge", bridge);
             m.put("contributes", con);
 
             JSONObject ui = new JSONObject();

@@ -253,6 +253,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         setContentView(withDrawer(buildUi()));
         Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
         ExtRenderer.setHost(hostActions);
+        ExtRenderer.setHostOwner("main");
         Builtins.registerOnce();          // 内置贡献只注册一次（幂等）
         registerPluginContributions();    // 已启用的插件把贡献注册进来
         initSession();
@@ -738,8 +739,59 @@ public class MainActivity extends Activity implements Agent.Listener {
         thinkingBlock = null;
     }
 
+
+    /**
+     * 消息装饰：在气泡上方插一枚标签（扩展点 message）。
+     *
+     * 不改气泡本身——那是聊天界面的核心，重写风险高；插件能做的
+     * 是"按角色/内容给消息加注记"，这对提示、告警、来源标记够用了。
+     */
+    private void attachDecorators(View v) {
+        try {
+            String role = v.getTag() instanceof String ? (String) v.getTag() : "";
+            String text = "";
+            if (v instanceof android.view.ViewGroup) {
+                android.view.ViewGroup g = (android.view.ViewGroup) v;
+                for (int i = 0; i < g.getChildCount(); i++) {
+                    View child = g.getChildAt(i);
+                    if (child instanceof TextView) {
+                        text = ((TextView) child).getText().toString();
+                        break;
+                    }
+                }
+            } else if (v instanceof TextView) {
+                text = ((TextView) v).getText().toString();
+            }
+            java.util.List<String> labels = Ext.decoratorsFor(role, text);
+            if (labels.isEmpty()) return;
+
+            LinearLayout bar = new LinearLayout(this);
+            bar.setOrientation(LinearLayout.HORIZONTAL);
+            bar.setGravity(Gravity.START | Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            barLp.bottomMargin = dp(4);
+            for (String label : labels) {
+                TextView chip = new TextView(this);
+                chip.setText("◈ " + label);
+                chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
+                chip.setTextColor(getColor(R.color.label_secondary));
+                chip.setPadding(dp(7), dp(2), dp(7), dp(2));
+                chip.setBackgroundColor(getColor(R.color.bg_subtle));
+                LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+                lp.rightMargin = dp(6);
+                bar.addView(chip, lp);
+            }
+            // 插到这条消息之前
+            int index = transcript.indexOfChild(v);
+            if (index >= 0) transcript.addView(bar, index, barLp);
+        } catch (Throwable ignored) {}
+    }
+
     private void addView(View v) {
         hideEmptyState();
+        attachDecorators(v);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
@@ -4777,6 +4829,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     @Override
     protected void onDestroy() {
+        ExtRenderer.releaseHost();   // 摘掉宿主回调并释放本页贡献
         // 多会话：池子里可能还有在跑的实例，一并取消，避免退出后留下孤儿线程
         synchronized (agentPool) {
             for (Agent a : agentPool.values()) if (a != null) a.cancel();
