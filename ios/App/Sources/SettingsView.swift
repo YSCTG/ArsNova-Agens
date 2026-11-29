@@ -15,6 +15,8 @@ struct SettingsView: View {
     @AppStorage("dsh.mode") private var mode = "standard"
 
     @State private var revealKey = false
+    @State private var showCrashLog = false
+    @State private var crashSummary: String?
     @State private var savedAt: Date?
     @State private var testing = false
     @State private var testResult = ""
@@ -123,6 +125,29 @@ struct SettingsView: View {
                 }
 
                 Section {
+                    Button {
+                        showCrashLog = true
+                    } label: {
+                        HStack {
+                            Text("崩溃日志")
+                            Spacer()
+                            Text(crashSummary ?? "无记录")
+                                .font(.footnote)
+                                .foregroundStyle(.secondary)
+                                .lineLimit(1)
+                            Image(systemName: "chevron.right")
+                                .font(.caption)
+                                .foregroundStyle(.tertiary)
+                        }
+                    }
+                    .foregroundStyle(.primary)
+                } header: {
+                    Text("诊断")
+                } footer: {
+                    Text("真机上闪退后，这里能看到原因（进程被系统直接杀掉的情况抓不到）。")
+                }
+
+                Section {
                     LabeledContent("工具数", value: "52")
                     LabeledContent("版本", value: Bundle.main.infoDictionary?["CFBundleShortVersionString"] as? String ?? "?")
                 } header: {
@@ -130,7 +155,11 @@ struct SettingsView: View {
                 }
             }
             .navigationTitle("设置")
+            .sheet(isPresented: $showCrashLog) {
+                CrashLogView()
+            }
             .onAppear {
+                crashSummary = CrashReporter.summary()
                 apiKey = SecretStore.get("apiKey") ?? ""
                 if apiKey.isEmpty {
                     SecretStore.migrateIfNeeded(key: "apiKey", legacyDefaultsKey: "dsh.apiKey")
