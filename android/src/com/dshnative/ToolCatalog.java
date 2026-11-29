@@ -407,7 +407,9 @@ final class ToolCatalog {
 
             if (Plugin.isOn(a.ctx, "builtin.terminal")) {
                 a.add("shell", tool("python",
-                        "用内置 Python 3.14 跑一段代码（有标准库，没有第三方包）。"
+                        "用内置 Python 3.14 跑一段代码。标准库齐全，另外**预装**了 "
+                                + "openpyxl / requests / beautifulsoup4 / python-dateutil（直接 import 即可）；"
+                                + "其它纯 Python 包用 py_install 装。"
                                 + "算数、解析文本、生成文件都该用它，不要心算。",
                         schema(props(new String[]{"code", "description", "timeout"},
                                      new String[]{"string", "string", "integer"},
@@ -428,6 +430,15 @@ final class ToolCatalog {
                                              "取几帧（默认 1；会均匀分布整段视频）"}),
                                new String[]{"path"})));
 
+                a.add("fs.read", tool("office_pdf",
+                        "把 docx / xlsx 转成 PDF（图片式：能打印、能发给人，但选不了字）。"
+                                + "不用 LibreOffice，靠内置渲染器画图再拼页。",
+                        schema(props(new String[]{"path", "out"},
+                                     new String[]{"string", "string"},
+                                     new String[]{"docx / xlsx 路径",
+                                             "输出 PDF 路径（默认同名 .pdf）"}),
+                               new String[]{"path"})));
+
                 a.add("fs.read", tool("video_scan",
                         "扫一遍视频，挑出画面变化明显的若干帧（自带廉价镜头切换检测），"
                                 + "下一轮你会**同时看到**这些帧，用来判断内容节奏。",
@@ -445,6 +456,23 @@ final class ToolCatalog {
                                      new String[]{"视频文件路径",
                                              "输出文件名（默认 同名.m4a，放工作区）"}),
                                new String[]{"path"})));
+
+                // 多模型评审：桌面版 ds-jury 的简化版
+                a.add("agent.spawn", tool("jury",
+                        "让两个以上模型各自回答同一个问题，再合并成一份结论（指出分歧）。"
+                                + "不给 models 就用设置里的 jury_models，默认主模型 + reasoner。",
+                        schema(props(new String[]{"task", "models"},
+                                     new String[]{"string", "string"},
+                                     new String[]{"要评审的问题/任务",
+                                             "逗号分隔的模型名（可选）"}),
+                               new String[]{"task"})));
+
+                a.add("agent.spawn", tool("best_of",
+                        "并行生成 N 个不同思路的版本，再挑最好的作为最终结果。",
+                        schema(props(new String[]{"task", "n"},
+                                     new String[]{"string", "integer"},
+                                     new String[]{"任务描述", "候选数（2–5，默认 3）"}),
+                               new String[]{"task"})));
 
                 a.add("shell", tool("py_install",
                         "安装一个**纯 Python** 轮子（*.whl，名字里要带 none-any）。"
