@@ -1192,12 +1192,64 @@ public final class Agent {
             if ("mcp_read".equals(name)) {
                 return Mcp.readResource(ctx, a.optString("server", ""), a.optString("uri", ""));
             }
+            if ("jury".equals(name)) {
+                String task = a.optString("task", "").trim();
+                if (task.isEmpty()) return "错误：缺少 task";
+                java.util.List<String> models = juryModels(a.optString("models", ""));
+                if (models.size() < 2) {
+                    return "错误：至少需要两个模型才有\"评审\"的意义；"
+                            + "可在参数里给 models（逗号分隔），或在设置里填 jury_models";
+                }
+                listener.onTool("jury", models.size() + " 个模型");
+                StringBuilder sb = new StringBuilder();
+                java.util.List<String> answers = new java.util.ArrayList<>();
+                for (String m : models) {
+                    String ans = runSubAgent(task, 1, m);
+                    answers.add(ans);
+                    sb.append("【").append(m).append("】\n").append(ans).append("\n\n");
+                }
+                // 合成：让主模型读各方答案，给出一份合并结论
+                StringBuilder ask = new StringBuilder();
+                ask.append("下面是同一个问题由不同模型给出的回答。请合并成一份更好的结论：")
+                   .append("保留各自正确的部分，明确指出分歧，不要罗列来源。\n\n问题：")
+                   .append(task).append("\n\n");
+                for (int i = 0; i < answers.size(); i++) {
+                    ask.append("回答").append(i + 1).append("：\n").append(answers.get(i)).append("\n\n");
+                }
+                String merged = runSubAgent(ask.toString(), 1, null);
+                return "各家结论：\n\n" + sb + "合并后：\n" + merged;
+            }
+
+            if ("best_of".equals(name)) {
+                String task = a.optString("task", "").trim();
+                if (task.isEmpty()) return "错误：缺少 task";
+                int n = Math.max(2, Math.min(5, a.optInt("n", 3)));
+                listener.onTool("best_of", n + " 个候选");
+                java.util.List<String> cands = new java.util.ArrayList<>();
+                for (int i = 1; i <= n; i++) {
+                    String variant = task + "\n\n（这是第 " + i + " 版，"
+                            + "请用不同的思路/结构给出完整结果，不要解释你在做第几版。）";
+                    cands.add(runSubAgent(variant, 1, null));
+                }
+                StringBuilder ask = new StringBuilder();
+                ask.append("同一个任务有 ").append(n).append(" 个版本，请挑出最好的那一版，")
+                   .append("并把它作为最终结果直接给出（可以小幅修改融合，但不要输出评审过程）。\n\n任务：")
+                   .append(task).append("\n\n");
+                for (int i = 0; i < cands.size(); i++) {
+                    ask.append("版本").append(i + 1).append("：\n").append(cands.get(i)).append("\n\n");
+                }
+                String best = runSubAgent(ask.toString(), 1, null);
+                return "从 " + n + " 个候选里选出的最终结果：\n" + best;
+            }
+
             if ("workflow".equals(name)) {
                 JSONArray tasks = a.optJSONArray("tasks");
                 if (tasks == null || tasks.length() == 0) return "错误：tasks 不能为空";
                 return runFanOut(tasks);
             }
-            if ("subagent".equals(name)) return runSubAgent(a.optString("task", ""), 1);
+            if ("subagent".equals(name)) {
+                return runSubAgent(a.optString("task", ""), 1, a.optString("model", ""));
+            }
             if ("loop".equals(name)) return runLoop(a.optString("instruction", ""), a.optInt("rounds", 3));
             if ("team_spawn".equals(name)) return teamSpawn(a.optString("name", ""), a.optString("task", ""));
             if ("team_list".equals(name)) return Team.list();
@@ -1217,6 +1269,27 @@ public final class Agent {
                     a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
+            if ("office_pdf".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path";
+                File srcF = new File(rel);
+                if (!srcF.isAbsolute()) srcF = new File(Ws.active(ctx), rel);
+                if (!srcF.isFile()) return "错误：找不到 " + rel;
+                String outRel = a.optString("out", "").trim();
+                if (outRel.isEmpty()) {
+                    String base = srcF.getName();
+                    int dot = base.lastIndexOf('.');
+                    outRel = (dot > 0 ? base.substring(0, dot) : base) + ".pdf";
+                }
+                File outF = new File(outRel);
+                if (!outF.isAbsolute()) outF = new File(Ws.active(ctx), outRel);
+                listener.onTool("office_pdf", outF.getName());
+                String err = OfficePdf.convert(srcF, outF);
+                if (err != null) return err;
+                long size = outF.length();
+                return "已生成 " + outRel + "（" + (size / 1024) + " KB）。"
+                        + "这是图片式 PDF：能打印/发送，但文字不可选。";
+            }
             if ("video_scan".equals(name)) {
                 String rel = a.optString("path", "").trim();
                 if (rel.isEmpty()) return "错误：需要 path（视频文件）";
@@ -1893,14 +1966,47 @@ public final class Agent {
     }
 
     private String runSubAgent(String task, int depth) {
+        return runSubAgent(task, depth, null);
+    }
+
+    /**
+     * 子 agent，可指定模型。
+     *
+     * 桌面版能派不同模型各干一件事（jury / best-of-N 都靠它）；
+     * 手机版之前所有子 agent 都固定用主模型，这里补上覆盖口。
+     */
+    private String runSubAgent(String task, int depth, String modelOverride) {
         if (task == null || task.trim().isEmpty()) return "错误：空任务";
+        String useModel = modelOverride == null || modelOverride.trim().isEmpty()
+                ? model : modelOverride.trim();
         listener.onTool("subagent", Session.titleFrom(task));
-        SubAgent.Result r = SubAgent.run(ctx, apiKey, model, baseUrl,
+        SubAgent.Result r = SubAgent.run(ctx, apiKey, useModel, baseUrl,
                 "你是子智能体。只做被交代的这一件事，做完给一段不超过 200 字的结论，不要寒暄、不要列清单。",
                 task, subTools(), 6);
         sessionUsage.miss += r.in;
         sessionUsage.out += r.out;
         return r.text;
+    }
+
+
+    /** jury 用的模型清单：参数优先，其次设置，最后退回"主模型 + reasoner"。 */
+    private java.util.List<String> juryModels(String fromTool) {
+        String raw = fromTool == null ? "" : fromTool.trim();
+        if (raw.isEmpty()) {
+            raw = Prefs.get(ctx).getString("jury_models", "");
+        }
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            for (String part : raw.split(",")) {
+                String m = part.trim();
+                if (!m.isEmpty()) out.add(m);
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(model);
+            if (!"deepseek-reasoner".equals(model)) out.add("deepseek-reasoner");
+        }
+        return new java.util.ArrayList<>(out);
     }
 
     /** 子智能体的工具清单：剔掉 subagent / loop，避免自我复制。 */

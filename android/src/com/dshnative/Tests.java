@@ -603,6 +603,41 @@ public final class Tests {
             total += 6; fails.add("视频用例异常 " + tg);
         }
 
+
+        // ---- 文档转 PDF（不用 LibreOffice）----
+        try {
+            File docx = new File(c.getCacheDir(), "pdf-test.docx");
+            JSONObject docSpec = new JSONObject();
+            docSpec.put("title", "PDF 测试");
+            docSpec.put("paragraphs", new org.json.JSONArray()
+                    .put("第一段内容").put("第二段内容"));
+            String wmsg = Office.write(c, "docx", docx.getAbsolutePath(), docSpec.toString());
+            total++; if (!docx.isFile() || docx.length() < 400) {
+                fails.add("docx 没生成好：" + wmsg);
+            }
+
+            File pdf = new File(c.getCacheDir(), "pdf-test.pdf");
+            String err = OfficePdf.convert(docx, pdf);
+            total++; if (err != null) fails.add("docx→pdf 失败：" + err);
+
+            if (pdf.isFile() && pdf.length() > 8) {
+                byte[] head = new byte[4];
+                java.io.FileInputStream in = new java.io.FileInputStream(pdf);
+                int n = in.read(head);
+                in.close();
+                total++; if (n < 4 || head[0] != '%' || head[1] != 'P') {
+                    fails.add("产物不是 PDF（头几字节不对）");
+                }
+                total++; if (pdf.length() < 2000) {
+                    fails.add("PDF 太小，可能没画上内容：" + pdf.length());
+                }
+            } else {
+                total += 2; fails.add("PDF 没生成");
+            }
+        } catch (Throwable th) {
+            total += 4; fails.add("文档转 PDF 用例异常 " + th);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["

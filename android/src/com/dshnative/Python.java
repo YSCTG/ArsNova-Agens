@@ -118,6 +118,8 @@ public final class Python {
      * MCP 插件要常驻一个 stdio 服务，复用同一套环境，避免两处漂移。
      */
     public static String commandFor(Context c, File script) {
+        ensure(c);
+        ensureSite(c);
         String nativeDir = c.getApplicationInfo().nativeLibraryDir;
         StringBuilder ld = new StringBuilder(nativeDir);
         ld.append(':').append(new File(home(c), "lib").getAbsolutePath());
@@ -140,9 +142,56 @@ public final class Python {
         return cmd.toString();
     }
 
+
+    /**
+     * 解压 APK 里预装的纯 Python 包（openpyxl / requests / bs4 / dateutil…）。
+     *
+     * 为什么单独一个方法：标准库的"已安装"标记一存在，ensure() 就直接返回了，
+     * 把这段放进去永远走不到（踩过）。这里用自己的标记 site.ok。
+     */
+    public static synchronized void ensureSite(Context c) {
+        File root = home(c);
+        File site = new File(root, "site");
+        File mark = new File(root, "site.ok");
+        if (mark.isFile()) return;
+        //noinspection ResultOfMethodCallIgnored
+        site.mkdirs();
+        try {
+            InputStream raw = c.getAssets().open("py_site.zip");
+            ZipInputStream zip = new ZipInputStream(raw);
+            ZipEntry e;
+            byte[] buf = new byte[8192];
+            while ((e = zip.getNextEntry()) != null) {
+                File out = new File(site, e.getName());
+                if (e.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    out.mkdirs();
+                    continue;
+                }
+                File parent = out.getParentFile();
+                if (parent != null && !parent.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    parent.mkdirs();
+                }
+                FileOutputStream os = new FileOutputStream(out);
+                int n;
+                while ((n = zip.read(buf)) > 0) os.write(buf, 0, n);
+                os.close();
+                zip.closeEntry();
+            }
+            zip.close();
+            FileOutputStream m = new FileOutputStream(mark);
+            m.write("ok".getBytes());
+            m.close();
+        } catch (Exception ignored) {
+            // 解不出来就当作没有预装包：python 仍能用标准库
+        }
+    }
+
     public static Result run(Context c, String code, int timeoutMs) {
         String err = ensure(c);
         if (err != null) return new Result(-1, err, 0);
+        ensureSite(c);      // 预装的第三方包（幂等，有自己的标记）
         long t0 = System.currentTimeMillis();
         File script = new File(home(c), "tmp/run_" + System.currentTimeMillis() + ".py");
         try {
