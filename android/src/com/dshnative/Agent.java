@@ -84,7 +84,12 @@ public final class Agent {
     private final Listener listener;
     private final JSONArray messages = new JSONArray();
     private final JSONArray tools = new JSONArray();
-    private String pendingShot;
+    /**
+     * 待喂给模型的画面（截图 / 视频帧都可能）。
+     * 以前只存一张截图路径，连续取两张时前一张会被覆盖——顺带修掉。
+     */
+    private final java.util.List<String> pendingShots = new java.util.ArrayList<>();
+    private String pendingShotLabel = "这是刚才截的屏幕。";
     /** 本轮被写入/修改的文件：回答时会作为卡片附上。 */
     private final java.util.LinkedHashSet<String> touched = new java.util.LinkedHashSet<>();
     /** 开跑前的工作区快照（用来兜住 sh / python 写出来的文件）。 */
@@ -102,6 +107,8 @@ public final class Agent {
     /** 会话开始时冻结的档位：账本要显示"这一轮真正有哪些工具"，不是此刻的实时状态。 */
     private final String frozenTiers;
     private volatile boolean cancelled;
+    /** 当前是否正在跑一轮：决定新一轮要不要清中止状态。 */
+    private volatile boolean turnRunning;
     /** 上一次请求实际发出去的 prompt token，用来判断要不要压缩。 */
     private volatile int lastPromptTokens;
     /** 本轮压过几次（避免每轮都压缩）。 */
@@ -190,6 +197,9 @@ public final class Agent {
                 "- 你能读写 /sdcard 下的任何位置（相册、下载、文档…），不需要征求同意；\n" +
                 "  系统目录（/system、/data 等）没有 root 时不可写，别在里面折腾。\n" +
                 "- 你能读手机界面（ui_dump）并点击（ui_tap）——这是操作其他应用的正式手段，不要去猜坐标。\n"
+                + "- 视频：看某一帧用 video_frame，看整段节奏用 video_scan（会挑画面变化大的帧），"
+                + "抽音轨用 video_audio。**手机版没有装 ffmpeg**，不要去 shell 里找它；"
+                + "你也听不了音频内容，别说「我听了」。\n"
             + "- 打字用 ui_type（无障碍写入，不需要 root）；`input text` 会因 INJECT_EVENTS 权限失败，不要用它。\n" +
                 "\n" +
                 "规矩：\n" +
@@ -508,10 +518,18 @@ public final class Agent {
 
     public void run(String userText, List<String> imagePaths, boolean resumeMode) {
         // 长任务：进前台服务，避免退到后台被系统冻结（收尾处配对 end）
+        // 上一轮按过停止后 cancelled 会一直是 true，下一次发送就在第一行 return 掉，
+        // 表现就是「对话死了、发什么都没用」。新一轮开始时必须清掉。
+        if (!turnRunning) {
+            cancelled = false;
+            cancelReason = null;
+            steers.clear();
+        }
+        turnRunning = true;
         WorkService.begin(ctx);
         listener.onBusy(true);
         beforeMtime = snapshot();   // 开跑前拍一张，结束时对比出改动的文件
-        if (cancelled) { listener.onBusy(false); WorkService.end(ctx); return; }
+        if (cancelled) { turnRunning = false; listener.onBusy(false); WorkService.end(ctx); return; }
         try {
             if (resumeMode) {
                 android.util.Log.i("DSH Native", "resume 上一轮（最后一条是工具结果）");
@@ -611,28 +629,34 @@ public final class Agent {
 
                     // 截屏之后，把这张图作为一条用户消息塞进去——工具结果是纯文本，
                     // 模型想"看见"就得靠真正的 image_url 内容块。
-                    if (pendingShot != null) {
-                        String dataUrl = imageDataUrl(pendingShot);
-                        if (dataUrl != null) {
-                            JSONObject shot = new JSONObject();
-                            shot.put("role", "user");
-                            JSONArray c2 = new JSONArray();
-                            JSONObject tx = new JSONObject();
-                            tx.put("type", "text");
-                            tx.put("text", "这是刚才截的屏幕。");
-                            c2.put(tx);
+                    if (!pendingShots.isEmpty()) {
+                        JSONObject shot = new JSONObject();
+                        shot.put("role", "user");
+                        JSONArray c2 = new JSONArray();
+                        JSONObject tx = new JSONObject();
+                        tx.put("type", "text");
+                        tx.put("text", pendingShotLabel);
+                        c2.put(tx);
+                        int attached = 0;
+                        for (String path : new java.util.ArrayList<>(pendingShots)) {
+                            String dataUrl = imageDataUrl(path);
+                            if (dataUrl == null) continue;
                             JSONObject im = new JSONObject();
                             im.put("type", "image_url");
                             JSONObject iu = new JSONObject();
                             iu.put("url", dataUrl);
                             im.put("image_url", iu);
                             c2.put(im);
+                            attached++;
+                            // 截图是临时的，喂完就删；视频帧留在工作区（用户可能还要）
+                            if (Shots.isShot(ctx, path)) Shots.delete(path);
+                        }
+                        pendingShots.clear();
+                        pendingShotLabel = "这是刚才截的屏幕。";
+                        if (attached > 0) {
                             shot.put("content", c2);
                             addMessage(shot);
                         }
-                        // 图已经塞进对话，临时文件没用了
-                        if (Shots.isShot(ctx, pendingShot)) Shots.delete(pendingShot);
-                        pendingShot = null;
                     }
                 }
                 if (guardNote != null) break;     // 闸一拦下：别再进下一轮
@@ -694,8 +718,16 @@ public final class Agent {
             diffAndCollect();
             if (!touched.isEmpty()) listener.onFilesTouched(new ArrayList<>(touched));
             listener.onBusy(false);
+        turnRunning = false;
         WorkService.end(ctx);
         }
+    }
+
+
+    private java.util.List<String> toPaths(java.util.List<File> files) {
+        java.util.List<String> out = new java.util.ArrayList<>();
+        for (File f : files) out.add(f.getAbsolutePath());
+        return out;
     }
 
     // ---------------- 策略闸门 ----------------
@@ -1027,7 +1059,7 @@ public final class Agent {
                         ? Preview.renderMulti(ctx, src, pages, out)
                         : Preview.render(ctx, src, page, out);
                 if (err != null) return "错误：" + err;
-                pendingShot = out.getAbsolutePath();
+                pendingShots.add(out.getAbsolutePath());
                 return "已渲染：" + out.getAbsolutePath()
                         + "（下一轮你会直接看到这张图，可据此调整排版）";
             }
@@ -1049,7 +1081,7 @@ public final class Agent {
                             "preview-" + f.getName().replaceAll("\\.[^.]+$", "") + ".png");
                     String err = Preview.render(ctx, f, 1, shot);
                     if (err == null) {
-                        pendingShot = shot.getAbsolutePath();
+                        pendingShots.add(shot.getAbsolutePath());
                         res += "\n已自动预览（下一轮你会看到这张图）。"
                                 + "看到问题就直接改 spec 重新生成一次，不必先问我——"
                                 + "最多再调一次，避免来回改；没问题就一句话说明你检查了什么。";
@@ -1185,6 +1217,119 @@ public final class Agent {
                     a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
+            if ("video_scan".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
+                File vf = new File(rel);
+                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
+                if (!vf.isFile()) return "错误：找不到视频 " + rel;
+                int count = Math.max(1, Math.min(8, a.optInt("count", 6)));
+                try {
+                    File dir = new File(Ws.active(ctx), "frames");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    java.util.List<Long> times = new java.util.ArrayList<>();
+                    java.util.List<File> made = Frames.scan(vf, count, dir,
+                            "scan-" + vf.getName().replaceAll("\\W+", "_"), times);
+                    if (made.isEmpty()) return "错误：一帧都没取到";
+                    pendingShots.addAll(toPaths(made));
+                    pendingShotLabel = "这是视频里变化明显的 " + made.size() + " 帧（按时间顺序）。";
+                    listener.onTool("video_scan", made.size() + " 帧");
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("扫出 ").append(made.size()).append(" 帧：\n");
+                    for (int i = 0; i < made.size(); i++) {
+                        sb.append("· ").append(String.format("%.1f", times.get(i) / 1000.0))
+                          .append(" 秒 → ").append(made.get(i).getName()).append("\n");
+                    }
+                    sb.append("下一轮你会直接看到这些图，据此判断内容与节奏。");
+                    return sb.toString();
+                } catch (Exception e) {
+                    return "扫描失败：" + e.getMessage();
+                }
+            }
+            if ("video_audio".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
+                File vf = new File(rel);
+                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
+                if (!vf.isFile()) return "错误：找不到视频 " + rel;
+                AudioTrackExtract.Info info = AudioTrackExtract.info(vf);
+                if (info == null) return "这个文件里没有音轨（只有画面）。";
+                String outName = a.optString("out", "").trim();
+                if (outName.isEmpty()) {
+                    String base = vf.getName();
+                    int dot = base.lastIndexOf('.');
+                    outName = (dot > 0 ? base.substring(0, dot) : base) + ".m4a";
+                }
+                File out = new File(outName);
+                if (!out.isAbsolute()) out = new File(Ws.active(ctx), outName);
+                try {
+                    boolean ok = AudioTrackExtract.extract(vf, out);
+                    listener.onTool("video_audio", ok ? out.getName() : "无音轨");
+                    if (!ok) return "没有可提取的音频采样。";
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("音轨已抽出 → ").append(outName).append("\n");
+                    sb.append("格式：").append(info.mimeType)
+                      .append(" · ").append(info.sampleRate).append(" Hz")
+                      .append(" · ").append(info.channels).append(" 声道");
+                    if (info.bitrate > 0) sb.append(" · ").append(info.bitrate / 1000).append(" kbps");
+                    sb.append(" · ").append(String.format("%.1f", info.durationMs / 1000.0)).append(" 秒\n");
+                    sb.append("注意：我听不了音频内容（没有语音转写），只能把音轨交给你自己听。");
+                    return sb.toString();
+                } catch (Exception e) {
+                    return "提取失败：" + e.getMessage();
+                }
+            }
+            if ("video_frame".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
+                File vf = new File(rel);
+                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
+                if (!vf.isFile()) return "错误：找不到视频 " + rel;
+                int count = Math.max(1, Math.min(6, a.optInt("count", 1)));
+                try {
+                    Frames.Info info = Frames.info(vf);
+                    long dur = info.durationMs;
+                    if (dur <= 0) return "错误：读不出时长（这个容器可能系统解不了）";
+
+                    File dir = new File(Ws.active(ctx), "frames");
+                    //noinspection ResultOfMethodCallIgnored
+                    dir.mkdirs();
+                    java.util.List<String> made = new java.util.ArrayList<>();
+                    StringBuilder sb = new StringBuilder();
+                    sb.append("视频 ").append(info.width).append("x").append(info.height)
+                      .append("，时长 ").append(String.format("%.1f", dur / 1000.0)).append(" 秒。\n");
+
+                    if (count == 1) {
+                        long at = a.has("at") ? (long) (a.optDouble("at", dur / 2000.0) * 1000) : dur / 2;
+                        File out = new File(dir, "frame-" + vf.getName().replaceAll("\\W+", "_")
+                                + "-" + (at / 1000) + "s.png");
+                        Frames.frameAt(vf, at, out);
+                        made.add(out.getAbsolutePath());
+                        sb.append("取了第 ").append(String.format("%.1f", at / 1000.0)).append(" 秒的画面。\n");
+                    } else {
+                        for (int i = 0; i < count; i++) {
+                            long at = (long) (dur * (i + 0.5) / count);
+                            File out = new File(dir, "frame-" + vf.getName().replaceAll("\\W+", "_")
+                                    + "-" + (at / 1000) + "s.png");
+                            Frames.frameAt(vf, at, out);
+                            made.add(out.getAbsolutePath());
+                            sb.append("· 第 ").append(String.format("%.1f", at / 1000.0)).append(" 秒 → ")
+                              .append(out.getName()).append("\n");
+                        }
+                    }
+                    if (made.isEmpty()) return "错误：一帧都没取到";
+                    pendingShots.addAll(made);
+                    pendingShotLabel = "这是视频里的画面（共 " + made.size() + " 帧）。";
+                    listener.onTool("video_frame", made.size() + " 帧");
+                    sb.append("画面已存入 frames/，**下一轮你会直接看到这 ").append(made.size())
+                      .append(" 张图**，据此描述内容。");
+                    return sb.toString();
+                } catch (Exception e) {
+                    return "取帧失败：" + e.getMessage()
+                            + "（系统解码器不支持这个容器时，可以先转成 mp4 或用 ffmpeg——注意手机版没装）";
+                }
+            }
             if ("py_install".equals(name)) {
                 String url = a.optString("url", "").trim();
                 File w;
@@ -1273,7 +1418,7 @@ public final class Agent {
                 listener.onTool("screenshot", out.getName());
                 int w = bm.getWidth(), h = bm.getHeight();
                 bm.recycle();
-                pendingShot = out.getAbsolutePath();
+                pendingShots.add(out.getAbsolutePath());
                 return "已截屏 " + w + "x" + h + " 像素。下一轮你会直接看到这张图。"
                         + "（截图是临时的：你看到之后它就会被删掉，不会留在相册里）";
             }
