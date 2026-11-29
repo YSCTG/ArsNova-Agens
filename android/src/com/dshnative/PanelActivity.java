@@ -12,6 +12,7 @@ import android.widget.LinearLayout;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
+import org.json.JSONArray;
 
 import java.io.File;
 
@@ -39,6 +40,8 @@ public class PanelActivity extends Activity {
     public static final String EXTRA_HTML = "html";
     /** 调试用：从设备上的文件读 HTML（也方便 adb 直接试面板）。 */
     public static final String EXTRA_FILE = "from_file";
+    /** 这个面板被允许调用的工具（JSON 数组字符串）。 */
+    public static final String EXTRA_ALLOWED = "allowed_tools";
 
     private WebView web;
 
@@ -161,6 +164,54 @@ public class PanelActivity extends Activity {
             } catch (Exception e) {
                 return false;
             }
+        }
+
+        /**
+         * 插件面板调用工具（只读白名单）。
+         *
+         * 这不是"插件能调任意工具"——那等于把 agent 的全部能力开给一段 HTML。
+         * 现在只放行 bridge.tools 里声明、且确实实现了的只读工具；
+         * 写操作仍然只能走 writeFile（限定工作区）。
+         */
+        @JavascriptInterface
+        public String callTool(String name, String argsJson) {
+            try {
+                JSONObject args = new JSONObject(argsJson == null || argsJson.isEmpty() ? "{}" : argsJson);
+                if (!allowedTools().contains(name)) {
+                    return "{\"error\":\"这个面板没有调用 " + name + " 的权限\"}";
+                }
+                if ("fs_list".equals(name)) {
+                    return listFiles(args.optString("path", ""));
+                }
+                if ("fs_read".equals(name)) {
+                    String text = readFile(args.optString("path", ""));
+                    JSONObject o = new JSONObject();
+                    o.put("text", text);
+                    return o.toString();
+                }
+                if ("dev_info".equals(name)) {
+                    JSONObject o = new JSONObject();
+                    o.put("sdk", android.os.Build.VERSION.SDK_INT);
+                    o.put("model", android.os.Build.MODEL);
+                    o.put("pkg", getPackageName());
+                    return o.toString();
+                }
+                return "{\"error\":\"未实现\"}";
+            } catch (Throwable e) {
+                return "{\"error\":\"" + String.valueOf(e.getMessage()).replace("\"", "'") + "\"}";
+            }
+        }
+
+        /** 面板被允许调用的工具：来自 manifest 的 bridge.tools，缺省为空。 */
+        private java.util.List<String> allowedTools() {
+            java.util.List<String> out = new java.util.ArrayList<>();
+            try {
+                String raw = getIntent().getStringExtra(EXTRA_ALLOWED);
+                if (raw == null || raw.isEmpty()) return out;
+                JSONArray arr = new JSONArray(raw);
+                for (int i = 0; i < arr.length(); i++) out.add(arr.optString(i));
+            } catch (Throwable ignored) {}
+            return out;
         }
 
         @JavascriptInterface
