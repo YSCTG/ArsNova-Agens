@@ -1,0 +1,256 @@
+package com.dshnative;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.List;
+import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
+import java.util.concurrent.CopyOnWriteArrayList;
+
+/**
+ * 真正的插件化骨架：**扩展点 + 贡献注册 + 宿主消费**。
+ *
+ * 以前的"插件"只是往工具表里塞几条命令；界面还是写死的 Java。
+ * 这里把界面也抽象成扩展点，宿主（MainActivity / SettingsActivity）不再
+ * 直接 new 行，而是问注册表"这个扩展点有哪些贡献"，然后统一渲染。
+ *
+ * 扩展点（浏览器/桌面版类比 Electron 的 contribution points）：
+ *   sidebar      侧栏条目
+ *   settings     设置页行
+ *   panel        独立页面（WebView 宿主，见 PanelActivity）
+ *   tool         模型可调用的工具
+ *   prompt       系统提示的附加段
+ *
+ * 贡献有两种来源，走同一条注册表：
+ *   1. 内置（Builtins.java）：App 自己的功能也用贡献实现，证明机制不是花架子
+ *   2. 插件（manifest 的 contributes 字段）：声明式，靠 action 触发
+ *
+ * 热插拔：注册/注销都通知监听者，界面按需重建；插件启用/停用/卸载即时生效。
+ */
+public final class Ext {
+
+    private Ext() {}
+
+    // ---------------- 扩展点 ----------------
+
+    public static final String SIDEBAR = "sidebar";
+    public static final String SETTINGS = "settings";
+    public static final String PANEL = "panel";
+    public static final String TOOL = "tool";
+    public static final String PROMPT = "prompt";
+
+    /** 宿主需要为一个贡献渲染什么。 */
+    public static final class Contribution {
+        public final String id;            // 全局唯一（pluginId + ":" + localId）
+        public final String pluginId;      // 来源插件；内置为 "builtin"
+        public final String point;         // 扩展点
+        public final String label;         // 显示文字
+        public final String subtitle;      // 次要说明
+        public final JSONObject data;      // 原始声明（action 等）
+        public final Action action;        // 代码来源的动作（声明式来源为 null）
+
+        Contribution(String id, String pluginId, String point,
+                     String label, String subtitle, JSONObject data, Action action) {
+            this.id = id;
+            this.pluginId = pluginId;
+            this.point = point;
+            this.label = label;
+            this.subtitle = subtitle;
+            this.data = data == null ? new JSONObject() : data;
+            this.action = action;
+        }
+    }
+
+    /** 贡献被点/被用时的动作。 */
+    public interface Action {
+        void run(Context c, JSONObject data);
+    }
+
+    // ---------------- 注册表 ----------------
+
+    private static final Map<String, Contribution> items = new ConcurrentHashMap<>();
+    private static final CopyOnWriteArrayList<Runnable> listeners = new CopyOnWriteArrayList<>();
+
+    public static void addListener(Runnable r) {
+        if (r != null && !listeners.contains(r)) listeners.add(r);
+    }
+
+    public static void removeListener(Runnable r) {
+        listeners.remove(r);
+    }
+
+    private static void notifyChanged() {
+        for (Runnable r : listeners) {
+            try { r.run(); } catch (Throwable ignored) {}
+        }
+    }
+
+    public static void register(Contribution c) {
+        if (c == null || c.id == null || c.id.isEmpty()) return;
+        items.put(c.id, c);
+        notifyChanged();
+    }
+
+    public static void unregister(String id) {
+        if (items.remove(id) != null) notifyChanged();
+    }
+
+    /** 注销某个插件的全部贡献（停用/卸载时用）。 */
+    public static void unregisterPlugin(String pluginId) {
+        boolean changed = false;
+        List<String> drop = new ArrayList<>();
+        for (Contribution c : items.values()) {
+            if (pluginId.equals(c.pluginId)) drop.add(c.id);
+        }
+        for (String id : drop) changed |= items.remove(id) != null;
+        if (changed) notifyChanged();
+    }
+
+    public static List<Contribution> list(String point) {
+        List<Contribution> out = new ArrayList<>();
+        for (Contribution c : items.values()) {
+            if (point == null || point.equals(c.point)) out.add(c);
+        }
+        // 内置在前，插件在后；同组按 label 排
+        Collections.sort(out, new java.util.Comparator<Contribution>() {
+            @Override public int compare(Contribution a, Contribution b) {
+                boolean ba = "builtin".equals(a.pluginId), bb = "builtin".equals(b.pluginId);
+                if (ba != bb) return ba ? -1 : 1;
+                return a.label.compareTo(b.label);
+            }
+        });
+        return out;
+    }
+
+    public static Contribution get(String id) {
+        return items.get(id);
+    }
+
+    public static int count() {
+        return items.size();
+    }
+
+    public static void clearAll() {
+        items.clear();
+        notifyChanged();
+    }
+
+    // ---------------- 声明式贡献（来自插件 manifest） ----------------
+
+    /**
+     * 从插件 manifest 的 contributes 注册。返回注册了几个。
+     *
+     * 声明格式：
+     * ```json
+     * "contributes": {
+     *   "sidebar":  [ { "id":"x", "label":"标题", "subtitle":"副标题",
+     *                   "action": { "type":"panel", "panel":"panelId" } } ],
+     *   "settings": [ ... 同上 ... ],
+     *   "panel":    [ { "id":"p1", "title":"面板标题", "html":"... " } ],
+     *   "prompt":   [ { "id":"sec", "text":"给模型的附加说明" } ]
+     * }
+     * ```
+     */
+    public static int registerFromManifest(Context c, String pluginId, JSONObject manifest) {
+        JSONObject con = manifest == null ? null : manifest.optJSONObject("contributes");
+        if (con == null) return 0;
+        int n = 0;
+        for (String point : new String[]{SIDEBAR, SETTINGS, PANEL, TOOL, PROMPT}) {
+            JSONArray arr = con.optJSONArray(point);
+            if (arr == null) continue;
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String local = o.optString("id", point + i);
+                String id = pluginId + ":" + local;
+                String label = o.optString("label", o.optString("title", local));
+                Contribution c2 = new Contribution(id, pluginId, point, label,
+                        o.optString("subtitle", ""), o, declarativeAction(pluginId, point, o));
+                register(c2);
+                n++;
+            }
+        }
+        return n;
+    }
+
+    /** 声明式动作：目前支持打开面板、提示、跑插件工具三类。 */
+    private static Action declarativeAction(final String pluginId, final String point,
+                                            final JSONObject o) {
+        final JSONObject action = o.optJSONObject("action");
+        if (PANEL.equals(point)) {
+            // panel 本身就是页面：点侧栏条目时通过 action 打开；没写 action 就默认打开自己
+            return new Action() {
+                @Override public void run(Context c, JSONObject ignored) {
+                    String html = o.optString("html", "");
+                    if (html.isEmpty()) {
+                        android.widget.Toast.makeText(c, "这个面板没有内容",
+                                android.widget.Toast.LENGTH_SHORT).show();
+                        return;
+                    }
+                    android.content.Intent i = new android.content.Intent(c, PanelActivity.class);
+                    i.putExtra(PanelActivity.EXTRA_TITLE, o.optString("title", o.optString("label", "")));
+                    i.putExtra(PanelActivity.EXTRA_HTML, html);
+                    i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
+                    c.startActivity(i);
+                }
+            };
+        }
+        if (action == null) return null;
+        final String type = action.optString("type", "");
+        return new Action() {
+            @Override public void run(Context c, JSONObject data) {
+                try {
+                    if ("panel".equals(type)) {
+                        String panelId = action.optString("panel", "");
+                        Contribution target = Ext.get(pluginId + ":" + panelId);
+                        if (target != null && target.action != null) {
+                            target.action.run(c, target.data);
+                        }
+                    } else if ("toast".equals(type)) {
+                        android.widget.Toast.makeText(c, action.optString("text", "来自插件"),
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    } else if ("tool".equals(type)) {
+                        android.widget.Toast.makeText(c,
+                                "调用插件工具：" + action.optString("name", ""),
+                                android.widget.Toast.LENGTH_SHORT).show();
+                    }
+                } catch (Throwable t) {
+                    android.util.Log.w("Ext", "贡献执行失败: " + t);
+                }
+            }
+        };
+    }
+
+    // ---------------- 两个"数据型"扩展点的读取助手 ----------------
+
+    /**
+     * 汇总所有 prompt 贡献，拼成系统提示里的一段。
+     * 返回空串表示没有任何贡献（调用方就不用改提示）。
+     */
+    public static String promptText() {
+        StringBuilder sb = new StringBuilder();
+        for (Contribution c : list(PROMPT)) {
+            String text = c.data.optString("text", "");
+            if (text.isEmpty()) continue;
+            sb.append("\n- ");
+            if (!"builtin".equals(c.pluginId)) {
+                sb.append(c.pluginId).append("：");
+            }
+            sb.append(text.trim());
+        }
+        return sb.toString();
+    }
+
+    /** 所有 tool 贡献的名字（给 dev_info / 设置页做清单用）。 */
+    public static List<String> toolNames() {
+        List<String> out = new ArrayList<>();
+        for (Contribution c : list(TOOL)) out.add(c.label);
+        return out;
+    }
+
+}

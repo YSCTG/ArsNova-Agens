@@ -27,6 +27,9 @@ import java.util.List;
  */
 public final class Plugin {
 
+    /** html 类插件的返回值前缀：Agent 看到它就把后面的内容渲染成卡片。 */
+    public static final String RENDER_PREFIX = "\u0001HTML_CARD\u0001";
+
     public interface Gate {
         /** 走 Agent 的策略闸门：能力不可用/被拒都会返回 false。 */
         boolean allow(String cap, String target);
@@ -39,9 +42,15 @@ public final class Plugin {
     public final JSONArray tools = new JSONArray();
     /** 插件自带的技能（skills 数组）。.dshp 目录里的 skills/*.md 也会被装进来。 */
     public final JSONArray skills = new JSONArray();
+    /** 插件自带的界面面板（manifest 的 ui.panels）。 */
+    public final JSONArray panels = new JSONArray();
     public final File dir;
 
+    /** 原始 manifest（注册贡献时要用）。 */
+    public final JSONObject manifest;
+
     private Plugin(File dir, JSONObject manifest) {
+        this.manifest = manifest;
         this.dir = dir;
         this.id = manifest.optString("id", dir.getName());
         this.name = manifest.optString("name", id);
@@ -49,6 +58,14 @@ public final class Plugin {
         JSONArray caps = manifest.optJSONArray("capabilities");
         if (caps != null) {
             for (int i = 0; i < caps.length(); i++) capabilities.add(caps.optString(i));
+        }
+        JSONObject ui = manifest.optJSONObject("ui");
+        JSONArray pn = ui == null ? null : ui.optJSONArray("panels");
+        if (pn != null) {
+            for (int i = 0; i < pn.length(); i++) {
+                JSONObject o = pn.optJSONObject(i);
+                if (o != null) panels.put(o);
+            }
         }
         JSONArray sk = manifest.optJSONArray("skills");
         if (sk != null) {
@@ -68,6 +85,8 @@ public final class Plugin {
 
 
     /** 所有已装插件带来的技能（会被 Skill.all 合并进目录）。 */
+
+
     public static List<JSONObject> allSkills(Context c) {
         List<JSONObject> out = new ArrayList<>();
         for (Plugin p : installed(c)) {
@@ -107,17 +126,38 @@ public final class Plugin {
         return out;
     }
 
+    /** 把这个插件的界面/工具贡献注册进注册表（启用时调用）。 */
+    public void registerContributions(Context c) {
+        Ext.unregisterPlugin(id);
+        int n = Ext.registerFromManifest(c, id, manifest);
+        // 插件声明的 tools 也进扩展点，宿主能统一列出来（模型侧仍走 Plugin.call）
+        for (int i = 0; i < tools.length(); i++) {
+            JSONObject t = tools.optJSONObject(i);
+            if (t == null) continue;
+            String tn = t.optString("name", "");
+            if (tn.isEmpty()) continue;
+            Ext.register(new Ext.Contribution(id + ":tool:" + tn, id, Ext.TOOL,
+                    tn, t.optString("description", ""), t, null));
+            n++;
+        }
+        android.util.Log.i("Ext", "插件 " + id + " 注册了 " + n + " 个贡献");
+    }
+
     private boolean valid() {
         if (id == null || id.isEmpty()) return false;
         for (String cap : capabilities) {
             if (Policy.cap(cap) == null) return false;   // 申请不存在的能力 → 拒绝装载
         }
-        return tools.length() > 0;
+        // 只要带了东西就算有效：工具、技能、面板都行。
+        // （之前要求必须有工具，导致"纯界面插件"被判无效、面板永远出不来。）
+        return tools.length() > 0 || skills.length() > 0 || panels.length() > 0;
     }
 
     public String summary() {
         StringBuilder sb = new StringBuilder();
         sb.append(tools.length()).append(" 个工具");
+        if (skills.length() > 0) sb.append(" · ").append(skills.length()).append(" 个技能");
+        if (panels.length() > 0) sb.append(" · ").append(panels.length()).append(" 个面板");
         if (!capabilities.isEmpty()) {
             sb.append(" · ").append(android.text.TextUtils.join(" ", capabilities));
         }
@@ -147,6 +187,14 @@ public final class Plugin {
     public static void setOn(Context c, String id, boolean on) {
         Prefs.get(c)
                 .edit().putBoolean("plug_on_" + id, on).apply();
+        // 贡献实时跟着开关走：关掉就注销，打开就重新注册
+        if (!on) {
+            Ext.unregisterPlugin(id);
+        } else {
+            for (Plugin p : installed(c)) {
+                if (p.id.equals(id)) p.registerContributions(c);
+            }
+        }
     }
 
     public static int enabledCount(Context c) {
@@ -174,6 +222,66 @@ public final class Plugin {
      * 内置示例插件：不用 adb push，装完就能看到"插件是怎么写出来的"。
      * 同时它也是装载器的活体测试用例。
      */
+
+    /**
+     * 老版本的示例插件没有 ui.panels（面板是后加的）。
+     * 检测到就重装一次，让老用户也能在抽屉里看到「插件面板」入口。
+     * 只处理 id == sample.quick 这一个，不动用户自己装的插件。
+     */
+    public static void migrateSample(Context c) {
+        try {
+            File d = new File(root(c), "sample.quick");
+            File mf = new File(d, "manifest.json");
+            if (!mf.isFile()) return;                 // 没装过示例就不管
+            String text = read(mf);
+            JSONObject m = new JSONObject(text);
+            // 用世代号判断，避免每加一个字段就得改条件
+            if (m.optInt("gen", 0) >= 2) return;
+            // 备份用户可能的改动？示例插件是自带的，直接重建
+            deleteDir(d);
+            installSample(c);
+        } catch (Throwable ignored) {}
+    }
+
+    private static void deleteDir(File f) {
+        File[] items = f.listFiles();
+        if (items != null) {
+            for (File i : items) {
+                if (i.isDirectory()) deleteDir(i);
+                else {
+                    //noinspection ResultOfMethodCallIgnored
+                    i.delete();
+                }
+            }
+        }
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+
+    /**
+     * 热重载：清掉所有插件贡献 → 重新扫目录 → 重新注册。
+     * 返回重新注册的贡献总数（0 表示没有插件）。
+     *
+     * 注意：模型的工具表在**建会话时**生成，所以重载后已有的会话里看不到新工具；
+     * 但界面上的侧栏/设置项会立即刷新（注册表有监听）。
+     */
+    public static int reload(Context c) {
+        int n = 0;
+        java.util.List<Plugin> list = installed(c);
+        for (Plugin p : list) {
+            Ext.unregisterPlugin(p.id);
+        }
+        for (Plugin p : list) {
+            if (isOn(c, p.id)) {
+                p.registerContributions(c);
+                n++;
+            }
+        }
+        Skill.invalidate();       // 技能目录里也含插件带来的技能
+        return n;
+    }
+
     public static String installSample(Context c) {
         try {
             File d = new File(root(c), "sample.quick");
@@ -186,6 +294,7 @@ public final class Plugin {
             m.put("id", "sample.quick");
             m.put("name", "快捷入口（示例）");
             m.put("version", "0.1.0");
+            m.put("gen", 2);   // 示例插件世代号：迁移靠它判断要不要重建
             m.put("tier", "declarative");
             m.put("capabilities", new JSONArray().put("net.fetch").put("app.launch"));
 
@@ -200,6 +309,52 @@ public final class Plugin {
             t2.put("impl", new JSONObject().put("kind", "app").put("package", "com.android.settings"));
 
             m.put("tools", new JSONArray().put(t1).put(t2));
+
+            // 示例面板：证明插件能画自己的界面（抽屉里会多出一个入口）
+            JSONObject panel = new JSONObject();
+            panel.put("id", "hello");
+            panel.put("title", "示例面板");
+            panel.put("html", "<div style=\"font-family:sans-serif;padding:16px\">"
+                    + "<h2 style=\"margin:0 0 6px\">插件画的界面</h2>"
+                    + "<p style=\"color:#666;margin:0 0 14px\">这块 HTML 来自插件，不是 App 原生代码。</p>"
+                    + "<div style=\"background:#eef4ff;border-radius:12px;padding:14px\">"
+                    + "<div style=\"font-size:12px;color:#666\">工作区条目</div>"
+                    + "<div id=\"n\" style=\"font-size:28px;font-weight:600\">…</div></div>"
+                    + "<div style=\"margin-top:12px\"><button id=\"b\" style=\"padding:9px 15px;"
+                    + "border:0;border-radius:9px;background:#2563eb;color:#fff\">写一个文件试试</button></div>"
+                    + "<div id=\"t\" style=\"margin-top:12px;color:#2563eb\"></div>"
+                    + "<script>try{document.getElementById('n').textContent="
+                    + "JSON.parse(DSH.listFiles('')).length}catch(e){}"
+                    + "document.getElementById('b').onclick=function(){"
+                    + "DSH.writeFile('panel-demo.txt','来自插件面板');"
+                    + "document.getElementById('t').textContent='已写入 workspace/panel-demo.txt';"
+                    + "DSH.toast('写入成功');};</script></div>");
+            // 扩展点声明：面板 + 一条侧栏条目（宿主统一渲染）
+            JSONObject con = new JSONObject();
+            con.put("panel", new JSONArray().put(panel));
+            JSONObject side = new JSONObject();
+            side.put("id", "openHello");
+            side.put("label", "示例面板");
+            side.put("subtitle", "插件贡献的侧栏条目");
+            side.put("action", new JSONObject().put("type", "panel").put("panel", "hello"));
+            con.put("sidebar", new JSONArray().put(side));
+            // 设置页也贡献一行（走 settings 扩展点）
+            JSONObject setRow = new JSONObject();
+            setRow.put("id", "setHello");
+            setRow.put("label", "示例插件设置");
+            setRow.put("subtitle", "插件贡献的设置行");
+            setRow.put("action", new JSONObject().put("type", "toast")
+                    .put("text", "这是插件贡献的设置项"));
+            con.put("settings", new JSONArray().put(setRow));
+        JSONObject pr = new JSONObject();
+        pr.put("id", "hint");
+        pr.put("text", "需要演示插件能力时，可以让用户打开侧栏的「示例面板」看效果。");
+        con.put("prompt", new JSONArray().put(pr));
+            m.put("contributes", con);
+
+            JSONObject ui = new JSONObject();
+            ui.put("panels", new JSONArray().put(panel));
+            m.put("ui", ui);
             write(new File(d, "manifest.json"), m.toString(2));
 
             JSONObject s1 = new JSONObject();
@@ -258,6 +413,13 @@ public final class Plugin {
                         if (!f.isFile()) return "错误：工作区里没有 " + path;
                         String text = read(f);
                         return text.length() > 8000 ? text.substring(0, 8000) + "\n…已截断" : text;
+                    }
+                    if ("html".equals(kind)) {
+                        // 插件画界面：把 html 模板里的 {arg} 替换掉，交给上层渲染成卡片
+                        String html = subst(impl.optString("html", ""), args);
+                        if (html.isEmpty()) return "错误：html 插件没给 html";
+                        if (html.length() > 200000) return "错误：HTML 太大（上限 200KB）";
+                        return RENDER_PREFIX + html;
                     }
                     if ("python".equals(kind)) {
                         // 差距弥补：让插件能写自己的代码（内嵌 CPython 3.14）

@@ -221,12 +221,222 @@ public final class Tests {
             } else {
                 total++;
             }
+            // 插件面板：manifest 的 contributes.panel 会被注册成扩展点贡献
+            try {
+                JSONObject pm = new JSONObject()
+                        .put("format", 1).put("id", "selfcheck-panel").put("name", "自检面板插件")
+                        .put("contributes", new JSONObject().put("panel",
+                                new org.json.JSONArray().put(new JSONObject()
+                                        .put("id", "demo").put("title", "自检面板唯一名")
+                                        .put("html", "<h1>面板内容</h1>"))))
+                        .put("tools", new org.json.JSONArray());
+                File pd = new File(Plugin.root(c), "selfcheck-panel");
+                //noinspection ResultOfMethodCallIgnored
+                pd.mkdirs();
+                java.io.FileOutputStream pf = new java.io.FileOutputStream(
+                        new File(pd, "manifest.json"));
+                pf.write(pm.toString().getBytes("UTF-8"));
+                pf.close();
+
+                int registered = Ext.registerFromManifest(c, "selfcheck-panel", pm);
+                total++;
+                if (registered != 1) fails.add("面板贡献注册数不对：" + registered);
+                Ext.Contribution panelContribution = Ext.get("selfcheck-panel:demo");
+                total++;
+                if (panelContribution == null) {
+                    fails.add("面板贡献没进注册表");
+                } else if (!panelContribution.data.optString("html").contains("面板内容")) {
+                    fails.add("面板 html 没解析出来");
+                }
+                Ext.unregisterPlugin("selfcheck-panel");
+
+                new File(pd, "manifest.json").delete();
+                //noinspection ResultOfMethodCallIgnored
+                pd.delete();
+            } catch (Throwable t3) {
+                total += 2; fails.add("插件面板用例异常 " + t3);
+            }
+
+            // html 类插件：返回值要带渲染前缀（Agent 见到就画卡片）
+            try {
+                JSONObject hm = new JSONObject()
+                        .put("format", 1).put("id", "selfcheck-html").put("name", "自检 HTML 插件")
+                        .put("tools", new org.json.JSONArray().put(new JSONObject()
+                                .put("name", "html_card")
+                                .put("description", "画一张卡片")
+                                .put("params", new JSONObject())
+                                .put("impl", new JSONObject()
+                                        .put("kind", "html")
+                                        .put("html", "<b>标题：{title}</b>"))));
+                File hd = new File(Plugin.root(c), "selfcheck-html");
+                //noinspection ResultOfMethodCallIgnored
+                hd.mkdirs();
+                java.io.FileOutputStream hf = new java.io.FileOutputStream(
+                        new File(hd, "manifest.json"));
+                hf.write(hm.toString().getBytes("UTF-8"));
+                hf.close();
+
+                List<Plugin> withHtml = Plugin.installed(c);
+                Plugin.Gate allowAll2 = new Plugin.Gate() {
+                    @Override public boolean allow(String cap, String who) { return true; }
+                };
+                String hout = Plugin.call(c, withHtml, "html_card",
+                        new JSONObject().put("title", "示例"), allowAll2);
+                total++; if (hout == null || !hout.startsWith(Plugin.RENDER_PREFIX)) {
+                    fails.add("html 插件没有返回渲染前缀：" + hout);
+                }
+                total++; if (hout == null || !hout.contains("标题：示例")) {
+                    fails.add("html 插件没做占位替换：" + hout);
+                }
+                new File(hd, "manifest.json").delete();
+                //noinspection ResultOfMethodCallIgnored
+                hd.delete();
+            } catch (Throwable t2) {
+                total += 2; fails.add("html 插件用例异常 " + t2);
+            }
+
             // 清理
             new File(pyDir, "manifest.json").delete();
             //noinspection ResultOfMethodCallIgnored
             pyDir.delete();
         } catch (Throwable t) {
             total += 2; fails.add("python 插件用例异常 " + t);
+        }
+
+
+        // ---- 扩展点：注册、列举、注销（界面插件化的地基）----
+        try {
+            // 先快照现有贡献（含 App 内置行），跑完还原，别污染运行中的界面
+            java.util.List<Ext.Contribution> snap = new java.util.ArrayList<>(Ext.list(null));
+            Ext.clearAll();
+            int before = Ext.list(Ext.SIDEBAR).size();
+            Ext.register(new Ext.Contribution("t:a", "builtin", Ext.SIDEBAR,
+                    "A", "", null, null));
+            Ext.register(new Ext.Contribution("t:b", "builtin", Ext.SIDEBAR,
+                    "B", "", null, null));
+            total++; if (Ext.list(Ext.SIDEBAR).size() != before + 2) {
+                fails.add("扩展点注册后数量不对");
+            }
+            Ext.unregister("t:a");
+            total++; if (Ext.list(Ext.SIDEBAR).size() != before + 1) {
+                fails.add("注销后数量不对");
+            }
+
+            JSONObject mf = new JSONObject().put("contributes", new JSONObject()
+                    .put("sidebar", new org.json.JSONArray().put(new JSONObject()
+                            .put("id", "row").put("label", "插件行")
+                            .put("action", new JSONObject().put("type", "toast"))))
+                    .put("panel", new org.json.JSONArray().put(new JSONObject()
+                            .put("id", "pg").put("title", "插件页").put("html", "<b>x</b>")))
+                    .put("settings", new org.json.JSONArray().put(new JSONObject()
+                            .put("id", "st").put("label", "插件设置")
+                            .put("action", new JSONObject().put("type", "toast")))));
+            int n = Ext.registerFromManifest(c, "unitplug", mf);
+            total++; if (n != 3) fails.add("contributes 注册数不对：" + n);
+            total++; if (Ext.get("unitplug:row") == null || Ext.get("unitplug:pg") == null
+                    || Ext.get("unitplug:st") == null) {
+                fails.add("按 id 取不到注册的贡献");
+            }
+            Ext.unregisterPlugin("unitplug");
+            total++; if (Ext.get("unitplug:row") != null) {
+                fails.add("按插件注销没清干净");
+            }
+            Ext.clearAll();
+            for (Ext.Contribution snapItem : snap) Ext.register(snapItem);   // 还原
+        } catch (Throwable tx) {
+            total += 5; fails.add("扩展点用例异常 " + tx);
+        }
+
+
+        // ---- 插件化架构的契约（幂等 / 渲染规则 / 宿主动作）----
+        try {
+            java.util.List<Ext.Contribution> snap2 = new java.util.ArrayList<>(Ext.list(null));
+
+            // 1) 重复注册同一个 id 不会长出多行
+            Ext.clearAll();
+            Builtins.registerOnce();
+            int once = Ext.count();
+            Builtins.registerOnce();
+            int twice = Ext.count();
+            total++; if (once != twice) {
+                fails.add("Builtins 不幂等：注册两次从 " + once + " 变成 " + twice);
+            }
+
+            // 2) 渲染规则：插件贡献带 ◈，副标题缺省回退插件 id
+            Ext.register(new Ext.Contribution("p:x", "someplug", Ext.SIDEBAR,
+                    "插件行", "", null, null));
+            Ext.Contribution pc = Ext.get("p:x");
+            total++; if (!ExtRenderer.displayLabel(pc).startsWith("◈")) {
+                fails.add("插件贡献没有 ◈ 标记");
+            }
+            total++; if (!"someplug".equals(ExtRenderer.displaySubtitle(pc))) {
+                fails.add("插件贡献副标题没回退到插件 id");
+            }
+            Ext.unregister("p:x");
+
+            // 3) 宿主动作分发：注册的宿主能收到，且名字对得上
+            final java.util.List<String> got = new java.util.ArrayList<>();
+            ExtRenderer.setHost(new ExtRenderer.HostActions() {
+                @Override public void onHostAction(String name, JSONObject data) {
+                    got.add(name);
+                }
+            });
+            ExtRenderer.dispatch(c, Builtins.ACTION_SEARCH, new JSONObject());
+            total++; if (got.size() != 1 || !Builtins.ACTION_SEARCH.equals(got.get(0))) {
+                fails.add("宿主动作没收到：" + got);
+            }
+            ExtRenderer.clearHost(null);
+
+            Ext.clearAll();
+            for (Ext.Contribution s2 : snap2) Ext.register(s2);
+        } catch (Throwable ta) {
+            total += 4; fails.add("插件化契约用例异常 " + ta);
+        }
+
+
+        // ---- 扩展点 prompt / tool 的实际消费 ----
+        try {
+            java.util.List<Ext.Contribution> snap3 = new java.util.ArrayList<>(Ext.list(null));
+            Ext.clearAll();
+
+            // prompt：两条贡献应当拼成一段，插件那条带来源前缀
+            JSONObject pm1 = new JSONObject();
+            pm1.put("text", "内置提示");
+            Ext.register(new Ext.Contribution("b:p", "builtin", Ext.PROMPT,
+                    "p", "", pm1, null));
+            JSONObject pm2 = new JSONObject();
+            pm2.put("text", "插件提示");
+            Ext.register(new Ext.Contribution("plug:p", "someplug", Ext.PROMPT,
+                    "p", "", pm2, null));
+            String pt = Ext.promptText();
+            total++; if (!pt.contains("内置提示")) fails.add("内置 prompt 没进汇总");
+            total++; if (!pt.contains("someplug") || !pt.contains("插件提示")) {
+                fails.add("插件 prompt 汇总不对：" + pt);
+            }
+
+            // tool：名字能被列出来
+            Ext.register(new Ext.Contribution("plug:tool:abc", "someplug", Ext.TOOL,
+                    "abc", "说明", null, null));
+            total++; if (!Ext.toolNames().contains("abc")) fails.add("tool 贡献名字没列出");
+
+            Ext.clearAll();
+            for (Ext.Contribution s3 : snap3) Ext.register(s3);
+        } catch (Throwable tb) {
+            total += 3; fails.add("prompt/tool 用例异常 " + tb);
+        }
+
+        // ---- 热重载：重复调用不应该让贡献翻倍 ----
+        try {
+            int n1 = Plugin.reload(c);
+            int count1 = Ext.count();
+            int n2 = Plugin.reload(c);
+            int count2 = Ext.count();
+            total++; if (n1 != n2) fails.add("重载插件数不一致：" + n1 + " vs " + n2);
+            total++; if (count2 != count1) {
+                fails.add("重载后贡献翻倍：" + count1 + " → " + count2);
+            }
+        } catch (Throwable tc) {
+            total += 2; fails.add("热重载用例异常 " + tc);
         }
 
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
