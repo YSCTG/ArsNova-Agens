@@ -102,9 +102,15 @@ public final class PyLib {
                 if (written.size() >= 4000) break;         // 防止超大包把磁盘吃满
             }
             String head = readMeta(zf);
-            return new Result(true,
-                    "已安装 " + (head.isEmpty() ? wheel.getName() : head)
-                            + "（" + written.size() + " 个 .py）", written);
+            List<String> missing = missingDeps(c, zf);
+            StringBuilder msg = new StringBuilder();
+            msg.append("已安装 ").append(head.isEmpty() ? wheel.getName() : head)
+               .append("（").append(written.size()).append(" 个 .py）");
+            if (!missing.isEmpty()) {
+                msg.append("\n⚠️ 还缺这些依赖（装不了会自动报错，请也装上）：");
+                for (String d : missing) msg.append("\n  - ").append(d);
+            }
+            return new Result(true, msg.toString(), written);
         } catch (Exception ex) {
             return new Result(false, "安装失败：" + ex.getMessage(), Collections.<String>emptyList());
         } finally {
@@ -175,4 +181,46 @@ public final class PyLib {
         in.close();
         return bo.toString("UTF-8");
     }
+
+    /** 从 METADATA 里读 Requires-Dist，返回还没装的（只比名字，不管版本约束）。 */
+    private static List<String> missingDeps(Context c, ZipFile zf) {
+        List<String> need = new ArrayList<>();
+        Enumeration<? extends ZipEntry> en = zf.entries();
+        while (en.hasMoreElements()) {
+            ZipEntry e = en.nextElement();
+            if (!e.getName().endsWith(".dist-info/METADATA")) continue;
+            try {
+                InputStream in = zf.getInputStream(e);
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[4096];
+                int n;
+                while ((n = in.read(buf)) > 0 && bo.size() < 200000) bo.write(buf, 0, n);
+                in.close();
+                for (String line : bo.toString("UTF-8").split("\n")) {
+                    if (!line.startsWith("Requires-Dist:")) continue;
+                    String spec = line.substring(14).trim();
+                    if (spec.contains("extra ==")) continue;      // 可选依赖不管
+                    int cut = spec.length();
+                    for (int i = 0; i < spec.length(); i++) {
+                        char ch = spec.charAt(i);
+                        if (ch == ' ' || ch == ';' || ch == '(' || ch == '[' || ch == '<'
+                                || ch == '>' || ch == '=' || ch == '!') { cut = i; break; }
+                    }
+                    String pkg = spec.substring(0, cut).trim();
+                    if (!pkg.isEmpty()) need.add(pkg);
+                }
+            } catch (Exception ignored) {}
+        }
+
+        java.util.HashSet<String> have = new java.util.HashSet<>();
+        for (String s2 : list(c)) have.add(s2.split(" ")[0].toLowerCase().replace('-', '_'));
+        List<String> missing = new ArrayList<>();
+        for (String pkg : need) {
+            String key = pkg.toLowerCase().replace('-', '_');
+            if (key.startsWith("python") || key.equals("setuptools") || key.equals("pip")) continue;
+            if (!have.contains(key) && !missing.contains(pkg)) missing.add(pkg);
+        }
+        return missing;
+    }
+
 }

@@ -431,7 +431,13 @@ public enum EngineSelfCheck {
               },
               run: function (argsJSON) {
                 var a = JSON.parse(argsJSON);
-                return "共 " + String(a.text).length + " 字";
+                writeFile("plugin-out.txt", "js-wrote-this");
+                var back = readFile("plugin-out.txt");
+                var escaped = "";
+                try { readFile("../escape.txt"); escaped = "没被拒"; }
+                catch (e) { escaped = "越界被拒"; }
+                return "读回=" + back + " " + escaped
+                       + " 共 " + String(a.text).length + " 字";
               }
             };
             """
@@ -457,6 +463,8 @@ public enum EngineSelfCheck {
 
                 let out = try await tool.run(.object(["text": .string("你好世界")]), in: ctx)
                 check(out.contains("4"), "插件真的执行了（结果：\(out)）")
+                check(out.contains("读回=js-wrote-this"), "插件能读写工作区文件")
+                check(out.contains("越界被拒"), "插件读写越界被拒")
             }
 
             let catalog = PluginHost.catalog(in: ctx.workspace, reserved: reserved)
