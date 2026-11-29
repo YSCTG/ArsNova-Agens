@@ -139,6 +139,60 @@ struct PluginTool: Tool {
         return JSONSchema(properties: properties, required: required)
     }
 
+
+    /// 把 Swift 侧的能力挂成 JS 全局函数：readFile / writeFile / fileExists / fetchText。
+    ///
+    /// 注意：JS 插件是同步执行的，所以 fetchText 用信号量等网络结果——
+    /// 它跑在协程池的线程上（不是主线程），阻塞这里是可接受的。
+    private func installBridges(into js: JSContext, ctx: ToolContext) {
+        let readBlock: @convention(block) (String) -> Any? = { [weak js] rel in
+            do {
+                let url = try ctx.resolve(rel)
+                return (try? String(contentsOf: url, encoding: .utf8)) ?? ""
+            } catch {
+                js?.exception = JSValue(newErrorFromMessage: "只能读写工作区里的文件：\(rel)", in: js)
+                return nil
+            }
+        }
+        js.setObject(readBlock, forKeyedSubscript: "readFile" as NSString)
+
+        let writeBlock: @convention(block) (String, String) -> Any? = { [weak js] rel, text in
+            do {
+                let url = try ctx.resolve(rel)
+                let dir = url.deletingLastPathComponent()
+                try? FileManager.default.createDirectory(at: dir, withIntermediateDirectories: true)
+                try Data(text.utf8).write(to: url)
+                return rel
+            } catch {
+                js?.exception = JSValue(newErrorFromMessage: "只能读写工作区里的文件：\(rel)", in: js)
+                return nil
+            }
+        }
+        js.setObject(writeBlock, forKeyedSubscript: "writeFile" as NSString)
+
+        let existsBlock: @convention(block) (String) -> Bool = { rel in
+            guard let url = try? ctx.resolve(rel) else { return false }
+            return FileManager.default.fileExists(atPath: url.path)
+        }
+        js.setObject(existsBlock, forKeyedSubscript: "fileExists" as NSString)
+
+        let fetchBlock: @convention(block) (String) -> String = { urlText in
+            guard ctx.networkAllowed, let url = URL(string: urlText) else { return "" }
+            let sem = DispatchSemaphore(value: 0)
+            var result = ""
+            var req = URLRequest(url: url)
+            req.setValue("DSHNative", forHTTPHeaderField: "User-Agent")
+            req.timeoutInterval = 20
+            URLSession.shared.dataTask(with: req) { data, _, _ in
+                if let data { result = String(decoding: data.prefix(200_000), as: UTF8.self) }
+                sem.signal()
+            }.resume()
+            _ = sem.wait(timeout: .now() + 22)
+            return result
+        }
+        js.setObject(fetchBlock, forKeyedSubscript: "fetchText" as NSString)
+    }
+
     func run(_ args: JSONValue, in ctx: ToolContext) async throws -> String {
         let source = (try? String(contentsOf: url, encoding: .utf8)) ?? ""
         guard let js = JSContext() else {
@@ -148,6 +202,11 @@ struct PluginTool: Tool {
         js.exceptionHandler = { _, exception in
             thrown = exception?.toString() ?? "未知错误"
         }
+
+        // 给插件挂上工作区读写与抓网页的能力（和安卓版 Python 插件同名同义）。
+        // 只能碰工作区：路径统一走 ToolContext.resolve 的沙箱判断。
+        installBridges(into: js, ctx: ctx)
+
         js.evaluateScript(source)
 
         guard let run = js.objectForKeyedSubscript("plugin")?

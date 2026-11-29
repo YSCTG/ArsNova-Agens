@@ -101,13 +101,18 @@ public final class Tests {
             zo.write("VALUE = 42\n".getBytes("UTF-8"));
             zo.closeEntry();
             zo.putNextEntry(new java.util.zip.ZipEntry("demo_pkg-1.0.dist-info/METADATA"));
-            zo.write("Metadata-Version: 2.1\nName: demo-pkg\nVersion: 1.0\n".getBytes("UTF-8"));
+            zo.write(("Metadata-Version: 2.1\nName: demo-pkg\nVersion: 1.0\n"
+                    + "Requires-Dist: totally_missing_dep (>=1.0)\n").getBytes("UTF-8"));
             zo.closeEntry();
             zo.close();
 
             PyLib.Result ins = PyLib.install(c, whl);
             total++; if (!ins.ok) fails.add("纯轮子安装失败：" + ins.message);
 
+            total++; if (!ins.message.contains("还缺这些依赖")
+                    || !ins.message.contains("totally_missing_dep")) {
+                fails.add("依赖缺失没被提示：" + ins.message);
+            }
             total++; if (!PyLib.list(c).toString().contains("demo-pkg")) {
                 fails.add("已装包列表里没有 demo-pkg：" + PyLib.list(c));
             }
