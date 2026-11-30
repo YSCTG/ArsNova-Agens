@@ -1,6 +1,6 @@
 {
-  "version": "41.6",
-  "apk": "https://github.com/YSCTG/dsh-native/releases/download/v41.6/DSHNative.apk",
+  "version": "41.8",
+  "apk": "https://github.com/YSCTG/dsh-native/releases/download/v41.8/DSHNative.apk",
   "size": 77695307,
   "notes": "坐标绑定截图（observation）、ui_gesture 手势脚本、ui_input 回读校验"
 }

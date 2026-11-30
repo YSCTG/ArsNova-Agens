@@ -431,7 +431,7 @@ final class ToolCatalog {
                                              "最多几轮（默认 4）"}),
                                new String[]{"code"})));
 
-                a.add("plan", tool("plan_submit",
+                a.add("notify", tool("plan_submit",
                         "把计划交给用户确认。批准后才动手；被拒就问清要改什么。"
                                 + "动多个文件或改动风险高时先用它对齐，别直接开干。",
                         schema(props(new String[]{"plan"},
@@ -598,6 +598,7 @@ final class ToolCatalog {
         }
     
         android.util.Log.i("DSHTOOLS", "注册 " + a.toolCount() + " 个工具");
+        android.util.Log.i("DSHTOOLS", "清单: " + a.toolNames());
     }
 
     static JSONObject tool(String name, String desc, JSONObject params) throws Exception {
