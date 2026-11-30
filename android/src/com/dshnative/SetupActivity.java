@@ -26,7 +26,7 @@ public class SetupActivity extends Activity {
     private LinearLayout list;
     private TextView progress;
     private TextView primary;
-    private static final int REQUIRED = 5;
+    private static final int REQUIRED = 7;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -56,7 +56,7 @@ public class SetupActivity extends Activity {
         head.addView(progress);
 
         TextView intro = new TextView(this);
-        intro.setText("这四项不开，DSH Native 只能当聊天窗口用——碰不到文件、点不了界面、锁屏就被回收。\n"
+        intro.setText("这几项不开，DSH Native 只能当聊天窗口用——碰不到文件、点不了界面、锁屏就被回收。\n"
                 + "每一项都只授予本 App，随时可以在这里或系统设置里收回。");
         intro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         intro.setTextColor(getColor(R.color.label_secondary));
@@ -122,6 +122,8 @@ public class SetupActivity extends Activity {
         if (!battery()) n++;
         if (!notif()) n++;
         if (!Screen.ready()) n++;
+        if (!canInstall()) n++;
+        if (!canOverlay()) n++;
         return n;
     }
 
@@ -189,6 +191,51 @@ public class SetupActivity extends Activity {
                 notif(), new View.OnClickListener() {
                     @Override public void onClick(View v) { Compat.openNotifications(SetupActivity.this); }
                 }, "去开启");
+
+        // 华为把这两个特殊权限藏在「应用信息 → 其他权限」里，
+        // 不开的话 agent 装不了 APK、后台也没法直接弹东西给你。
+        item("应用内安装其他应用", "让 agent 自己装它编译出来的 APK。",
+                "不开的话每次装包都要你手动点安装。",
+                canInstall(), new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            android.content.Intent i = new android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    android.net.Uri.parse("package:" + getPackageName()));
+                            startActivity(i);
+                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
+                    }
+                }, canInstall() ? "已允许" : "去允许");
+
+        item("后台弹窗（悬浮窗）", "后台任务需要提示你时直接弹出来。",
+                "不开的话后台只能发通知，弹不出确认框。",
+                canOverlay(), new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            android.content.Intent i = new android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + getPackageName()));
+                            startActivity(i);
+                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
+                    }
+                }, canOverlay() ? "已允许" : "去允许");
+    }
+
+    /** 能否安装未知来源应用。 */
+    private boolean canInstall() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 26) {
+                return getPackageManager().canRequestPackageInstalls();
+            }
+            return true;
+        } catch (Throwable t) { return false; }
+    }
+
+    /** 能否悬浮窗/后台弹窗。 */
+    private boolean canOverlay() {
+        try {
+            return android.provider.Settings.canDrawOverlays(this);
+        } catch (Throwable t) { return false; }
     }
 
     private void item(String title, String sub, String why, boolean ok,
