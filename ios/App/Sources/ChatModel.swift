@@ -213,7 +213,8 @@ public final class ChatModel: ObservableObject {
         let mode = UserDefaults.standard.string(forKey: "dsh.mode") ?? "standard"
         let tools: [any Tool] = mode == "minimal" ? [] : BuiltinTools.all() + FSTools.all() + WebTools.all()
             + SystemTools.all() + OfficeTools.all() + OfficeRead.all() + PublishTools.all()
-            + PlatformTools.all() + OpsTools.all() + SubTools.all() + AskTools.all() + McpTools.all() + TeamTools.all() + LaunchTool.all()
+            + PlatformTools.all() + OpsTools.all() + SubTools.all() + AskTools.all() + McpTools.all() + TeamTools.all()
+            + VideoTools.all() + OfficePdf.all() + LaunchTool.all()
         // 插件：把 workspace/plugins/*.js 变成工具（与内置重名的会被跳过）
         let baseTools = tools
         let reserved = Set(baseTools.map { $0.name })

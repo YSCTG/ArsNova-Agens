@@ -492,6 +492,45 @@ public enum EngineSelfCheck {
         _ = DeepSeekClient(config: .init(apiKey: "sk-test"))
         check(true, "DeepSeekClient 可构造")
 
+
+        // ---- 视频工具 / 文档转 PDF（对齐安卓 39.x / 40.x）----
+        r.lines.append("【视频与 PDF】")
+        do {
+            // 造一个 2 秒的小视频（AVAssetWriter 太重，这里用 Fixtures 里的 docx 走 PDF 路径）
+            let docx = Fixtures.docxDeflated
+            let docxURL = workspace.appendingPathComponent("selfcheck/ppt.docx")
+            try? FileManager.default.createDirectory(
+                at: docxURL.deletingLastPathComponent(), withIntermediateDirectories: true)
+            try docx.write(to: docxURL)
+
+            let pdfOut = try await OfficePdf.Convert().run(
+                .object(["path": .string("selfcheck/ppt.docx")]), in: ctx)
+            check(pdfOut.contains(".pdf"), "office_pdf 返回产物名")
+            let pdfURL = try ctx.resolve("selfcheck/ppt.pdf")
+            check(FileManager.default.fileExists(atPath: pdfURL.path), "PDF 文件真的生成了")
+            let head = (try? Data(contentsOf: pdfURL).prefix(4)) ?? Data()
+            check(String(decoding: head, as: UTF8.self) == "%PDF", "产物是合法 PDF")
+
+            // 视频工具的参数校验（没有真视频也能验边界）
+            var frameErr = false
+            do {
+                _ = try await VideoTools.Frame().run(
+                    .object(["path": .string("selfcheck/不存在.mp4")]), in: ctx)
+            } catch {
+                frameErr = true
+            }
+            check(frameErr, "video_frame 对不存在的文件明确报错")
+
+            var audioErr = false
+            do {
+                _ = try await VideoTools.Audio().run(
+                    .object(["path": .string("selfcheck/不存在.mp4")]), in: ctx)
+            } catch {
+                audioErr = true
+            }
+            check(audioErr, "video_audio 对不存在的文件明确报错")
+        }
+
         return r
     }
 }
