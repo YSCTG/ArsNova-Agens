@@ -1332,6 +1332,38 @@ public class SettingsActivity extends Activity {
                         catch (Exception e) { toast("打不开授权页：" + e.getMessage()); }
                     }
                 });
+        divider(envCard);
+        boolean canInst = false, canOver = false;
+        try {
+            canInst = android.os.Build.VERSION.SDK_INT < 26
+                    || getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable ignored) {}
+        try { canOver = android.provider.Settings.canDrawOverlays(this); } catch (Throwable ignored) {}
+
+        envRow(envCard, canInst, "应用内安装其他应用",
+                canInst ? "已允许" : "未允许：agent 装不了自己编译的 APK",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            startActivity(new android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                                    android.net.Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
+                    }
+                });
+        divider(envCard);
+        envRow(envCard, canOver, "后台弹窗（悬浮窗）",
+                canOver ? "已允许" : "未允许：后台只能发通知，弹不出确认框",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            startActivity(new android.content.Intent(
+                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                                    android.net.Uri.parse("package:" + getPackageName())));
+                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
+                    }
+                });
+
         actionRow(envCard, "导出数据（换包名/换机用）",
                 "把会话、插件、偏好和 API key 写到工作区的 .migrate 目录", new View.OnClickListener() {
                     @Override public void onClick(View v) {
@@ -1355,9 +1387,11 @@ public class SettingsActivity extends Activity {
         for (Plugin p : Plugin.installed(this)) {
             if (Plugin.isOn(this, p.id)) p.registerContributions(this);
         }
+        // 不再单列「插件贡献 · N」：界面本身已经是插件化的，
+        // 内置项和插件项走同一个渲染器，再标一个来源计数只是噪音。
         int extCount = Ext.list(Ext.SETTINGS).size();
         if (extCount > 0) {
-            section("插件贡献 · " + extCount);
+            section("扩展与工具");
             final LinearLayout extCard = card();
             ExtRenderer.render(this, extCard, Ext.SETTINGS,
                     new ExtRenderer.RowFactory() {
