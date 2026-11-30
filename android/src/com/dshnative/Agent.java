@@ -602,6 +602,23 @@ public final class Agent {
                 JSONArray calls = r.assistant.optJSONArray("tool_calls");
                 if (calls == null || calls.length() == 0) break;
 
+                // 并行执行：整批都是只读工具时并发跑（省时间），否则按原顺序串行。
+                // 只读才安全：写操作彼此有依赖，并发会互相踩。
+                String[] preOut = calls.length() > 1 ? runParallel(calls) : null;
+                // 每批都记一笔：几个调用、并行还是串行、为什么
+                if (calls.length() > 1 && preOut == null) {
+                    StringBuilder why = new StringBuilder();
+                    for (int k = 0; k < calls.length(); k++) {
+                        try {
+                            if (k > 0) why.append(',');
+                            why.append(str(calls.getJSONObject(k).getJSONObject("function"), "name", "?"));
+                        } catch (Exception ignored) {}
+                    }
+                    android.util.Log.i("DSHPAR", "串行 " + calls.length() + " 个（含非只读）: " + why);
+                } else if (calls.length() == 1) {
+                    android.util.Log.i("DSHPAR", "串行 1 个");
+                }
+
                 for (int i = 0; i < calls.length() && !cancelled; i++) {
                     JSONObject call = calls.getJSONObject(i);
                     JSONObject fn = call.getJSONObject("function");
@@ -623,7 +640,7 @@ public final class Agent {
                     // 看门狗：任何工具都不许无限期挂住整轮对话。
                     // sh / python / Shizuku 各自有超时，但插件工具、MCP、界面调用没有，
                     // 一旦它们卡住，用户看到的就是"卡死 + 停止按钮也没反应"。
-                    String out = executeGuarded(name, args);
+                    String out = preOut != null ? preOut[i] : executeGuarded(name, args);
                     listener.onToolDone(name, System.currentTimeMillis() - tTool);
 
                     if (out != null && out.equals(lastOut)) sameOut++; else { lastOut = out; sameOut = 1; }
@@ -865,6 +882,57 @@ public final class Agent {
             }
         }
         return "超过 " + maxRounds + " 轮还没收敛（可能是 sub() 每次都给了新 prompt）。\n" + logOut;
+    }
+
+
+    /** 只读且互不影响的工具：可以并发跑。 */
+    private static final java.util.Set<String> PARALLEL_SAFE =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "fs_read", "fs_list", "fs_glob", "fs_grep", "office_read",
+                    "image_read", "video_frame", "video_scan",
+                    "web_search", "net_fetch", "ui_dump", "mcp_read", "mcp_resources",
+                    "dev_info", "app_list", "clip_read"));
+
+    /**
+     * 整批都是只读工具时并发执行，否则返回 null（调用方退回串行）。
+     * 结果按原顺序返回，保证消息顺序不变。
+     */
+    private String[] runParallel(final JSONArray calls) {
+        int n = calls.length();
+        if (n > 4) return null;                       // 太长的批次不值得开线程
+        final String[] names = new String[n];
+        final String[] argss = new String[n];
+        for (int i = 0; i < n; i++) {
+            try {
+                JSONObject fn = calls.getJSONObject(i).getJSONObject("function");
+                names[i] = str(fn, "name", "");
+                argss[i] = str(fn, "arguments", "{}");
+                if (argss[i].isEmpty()) argss[i] = "{}";
+            } catch (Exception e) {
+                return null;
+            }
+            if (!PARALLEL_SAFE.contains(names[i])) return null;
+        }
+        final String[] out = new String[n];
+        Thread[] ts = new Thread[n];
+        for (int i = 0; i < n; i++) {
+            final int k = i;
+            ts[i] = new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        out[k] = executeGuarded(names[k], argss[k]);
+                    } catch (Throwable t) {
+                        out[k] = "错误：" + t.getMessage();
+                    }
+                }
+            });
+            ts[i].start();
+        }
+        for (Thread t : ts) {
+            try { t.join(120_000); } catch (InterruptedException ignored) {}
+        }
+        android.util.Log.i("DSHPAR", "并行执行 " + n + " 个只读工具");
+        return out;
     }
 
     // ---------------- 策略闸门 ----------------
@@ -1602,6 +1670,53 @@ public final class Agent {
                 } catch (Exception e) {
                     return "提取失败：" + e.getMessage();
                 }
+            }
+            if ("dev_diag".equals(name)) {
+                int want = Math.max(5, Math.min(200, a.optInt("lines", 40)));
+                File log = new File(ctx.getFilesDir(), "audit.log");
+                if (!log.isFile()) return "还没有审计记录（audit.log 不存在）。";
+                java.util.List<String> all = new java.util.ArrayList<>();
+                try {
+                    java.io.BufferedReader br = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(new java.io.FileInputStream(log), "UTF-8"));
+                    String line;
+                    while ((line = br.readLine()) != null) all.add(line);
+                    br.close();
+                } catch (Exception e) {
+                    return "读审计失败：" + e.getMessage();
+                }
+                int from = Math.max(0, all.size() - want);
+                StringBuilder sb = new StringBuilder();
+                for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
+                return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
+            }
+            if ("image_read".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path";
+                File img = new File(rel);
+                if (!img.isAbsolute()) img = new File(Ws.active(ctx), rel);
+                if (!img.isFile()) return "错误：找不到图片 " + rel;
+                String low = img.getName().toLowerCase();
+                if (!(low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg")
+                        || low.endsWith(".webp"))) {
+                    return "错误：只支持 png / jpg / webp（这个是 " + img.getName() + "）";
+                }
+                if (img.length() > 8L * 1024 * 1024) {
+                    return "错误：图片 " + (img.length() / 1024 / 1024)
+                            + " MB，超过 8 MB 上限（先缩小再读）";
+                }
+                android.graphics.BitmapFactory.Options opt =
+                        new android.graphics.BitmapFactory.Options();
+                opt.inJustDecodeBounds = true;
+                android.graphics.BitmapFactory.decodeFile(img.getAbsolutePath(), opt);
+                if (opt.outWidth <= 0 || opt.outHeight <= 0) {
+                    return "错误：这不是一张能解码的图片（文件可能损坏）";
+                }
+                pendingShots.add(img.getAbsolutePath());
+                pendingShotLabel = "这是用户让你看的图片：" + img.getName();
+                listener.onTool("image_read", img.getName());
+                return "图片 " + opt.outWidth + "x" + opt.outHeight
+                        + "，" + (img.length() / 1024) + " KB。下一轮你会直接看到它。";
             }
             if ("video_frame".equals(name)) {
                 String rel = a.optString("path", "").trim();

@@ -80,6 +80,20 @@ public final class ToolCard {
         dlp.leftMargin = dp(a, 10);
         card.addView(dt, dlp);
 
+        // 点一下展开/收起：详情行平时是单行省略，展开后最多 8 行
+        if (hasDetail) {
+            card.setOnClickListener(new android.view.View.OnClickListener() {
+                private boolean open;
+                @Override public void onClick(android.view.View v) {
+                    open = !open;
+                    dt.setSingleLine(!open);
+                    dt.setMaxLines(open ? 8 : 1);
+                    dt.setEllipsize(open ? null : android.text.TextUtils.TruncateAt.MIDDLE);
+                }
+            });
+            card.setClickable(true);
+        }
+
         return new Built(card, nm, dt);
     }
 
