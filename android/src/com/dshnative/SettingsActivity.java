@@ -1340,6 +1340,17 @@ public class SettingsActivity extends Activity {
         } catch (Throwable ignored) {}
         try { canOver = android.provider.Settings.canDrawOverlays(this); } catch (Throwable ignored) {}
 
+        // 包可见性：Android 11+ 没声明 QUERY_ALL_PACKAGES 就只能看到寥寥几个应用
+        boolean canQuery = true;
+        try { canQuery = getPackageManager().queryIntentActivities(
+                new android.content.Intent(android.content.Intent.ACTION_MAIN)
+                        .addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0).size() > 3;
+        } catch (Throwable ignored) {}
+        envRow(envCard, canQuery, "读取已安装应用列表",
+                canQuery ? "可以列出所有应用" : "只能看到很少几个：需要 QUERY_ALL_PACKAGES",
+                null);
+        divider(envCard);
+
         envRow(envCard, canInst, "应用内安装其他应用",
                 canInst ? "已允许" : "未允许：agent 装不了自己编译的 APK",
                 new View.OnClickListener() {

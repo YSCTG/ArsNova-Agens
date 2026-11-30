@@ -104,20 +104,38 @@ public final class Apks {
         return f.delete() ? n + 1 : n;
     }
 
+    /** Context 版本：agent 工具里只有 Context，没有 Activity。 */
+    public static String install(android.content.Context c, File apk) {
+        return install((Activity) (c instanceof Activity ? c : null), apk, c);
+    }
+
     /** 打开系统安装器。返回 null 表示已发起，否则返回要提示的文字。 */
-    public static String install(Activity c, File apk) {
+    public static String install(Activity activity, File apk) {
+        return install(activity, apk, activity);
+    }
+
+    private static String install(Activity c, File apk, android.content.Context ctx) {
         if (apk == null || !apk.isFile()) return "找不到 APK 文件";
-        if (!Updater.canInstall(c)) {
-            Updater.openInstallPermission(c);
+        if (!Updater.canInstall(ctx)) {
+            if (ctx instanceof Activity) {
+                Updater.openInstallPermission((Activity) ctx);
+            } else {
+                try {
+                    ctx.startActivity(new Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            Uri.parse("package:" + ctx.getPackageName()))
+                            .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK));
+                } catch (Throwable ignored) {}
+            }
             return "需要先允许「安装未知应用」，已打开授权页；允许后再点一次";
         }
         try {
-            Uri uri = FileProviderX.uriFor(c, apk);
+            Uri uri = FileProviderX.uriFor(ctx, apk);
             Intent i = new Intent(Intent.ACTION_VIEW);
             i.setDataAndType(uri, "application/vnd.android.package-archive");
             i.addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION);
             i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            c.startActivity(i);
+            ctx.startActivity(i);
             return null;
         } catch (Throwable t) {
             return "起不了安装器：" + t.getMessage();
