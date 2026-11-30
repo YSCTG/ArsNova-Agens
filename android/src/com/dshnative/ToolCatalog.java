@@ -474,6 +474,28 @@ final class ToolCatalog {
                                      new String[]{"任务描述", "候选数（2–5，默认 3）"}),
                                new String[]{"task"})));
 
+                // 真 Node.js（APK 内自带 24.22.3 + npm 12）
+                a.add("shell", tool("node",
+                        "用内置 Node.js 24 跑 JS：给 code 或 file。npm 装的包可以直接 require。",
+                        schema(props(new String[]{"code", "file", "args", "timeout_ms"},
+                                     new String[]{"string", "string", "array", "integer"},
+                                     new String[]{"要执行的 JS 代码（与 file 二选一）",
+                                             "工作区里的 .js 文件（与 code 二选一）",
+                                             "传给脚本的参数数组",
+                                             "超时毫秒（默认 60000）"}),
+                               new String[]{})));
+
+                a.add("shell", tool("npm",
+                        "npm：command 可选 install / run / ls 等；packages 是包名数组；dir 是工作目录。"
+                                + "真 npm 12，能联网装包，装完 node 就能 require。",
+                        schema(props(new String[]{"command", "packages", "dir", "timeout_ms"},
+                                     new String[]{"string", "array", "string", "integer"},
+                                     new String[]{"子命令，默认 install",
+                                             "包名数组",
+                                             "在哪个目录执行（默认当前工作区）",
+                                             "超时毫秒（默认 120000）"}),
+                               new String[]{})));
+
                 a.add("shell", tool("py_install",
                         "安装一个**纯 Python** 轮子（*.whl，名字里要带 none-any）。"
                                 + "给 path 从工作区装，给 url 直接下载装。装完 Python 里直接 import。"

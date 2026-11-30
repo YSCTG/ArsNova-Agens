@@ -638,6 +638,24 @@ public final class Tests {
             total += 4; fails.add("文档转 PDF 用例异常 " + th);
         }
 
+
+        // ---- Node.js 运行时 + npm ----
+        try {
+            String toolsErr = Tools.ensure(c);
+            total++; if (toolsErr != null) fails.add("工具链没准备好：" + toolsErr);
+            total++; if (!Node.available(c)) {
+                fails.add("node wrapper 不可执行：" + Node.wrapper(c));
+            }
+            String npmErr = Node.ensureNpm(c);
+            total++; if (npmErr != null) fails.add("npm 解压失败：" + npmErr);
+            total++; if (!Node.npmCli(c).isFile()) {
+                fails.add("npm-cli.js 不存在：" + Node.npmCli(c));
+            }
+            total++; if (!Node.cacert(c).isFile()) fails.add("CA 证书没解出来");
+        } catch (Throwable tn) {
+            total += 5; fails.add("Node 用例异常 " + tn);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["
