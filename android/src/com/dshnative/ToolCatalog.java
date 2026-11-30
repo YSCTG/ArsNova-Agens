@@ -421,6 +421,15 @@ final class ToolCatalog {
                                              "取几帧（默认 1；会均匀分布整段视频）"}),
                                new String[]{"path"})));
 
+                a.add("agent.spawn", tool("workflow_script",
+                        "用 JS 编排多步子任务（对齐桌面 workflow）：脚本里 sub(\"prompt\") 会调子模型拿结果，"
+                                + "可以循环、条件、并行，跑完返回 log() 的内容。",
+                        schema(props(new String[]{"code", "max_rounds"},
+                                     new String[]{"string", "integer"},
+                                     new String[]{"JS 代码；用 sub(prompt) 取模型结果、log(x) 记录输出",
+                                             "最多几轮（默认 4）"}),
+                               new String[]{"code"})));
+
                 a.add("plan", tool("plan_submit",
                         "把计划交给用户确认。批准后才动手；被拒就问清要改什么。"
                                 + "动多个文件或改动风险高时先用它对齐，别直接开干。",
