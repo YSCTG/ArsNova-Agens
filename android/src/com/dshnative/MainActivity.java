@@ -282,13 +282,55 @@ public class MainActivity extends Activity implements Agent.Listener {
         // adb/外部投递的 prompt 只能消费一次：
         // 之前没清掉 extra，进程被重装/重建后同一个 intent 会再次触发，
         // 于是"刚开的新会话"莫名其妙自己开始跑任务。
-        String p = getIntent() == null ? null : getIntent().getStringExtra("prompt");
-        if (p != null) getIntent().removeExtra("prompt");
+        String p = acceptExternalPrompt(getIntent());
+        if (getIntent() != null) getIntent().removeExtra("prompt");
         // 配置变更/进程重建（savedInstanceState != null）时不再重放
         if (p != null && !p.trim().isEmpty() && savedInstanceState == null) {
             input.setText(p.trim());
             if (!apiKey().isEmpty()) onSend();
         }
+    }
+
+
+    /** 外部指令的令牌：随机串存在偏好里，界面里能看到，adb 调用要带上。 */
+    static String extToken(android.content.Context c) {
+        android.content.SharedPreferences p = Prefs.get(c);
+        String t = p.getString("ext_token", "");
+        if (t == null || t.isEmpty()) {
+            StringBuilder sb = new StringBuilder();
+            java.util.Random r = new java.util.Random();
+            for (int i = 0; i < 16; i++) sb.append("0123456789abcdef".charAt(r.nextInt(16)));
+            t = sb.toString();
+            p.edit().putString("ext_token", t).apply();
+        }
+        return t;
+    }
+
+    /**
+     * 外部投递的 prompt 必须带对令牌，否则一律忽略。
+     *
+     * 为什么需要：MainActivity 是 exported，任意 App 都能 am start -es prompt 驱动 agent；
+     * 而 agent 手里有 shell，等于「任意 App → shell」。令牌把这条链断掉。
+     * 例外：设置里可以显式打开「允许无令牌外部调用」（调试/自动化用，默认关）。
+     */
+    private String acceptExternalPrompt(android.content.Intent it) {
+        if (it == null) return null;
+        String prompt = it.getStringExtra("prompt");
+        if (prompt == null || prompt.trim().isEmpty()) return null;
+
+        boolean allowNoToken = Prefs.get(this).getBoolean("ext_prompt_open", false);
+        String given = it.getStringExtra("token");
+        String want = extToken(this);
+        boolean ok = allowNoToken || (given != null && given.equals(want));
+        if (!ok) {
+            android.util.Log.w("DSHSEC", "拒绝了无令牌的外部指令");
+            android.widget.Toast.makeText(this,
+                    "外部指令被拒绝：缺少有效令牌（设置 → 环境 里能看到令牌）",
+                    android.widget.Toast.LENGTH_LONG).show();
+            return null;
+        }
+        android.util.Log.i("DSHSEC", "接受外部指令（令牌校验通过）");
+        return prompt;
     }
 
     private boolean isNight() {
@@ -4810,7 +4852,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        String p = intent == null ? null : intent.getStringExtra("prompt");
+        String p = acceptExternalPrompt(intent);
         if (p != null && !p.trim().isEmpty()) {
             input.setText(p.trim());
             // 忙的时候也要交给 onSend：它自己判断是"插话"还是"发送"
