@@ -121,19 +121,54 @@ public enum SystemTools {
 
     struct ScheduleAdd: Tool {
         let name = "schedule_add"
-        let description = "加一条定时提醒。after_seconds 表示多少秒之后。"
+        let description = "加一条定时提醒：after_seconds=秒后；或 cron=\"0 9 * * 1-5\"、daily=\"09:00\"、weekly=\"1,3,5 09:00\"。"
         var parameters: JSONSchema {
             JSONSchema(properties: [
                 .init("title", "string", "提醒内容"),
-                .init("after_seconds", "number", "多少秒后提醒"),
-            ], required: ["title", "after_seconds"])
+                .init("after_seconds", "number", "多少秒后提醒（与 cron/daily/weekly 三选一）"),
+                .init("cron", "string", "五段 cron：分 时 日 月 周"),
+                .init("daily", "string", "每天 HH:mm"),
+                .init("weekly", "string", "每周「1,3,5 09:00」（1=周一，7=周日）"),
+            ], required: ["title"])
         }
         func run(_ args: JSONValue, in ctx: ToolContext) async throws -> String {
             guard let title = args["title"]?.stringValue,
-                  let seconds = args["after_seconds"]?.intValue, seconds > 0 else {
-                throw ToolError.badArgument("需要 title 和正数 after_seconds")
+                  !title.trimmingCharacters(in: .whitespaces).isEmpty else {
+                throw ToolError.badArgument("需要 title")
             }
-            let when = Date().addingTimeInterval(TimeInterval(seconds))
+            // 三种写法互斥：cron / daily / weekly，都没有才退回 after_seconds
+            var expr = (args["cron"]?.stringValue ?? "").trimmingCharacters(in: .whitespaces)
+            if let daily = args["daily"]?.stringValue, !daily.isEmpty {
+                let hm = daily.split(separator: ":").compactMap { Int($0) }
+                guard hm.count == 2 else { throw ToolError.badArgument("daily 要写成 HH:mm") }
+                expr = "\(hm[1]) \(hm[0]) * * *"
+            } else if let weekly = args["weekly"]?.stringValue, !weekly.isEmpty {
+                let parts = weekly.split(separator: " ").map(String.init)
+                guard parts.count == 2 else {
+                    throw ToolError.badArgument("weekly 要写成「1,3,5 09:00」")
+                }
+                let hm = parts[1].split(separator: ":").compactMap { Int($0) }
+                guard hm.count == 2 else { throw ToolError.badArgument("weekly 的时间要写成 HH:mm") }
+                expr = "\(hm[1]) \(hm[0]) * * " + parts[0].replacingOccurrences(of: "7", with: "0")
+            }
+
+            var when: Date
+            if !expr.isEmpty {
+                do {
+                    let spec = try CronSpec(expr)
+                    guard let next = spec.next() else {
+                        throw ToolError.failed("这个 cron 永远不会触发：\(expr)")
+                    }
+                    when = next
+                } catch {
+                    throw ToolError.badArgument("cron 写错了：\(error)")
+                }
+            } else {
+                guard let seconds = args["after_seconds"]?.intValue, seconds > 0 else {
+                    throw ToolError.badArgument("需要 after_seconds，或 cron / daily / weekly")
+                }
+                when = Date().addingTimeInterval(TimeInterval(seconds))
+            }
             let item = Item(id: String(UUID().uuidString.prefix(8)),
                             title: title, at: when, fired: false)
             var items = Self_load(ctx)
