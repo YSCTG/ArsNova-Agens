@@ -1444,6 +1444,20 @@ public final class Agent {
                 return runWorkflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
             }
 
+            if ("apk_install".equals(name)) {
+                String rel = a.optString("path", "").trim();
+                if (rel.isEmpty()) return "错误：需要 path";
+                File apk = new File(rel);
+                if (!apk.isAbsolute()) apk = new File(Ws.active(ctx), rel);
+                if (!apk.isFile()) return "错误：找不到 " + rel;
+                if (!apk.getName().toLowerCase().endsWith(".apk")) return "错误：不是 .apk 文件";
+                String err = Apks.install(ctx, apk);
+                listener.onTool("apk_install", apk.getName());
+                return err == null
+                        ? "已调用系统安装器，请在弹窗里点「安装」（约 "
+                          + (apk.length() / 1024 / 1024) + " MB）。装完可以用 app_list 确认。"
+                        : err;
+            }
             if ("plan_submit".equals(name)) {
                 // 计划模式：把计划摆给用户看一眼，批准了才继续（对齐桌面 exit_plan_mode 的闸）
                 String plan = a.optString("plan", "").trim();

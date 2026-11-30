@@ -422,6 +422,14 @@ final class ToolCatalog {
                                              "取几帧（默认 1；会均匀分布整段视频）"}),
                                new String[]{"path"})));
 
+                a.add("app.launch", tool("apk_install",
+                        "用系统安装器安装工作区里的 APK（一次点击，不用自己点屏幕点路径）。"
+                                + "没开「应用内安装其他应用」时会先跳授权页。",
+                        schema(props(new String[]{"path"},
+                                     new String[]{"string"},
+                                     new String[]{"APK 路径（绝对或工作区相对）"}),
+                               new String[]{"path"})));
+
                 a.add("agent.spawn", tool("workflow_script",
                         "用 JS 编排多步子任务（对齐桌面 workflow）：脚本里 sub(\"prompt\") 会调子模型拿结果，"
                                 + "可以循环、条件、并行，跑完返回 log() 的内容。",
