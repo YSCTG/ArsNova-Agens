@@ -412,6 +412,20 @@ final class ToolCatalog {
 
                 // 第三方包：只能装纯 Python 轮子（没有编译环境）
                 // 视频取帧：系统 API，不需要 ffmpeg
+                a.add("fs.read", tool("dev_diag",
+                        "看最近的审计记录（工具调用、拒绝、失败），排查\"为什么没生效\"时用。",
+                        schema(props(new String[]{"lines"},
+                                     new String[]{"integer"},
+                                     new String[]{"返回最近多少条，默认 40"}),
+                               new String[]{})));
+
+                a.add("fs.read", tool("image_read",
+                        "看一张图片（png/jpg/webp）：会作为图片喂给模型，下一轮你真的能看到它。",
+                        schema(props(new String[]{"path"},
+                                     new String[]{"string"},
+                                     new String[]{"图片路径（绝对或工作区相对）"}),
+                               new String[]{"path"})));
+
                 a.add("fs.read", tool("video_frame",
                         "从视频里取画面（PNG），取完下一轮你就能**真的看到**这些帧。"
                                 + "用系统解码器，不需要 ffmpeg；手机版没装 ffmpeg，别再去找它。",
