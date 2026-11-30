@@ -769,6 +769,92 @@ public final class Agent {
         }
     }
 
+
+    /**
+     * 脚本化编排：用 Node 跑一段 JS，里面可以 sub("prompt") 调子模型。
+     *
+     * 怎么跨进程拿到模型结果又不搞 IPC 服务器：**可重入脚本**。
+     *   第 1 轮：sub() 把 prompt 记进 pending，返回空串；脚本跑完把 pending 写盘。
+     *   宿主：真的去跑这些 prompt，把结果塞回 state.results。
+     *   第 2 轮：脚本重跑，这次 sub() 直接命中缓存 → 脚本继续往下走。
+     * 这样脚本是"纯函数式重放"，不需要常驻进程，也不需要 socket。
+     */
+    private String runWorkflowScript(String code, int maxRounds) {
+        File dir = new File(ctx.getCacheDir(), "wf");
+        //noinspection ResultOfMethodCallIgnored
+        dir.mkdirs();
+        File script = new File(dir, "script.js");
+        File state = new File(dir, "state.json");
+        File outFile = new File(dir, "out.json");
+
+        String prelude = "const fs=require('fs');\n"
+                + "const __state=JSON.parse(fs.readFileSync(process.env.DSH_STATE,'utf8'));\n"
+                + "const __results=__state.results||{};\n"
+                + "const __pending=[];\n"
+                + "const __log=[];\n"
+                + "function sub(p){ if(Object.prototype.hasOwnProperty.call(__results,p)) return __results[p];"
+                + " if(__pending.indexOf(p)<0) __pending.push(p); return ''; }\n"
+                + "function log(x){ __log.push(String(x)); }\n"
+                + "(async()=>{\n";
+        String epilogue = "\n})().then(()=>{"
+                + "fs.writeFileSync(process.env.DSH_OUT, JSON.stringify({pending:__pending, log:__log}));"
+                + "}).catch(e=>{fs.writeFileSync(process.env.DSH_OUT, JSON.stringify("
+                + "{pending:[], log:__log, error:String(e&&e.message||e)}));});\n";
+
+        java.util.LinkedHashMap<String, String> results = new java.util.LinkedHashMap<>();
+        StringBuilder logOut = new StringBuilder();
+
+        for (int round = 1; round <= maxRounds; round++) {
+            try {
+                JSONObject st = new JSONObject();
+                JSONObject rj = new JSONObject();
+                for (java.util.Map.Entry<String, String> e : results.entrySet()) rj.put(e.getKey(), e.getValue());
+                st.put("results", rj);
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(state);
+                fo.write(st.toString().getBytes("UTF-8"));
+                fo.close();
+                java.io.FileOutputStream fs2 = new java.io.FileOutputStream(script);
+                fs2.write((prelude + code + epilogue).getBytes("UTF-8"));
+                fs2.close();
+                //noinspection ResultOfMethodCallIgnored
+                outFile.delete();
+
+                java.util.List<String> args = new java.util.ArrayList<>();
+                args.add(script.getAbsolutePath());
+                ProcessBuilder pb = Node.command(ctx, args);
+                pb.environment().put("DSH_STATE", state.getAbsolutePath());
+                pb.environment().put("DSH_OUT", outFile.getAbsolutePath());
+                runProcess(pb, 60000, "workflow 脚本");
+
+                if (!outFile.isFile()) return "脚本没有产出结果（可能超时或崩溃）";
+                java.io.FileInputStream fi = new java.io.FileInputStream(outFile);
+                byte[] buf = new byte[(int) outFile.length()];
+                int n = fi.read(buf);
+                fi.close();
+                JSONObject out = new JSONObject(new String(buf, 0, Math.max(0, n), "UTF-8"));
+                if (out.has("error")) return "脚本报错：" + out.optString("error");
+
+                JSONArray pending = out.optJSONArray("pending");
+                if (pending == null || pending.length() == 0) {
+                    JSONArray lg = out.optJSONArray("log");
+                    if (lg != null) for (int i = 0; i < lg.length(); i++) {
+                        logOut.append(lg.optString(i)).append('\n');
+                    }
+                    return logOut.length() == 0 ? "（脚本跑完了，没有输出）" : logOut.toString().trim();
+                }
+
+                for (int i = 0; i < pending.length(); i++) {
+                    String prompt = pending.optString(i);
+                    if (results.containsKey(prompt)) continue;
+                    results.put(prompt, runSubAgent(prompt, 1));
+                }
+            } catch (Exception e) {
+                return "编排失败：" + e.getMessage();
+            }
+        }
+        return "超过 " + maxRounds + " 轮还没收敛（可能是 sub() 每次都给了新 prompt）。\n" + logOut;
+    }
+
     // ---------------- 策略闸门 ----------------
 
     /**
@@ -1335,6 +1421,15 @@ public final class Agent {
                 }
                 String best = runSubAgent(ask.toString(), 1, null);
                 return "从 " + n + " 个候选里选出的最终结果：\n" + best;
+            }
+
+            if ("workflow_script".equals(name)) {
+                // 脚本化编排（对齐桌面 workflow）：JS 里写流程，sub() 拿模型结果
+                String code = a.optString("code", "");
+                if (code.trim().isEmpty()) return "错误：需要 code";
+                if (!Node.available(ctx)) return "错误：没有 Node 运行时";
+                if (!gate("shell", "workflow_script")) return denied("shell");
+                return runWorkflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
             }
 
             if ("plan_submit".equals(name)) {
