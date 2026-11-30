@@ -353,8 +353,9 @@ final class ToolCatalog {
                 a.add("notify", tool("schedule_add",
                         "建定时任务：minutes=每 N 分钟；或用 cron（五段 分 时 日 月 周）、daily=\"09:00\"、weekly=\"1,3,5 09:00\"（1=周一）。到点在新会话里跑 prompt 并发通知。",
                         schema(props(new String[]{"name", "prompt", "minutes", "cron", "daily", "weekly"},
-                                     new String[]{"string", "string", "integer"},
-                                     new String[]{"任务名", "要跑的指令", "间隔分钟数，默认 60"}),
+                                     new String[]{"string", "string", "integer", "string", "string", "string"},
+                                     new String[]{"任务名", "到点要跑的 prompt", "间隔分钟数（默认 60）",
+                                             "cron 表达式（五段）", "每天 HH:mm", "每周「1,3,5 09:00」"}),
                                new String[]{"name", "prompt"})));
                 a.add("notify", tool("schedule_remove", "删掉一个定时任务。",
                         schema(props(new String[]{"id"}, new String[]{"string"},
@@ -589,8 +590,14 @@ final class ToolCatalog {
                         schema(props(new String[]{"traffic"}, new String[]{"boolean"},
                                      new String[]{"true 表示只读请求记录"}), new String[]{})));
             }
-        } catch (Exception ignored) {}
+        } catch (Exception e) {
+            // 以前是 catch (Exception ignored) {}：注册中途抛异常会被静默吞掉，
+            // 表现就是“工具少了一批”且无从查起。现在把位置和栈都打出来。
+            android.util.Log.e("DSHTOOLS", "注册中断于第 " + a.toolCount() + " 个: "
+                    + android.util.Log.getStackTraceString(e));
+        }
     
+        android.util.Log.i("DSHTOOLS", "注册 " + a.toolCount() + " 个工具");
     }
 
     static JSONObject tool(String name, String desc, JSONObject params) throws Exception {
@@ -616,7 +623,12 @@ final class ToolCatalog {
         return s;
     }
 
-    static JSONObject props(String[] names, String[] types, String[] descs) throws Exception {        JSONObject p = new JSONObject();
+    static JSONObject props(String[] names, String[] types, String[] descs) throws Exception {
+        JSONObject p = new JSONObject();
+        if (types.length != names.length || descs.length != names.length) {
+            throw new IllegalStateException("props 数组长度不一致: names=" + names.length
+                    + " types=" + types.length + " descs=" + descs.length);
+        }
         for (int i = 0; i < names.length; i++) {
             JSONObject o = new JSONObject();
             o.put("type", types[i]);
