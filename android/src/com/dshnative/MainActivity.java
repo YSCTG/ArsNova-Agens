@@ -102,7 +102,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     /**
      * 正在跑的工具名与开始时间。
      *
-     * 为什么需要：一次工具调用中途没有事件（模型在等工具返回）。app_run、npm_install、
+     * 为什么需要：一次工具调用中途没有事件（模型在等工具返回）。app_run、npm、
      * adb install 都是分钟级的，用"150 秒没动静"去判卡死会把正常任务掐掉。
      */
     private volatile String activeTool = null;
