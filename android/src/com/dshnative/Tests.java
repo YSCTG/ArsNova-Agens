@@ -433,8 +433,10 @@ public final class Tests {
             int count2 = Ext.count();
             total++; if (n1 != n2) fails.add("重载插件数不一致：" + n1 + " vs " + n2);
             // 顺带确认示例插件的 toolstyle 真的注册上了（工具卡样式依赖它）
+            // 只有装了插件才检查：全新安装（没有示例插件）时不该算失败
+            boolean hasPlugins = !Plugin.installed(c).isEmpty();
             JSONObject sampleStyle = Ext.toolStyle("fs_write");
-            total++; if (sampleStyle == null) {
+            total++; if (hasPlugins && sampleStyle == null) {
                 StringBuilder pts = new StringBuilder();
                 for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
                         Ext.PROMPT, Ext.MESSAGE, Ext.TOOLSTYLE, Ext.TOOL}) {
