@@ -9,7 +9,7 @@ import Foundation
 public enum SubTools {
 
     public static func all() -> [any Tool] {
-        [SubAgent(), WorkflowTool(), LoopTool(), Jury(), BestOf()]
+        [SubAgent(), WorkflowTool(), LoopTool()]
     }
 
     /// 取 runner，没接就给出明确错误（而不是静默返回空）。
@@ -160,89 +160,4 @@ public enum ClientRun {
         }
     }
 
-    // MARK: - jury / best_of（对齐安卓 39.3）
-
-    /// 让多个子 agent 各自独立回答，再由一次调用合并成结论。
-    ///
-    /// 与安卓的差别要说清：安卓可以给每个子 agent **指定不同模型**（subagent 的 model 参数），
-    /// iOS 这边的 runner 签名只接受一个 prompt，所以这里拿到的是**同一个模型的多次独立取样**。
-    /// 独立上下文 + 独立采样仍然能暴露不同思路，只是没有"换模型看分歧"这一层。
-    struct Jury: Tool {
-        let name = "jury"
-        let description = "让多个子 agent 各自回答同一个问题（独立上下文），再合并成一份结论并指出分歧。"
-        var parameters: JSONSchema {
-            JSONSchema(properties: [
-                .init("task", "string", "要评审的问题/任务"),
-                .init("members", "number", "几个独立回答，默认 3"),
-            ], required: ["task"])
-        }
-
-        func run(_ args: JSONValue, in ctx: ToolContext) async throws -> String {
-            guard let task = args["task"]?.stringValue, !task.isEmpty else {
-                throw ToolError.badArgument("缺少 task")
-            }
-            let n = min(5, max(2, args["members"]?.intValue ?? 3))
-            let sub = try SubTools.runner(ctx)
-            ctx.audit("jury", task)
-
-            var answers: [String] = []
-            for i in 1...n {
-                let ask = task + "\n\n（第 \(i) 份独立回答：请独立判断，不要假设别人怎么想。）"
-                answers.append(await sub(ask))
-            }
-            var merge = "同一问题有 \(n) 份独立回答。请合并成一份更好的结论：保留各自正确之处，明确指出分歧，不要罗列来源。\n\n问题：\(task)\n\n"
-            for (i, a) in answers.enumerated() {
-                merge += "回答\(i + 1)：\n\(a)\n\n"
-            }
-            let merged = await sub(merge)
-            var out = "各家结论：\n\n"
-            for (i, a) in answers.enumerated() {
-                out += "【第\(i + 1)份】\n\(a)\n\n"
-            }
-            return out + "合并后：\n" + merged
-        }
-    }
-
-    /// 并行生成 N 个不同思路的版本，再挑最好的作为最终结果。
-    struct BestOf: Tool {
-        let name = "best_of"
-        let description = "生成 N 个不同思路的完整版本，再挑出最好的一版作为最终结果。"
-        var parameters: JSONSchema {
-            JSONSchema(properties: [
-                .init("task", "string", "任务描述"),
-                .init("n", "number", "候选数 2–5，默认 3"),
-            ], required: ["task"])
-        }
-
-        func run(_ args: JSONValue, in ctx: ToolContext) async throws -> String {
-            guard let task = args["task"]?.stringValue, !task.isEmpty else {
-                throw ToolError.badArgument("缺少 task")
-            }
-            let n = min(5, max(2, args["n"]?.intValue ?? 3))
-            let sub = try SubTools.runner(ctx)
-            ctx.audit("best_of", task)
-
-            var cands: [String] = Array(repeating: "", count: n)
-            await withTaskGroup(of: (Int, String).self) { group in
-                for i in 0..<n {
-                    group.addTask {
-                        let variant = task + "\n\n（第 \(i + 1) 版：请用不同思路/结构给出完整结果，"
-                            + "不要解释你在做第几版。）"
-                        return (i, await sub(variant))
-                    }
-                }
-                for await (i, text) in group {
-                    cands[i] = text
-                }
-            }
-
-            var ask = "同一任务有 \(n) 个版本，请挑出最好的一版并直接给出最终结果"
-            ask += "（可以小幅融合，但不要输出评审过程）。\n\n任务：\(task)\n\n"
-            for (i, c) in cands.enumerated() {
-                ask += "版本\(i + 1)：\n\(c)\n\n"
-            }
-            let best = await sub(ask)
-            return "从 \(n) 个候选里选出的最终结果：\n" + best
-        }
-    }
 }
