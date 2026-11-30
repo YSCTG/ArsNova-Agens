@@ -167,15 +167,6 @@ final class ToolCatalog {
                                  new String[]{"项目名", "工作区目录（可空）"}),
                            new String[]{"name"})));
 
-            a.add("net.fetch", tool("npm_install",
-                    "从 npm registry 装一个纯 JS 包到工作区 node_modules/（不需要 npm 命令）。"
-                            + "用法：package 写包名（PixiJS 就写 pixi.js），version 可留空取 latest。"
-                            + "只解这个包本身，不装它的依赖树。",
-                    schema(props(new String[]{"package", "version", "workspace"},
-                                 new String[]{"string", "string", "string"},
-                                 new String[]{"包名，如 pixi.js", "版本号（可空）", "工作区目录（可空）"}),
-                           new String[]{"package"})));
-
             a.add("ui.read", tool("ui_dump",
                     "读当前界面：每行 #序号 [类型] \"文字\" (x,y) 标记。已压缩，只含有内容的节点。"
                             + "image:true 会同时截一张图并返回编号 sN —— 后面点坐标时带上 observation:\"sN\"，"

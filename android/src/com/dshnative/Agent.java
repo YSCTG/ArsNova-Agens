@@ -1042,15 +1042,6 @@ public final class Agent {
                 }
                 return Game.buildSingle(ws, nm);
             }
-            if ("npm_install".equals(name)) {
-                String pkg = a.optString("package", "").trim();
-                String ver = a.optString("version", "").trim();
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                return Npm.install(ctx, ws, pkg, ver);
-            }
             if ("ui_dump".equals(name)) {
                 String dump = uiDump(a.optInt("max_nodes", UI_MAX_NODES));
                 if (a.optBoolean("image", false)) {
