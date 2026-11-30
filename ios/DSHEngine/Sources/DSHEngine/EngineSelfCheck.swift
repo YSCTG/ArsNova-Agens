@@ -530,7 +530,9 @@ public enum EngineSelfCheck {
             }
             check(audioErr, "video_audio 对不存在的文件明确报错")
         }
-
+        } catch {
+            check(false, "视频/PDF 用例异常：\(error)")
+        }
         return r
     }
 }
