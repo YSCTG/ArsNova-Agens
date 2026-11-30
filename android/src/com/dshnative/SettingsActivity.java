@@ -952,6 +952,51 @@ public class SettingsActivity extends Activity {
         }
     };
 
+    /** 诊断：版本 + 最近审计。让用户自己能看到"发生了什么"，不用靠猜。 */
+    private void showDiag() {
+        StringBuilder sb = new StringBuilder();
+        sb.append("版本 ").append(versionName())
+          .append(" · Android ").append(Build.VERSION.RELEASE)
+          .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
+        sb.append("会话 ").append(Session.list(this).size()).append(" 个\n\n");
+        java.io.File log = new java.io.File(getFilesDir(), "audit.log");
+        if (!log.isFile()) {
+            sb.append("还没有审计记录。");
+        } else {
+            try {
+                java.util.List<String> all = new java.util.ArrayList<>();
+                java.io.BufferedReader br = new java.io.BufferedReader(
+                        new java.io.InputStreamReader(new java.io.FileInputStream(log), "UTF-8"));
+                String line;
+                while ((line = br.readLine()) != null) all.add(line);
+                br.close();
+                int from = Math.max(0, all.size() - 30);
+                sb.append("最近 ").append(all.size() - from).append(" 条（共 ").append(all.size()).append("）：\n\n");
+                for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
+            } catch (Exception e) {
+                sb.append("读审计失败：").append(e.getMessage());
+            }
+        }
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        TextView tv = new TextView(this);
+        tv.setText(sb.toString());
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        tv.setTextColor(getColor(R.color.label_secondary));
+        tv.setTypeface(android.graphics.Typeface.MONOSPACE);
+        int pad = dp2(16);
+        sv.setPadding(pad, pad, pad, pad);
+        sv.addView(tv);
+        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
+                .setTitle("诊断信息")
+                .setView(sv)
+                .setPositiveButton("关闭", null)
+                .show();
+    }
+
+    private int dp2(int v) {
+        return Math.round(v * getResources().getDisplayMetrics().density);
+    }
+
     private void build() {
         runPendingImport();
         final int keepY = scrollView == null ? 0 : scrollView.getScrollY();
@@ -1373,6 +1418,12 @@ public class SettingsActivity extends Activity {
                                     android.net.Uri.parse("package:" + getPackageName())));
                         } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
                     }
+                });
+
+        divider(envCard);
+        actionRow(envCard, "诊断信息（最近调用/失败）",
+                "看最近 30 条工具调用记录，排查\"为什么没生效\"", new View.OnClickListener() {
+                    @Override public void onClick(View v) { showDiag(); }
                 });
 
         actionRow(envCard, "导出数据（换包名/换机用）",
