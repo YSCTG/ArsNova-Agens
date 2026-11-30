@@ -2724,8 +2724,15 @@ public final class Agent {
                 if (lineNo < offset) continue;
                 if (emitted >= limit) break;
                 consumed += line.length() + 1;
-                if (consumed > READ_MAX_BYTES) { sb.append("… 已达单次上限，请用 offset 继续\n"); break; }
-                sb.append(lineNo).append('\t').append(line).append('\n');
+                if (consumed > READ_MAX_BYTES) { sb.append("… 已达单次上限，请用 offset ").append(lineNo).append(" 继续\n"); break; }
+                // 单行太长（压缩过的 JS/JSON 常见）时截断这一行：
+                // 整行进上下文等于一次把预算烧光，而且对模型也没用。
+                if (line.length() > 2000) {
+                    sb.append(lineNo).append('\t').append(line, 0, 2000)
+                      .append("…（本行共 ").append(line.length()).append(" 字符，已截断）\n");
+                } else {
+                    sb.append(lineNo).append('\t').append(line).append('\n');
+                }
                 emitted++;
             }
             r.close();
@@ -2733,6 +2740,11 @@ public final class Agent {
             return "错误：" + e.getMessage();
         }
         if (emitted == 0) return "（偏移 " + offset + " 之后没有内容，文件共 " + lineNo + " 行）";
+        if (lineNo > offset + emitted - 1) {
+            sb.append("…（文件共 ").append(lineNo).append(" 行，还有 ")
+              .append(lineNo - (offset + emitted - 1)).append(" 行未读，用 offset ")
+              .append(offset + emitted).append(" 继续）\n");
+        }
         return sb.toString();
     }
 
