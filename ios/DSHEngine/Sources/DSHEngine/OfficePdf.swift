@@ -75,7 +75,7 @@ public enum OfficePdf {
             }
             let out = try ctx.resolve(outName)
 
-            let pages = render(title: title, lines: lines, to: out)
+            let pages = try render(title: title, lines: lines, to: out)
             ctx.audit("office_pdf", rel)
             let attrs = try? FileManager.default.attributesOfItem(atPath: out.path)
             let bytes = (attrs?[.size] as? NSNumber)?.intValue ?? 0
@@ -85,7 +85,7 @@ public enum OfficePdf {
 
     // MARK: - 渲染
 
-    private static func render(title: String, lines: [Line], to out: URL) -> Int {
+    private static func render(title: String, lines: [Line], to out: URL) throws -> Int {
         let bounds = CGRect(x: 0, y: 0, width: pageW, height: pageH)
         let renderer = UIGraphicsPDFRenderer(bounds: bounds, format: {
             let f = UIGraphicsPDFRendererFormat()
@@ -94,7 +94,7 @@ public enum OfficePdf {
         }())
 
         var pageCount = 0
-        renderer.writePDF(to: out) { ctx in
+        try renderer.writePDF(to: out) { ctx in
             var y = margin
             func newPage() {
                 ctx.beginPage()
