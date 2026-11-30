@@ -1421,6 +1421,37 @@ public class SettingsActivity extends Activity {
                 });
 
         divider(envCard);
+        divider(envCard);
+        String token = MainActivity.extToken(this);
+        actionRow(envCard, "外部指令令牌",
+                "adb / 其他 App 投递 prompt 时必须带这个：" + token + "（点复制）",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        String t = MainActivity.extToken(SettingsActivity.this);
+                        android.content.ClipboardManager cm =
+                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
+                        if (cm != null) cm.setPrimaryClip(
+                                android.content.ClipData.newPlainText("token", t));
+                        toast("令牌已复制");
+                    }
+                });
+        divider(envCard);
+        boolean extOpen = getSharedPreferences("dshnative", MODE_PRIVATE)
+                .getBoolean("ext_prompt_open", false);
+        envRow(envCard, !extOpen, "外部指令需要令牌",
+                extOpen ? "已关闭校验：任何 App 都能驱动 agent（不安全）"
+                        : "已开启校验：无令牌的外部指令会被拒绝",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        boolean now = getSharedPreferences("dshnative", MODE_PRIVATE)
+                                .getBoolean("ext_prompt_open", false);
+                        getSharedPreferences("dshnative", MODE_PRIVATE).edit()
+                                .putBoolean("ext_prompt_open", !now).apply();
+                        toast(now ? "已开启令牌校验" : "已关闭令牌校验（自动化用，注意风险）");
+                        build();
+                    }
+                });
+
         actionRow(envCard, "诊断信息（最近调用/失败）",
                 "看最近 30 条工具调用记录，排查\"为什么没生效\"", new View.OnClickListener() {
                     @Override public void onClick(View v) { showDiag(); }
