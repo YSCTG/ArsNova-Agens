@@ -730,6 +730,45 @@ public final class Agent {
         return out;
     }
 
+
+    /** 跑一个子进程，合并 stdout/stderr，按时限强杀。node / npm 共用。 */
+    private String runProcess(ProcessBuilder pb, int timeoutMs, String label) {
+        StringBuilder sb = new StringBuilder();
+        Process proc = null;
+        try {
+            proc = pb.start();
+            final Process p = proc;
+            final StringBuilder buf = sb;
+            Thread reader = new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        java.io.BufferedReader br = new java.io.BufferedReader(
+                                new java.io.InputStreamReader(p.getInputStream(), "UTF-8"));
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            buf.append(line).append('\n');
+                            if (buf.length() > 60000) break;   // 别把上下文撑爆
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+            reader.start();
+            boolean done = proc.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!done) {
+                proc.destroyForcibly();
+                return "（" + label + " 超时 " + (timeoutMs / 1000) + " 秒，已终止）\n" + sb;
+            }
+            reader.join(2000);
+            String out = sb.toString().trim();
+            if (out.isEmpty()) out = "（无输出，退出码 " + proc.exitValue() + "）";
+            return out;
+        } catch (Exception e) {
+            return "错误：启动失败 " + e.getMessage();
+        } finally {
+            if (proc != null && proc.isAlive()) proc.destroyForcibly();
+        }
+    }
+
     // ---------------- 策略闸门 ----------------
 
     /**
@@ -1403,6 +1442,65 @@ public final class Agent {
                             + "（系统解码器不支持这个容器时，可以先转成 mp4 或用 ffmpeg——注意手机版没装）";
                 }
             }
+            if ("node".equals(name)) {
+                String errTools = Tools.ensure(ctx);
+                if (errTools != null) return "错误：工具链没准备好（" + errTools + "）";
+                if (!Node.available(ctx)) return "错误：找不到 node（" + Node.wrapper(ctx) + "）";
+                if (!gate("shell", "node")) return denied("shell");
+                String code = a.optString("code", "");
+                String file = a.optString("file", "").trim();
+                java.util.List<String> args = new java.util.ArrayList<>();
+                if (!file.isEmpty()) {
+                    File f = new File(file);
+                    if (!f.isAbsolute()) f = new File(Ws.active(ctx), file);
+                    if (!f.isFile()) return "错误：找不到脚本 " + file;
+                    args.add(f.getAbsolutePath());
+                } else if (!code.isEmpty()) {
+                    args.add("-e");
+                    args.add(code);
+                } else {
+                    return "错误：需要 code 或 file";
+                }
+                java.util.List<String> extra = new java.util.ArrayList<>();
+                JSONArray argv = a.optJSONArray("args");
+                if (argv != null) for (int i = 0; i < argv.length(); i++) extra.add(argv.optString(i));
+                args.addAll(extra);
+                int timeout = Math.max(2000, Math.min(180_000, a.optInt("timeout_ms", 60000)));
+                ProcessBuilder pb = Node.command(ctx, args);
+                pb.directory(Ws.active(ctx));
+                return runProcess(pb, timeout, "node");
+            }
+
+            if ("npm".equals(name)) {
+                String errTools2 = Tools.ensure(ctx);
+                if (errTools2 != null) return "错误：工具链没准备好（" + errTools2 + "）";
+                if (!Node.available(ctx)) return "错误：找不到 node（" + Node.wrapper(ctx) + "）";
+                if (!gate("shell", "npm")) return denied("shell");
+                String errNpm = Node.ensureNpm(ctx);
+                if (errNpm != null) return errNpm;
+                File cli = Node.npmCli(ctx);
+                if (!cli.isFile()) return "错误：npm 没有解压出来（" + cli.getAbsolutePath() + "）";
+                String sub = a.optString("command", "install").trim();
+                java.util.List<String> args = new java.util.ArrayList<>();
+                args.add(cli.getAbsolutePath());
+                args.add(sub);
+                JSONArray pkgs = a.optJSONArray("packages");
+                if (pkgs != null) for (int i = 0; i < pkgs.length(); i++) args.add(pkgs.optString(i));
+                String dir = a.optString("dir", "").trim();
+                File cwd = dir.isEmpty() ? Ws.active(ctx) : new File(dir);
+                if (!cwd.isAbsolute()) cwd = new File(Ws.active(ctx), dir);
+                if (!cwd.isDirectory()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    cwd.mkdirs();
+                }
+                args.add("--no-audit");
+                args.add("--no-fund");
+                int timeout = Math.max(5000, Math.min(300_000, a.optInt("timeout_ms", 120000)));
+                ProcessBuilder pb = Node.command(ctx, args);
+                pb.directory(cwd);
+                return runProcess(pb, timeout, "npm " + sub);
+            }
+
             if ("py_install".equals(name)) {
                 String url = a.optString("url", "").trim();
                 File w;
