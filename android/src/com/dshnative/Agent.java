@@ -1337,8 +1337,42 @@ public final class Agent {
                 return "从 " + n + " 个候选里选出的最终结果：\n" + best;
             }
 
+            if ("plan_submit".equals(name)) {
+                // 计划模式：把计划摆给用户看一眼，批准了才继续（对齐桌面 exit_plan_mode 的闸）
+                String plan = a.optString("plan", "").trim();
+                if (plan.isEmpty()) return "错误：plan 不能为空";
+                boolean ok = listener.confirm("plan", plan);
+                if (!ok) return "用户没有批准这个计划。不要执行，先问清他要改哪里。";
+                return "计划已批准。按计划执行；中途要改主意就再交一份新计划。";
+            }
+
             if ("workflow".equals(name)) {
                 JSONArray tasks = a.optJSONArray("tasks");
+                if (tasks == null && a.optJSONArray("stages") != null) {
+                    // pipeline 模式：每个 item 依次跑过所有 stage，上一段输出喂下一段
+                    JSONArray stages = a.optJSONArray("stages");
+                    JSONArray items = a.optJSONArray("items");
+                    if (items == null || items.length() == 0) return "错误：pipeline 需要 items";
+                    StringBuilder out2 = new StringBuilder();
+                    for (int i = 0; i < items.length(); i++) {
+                        String acc = items.optString(i);
+                        out2.append("【输入 ").append(i + 1).append("】\n");
+                        for (int st = 0; st < stages.length(); st++) {
+                            JSONObject stage = stages.optJSONObject(st);
+                            String name2 = stage == null ? ("stage" + (st + 1))
+                                    : stage.optString("name", "stage" + (st + 1));
+                            String tpl = stage == null ? "" : stage.optString("prompt", "");
+                            String ask = tpl.replace("{{input}}", acc);
+                            if (ask.trim().isEmpty()) ask = tpl + "\n\n输入：\n" + acc;
+                            acc = runSubAgent(ask, 1);
+                            out2.append("  · ").append(name2).append("：")
+                                .append(acc.length() > 400 ? acc.substring(0, 400) + "…" : acc)
+                                .append("\n");
+                        }
+                        out2.append("  结果：").append(acc).append("\n\n");
+                    }
+                    return out2.toString();
+                }
                 if (tasks == null || tasks.length() == 0) return "错误：tasks 不能为空";
                 return runFanOut(tasks);
             }
