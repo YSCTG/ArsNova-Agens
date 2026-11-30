@@ -584,11 +584,49 @@ public final class Agent {
                 // 只在这个位置注入，消息序列才合法（tool 结果紧跟着它的 tool_calls）。
                 drainSteers();
                 sanitizeThinkingHistory();
-                DeepSeekClient.Result r = client.complete(messages, tools, new DeepSeekClient.Hooks() {
-                    @Override public void onContent(String d) { listener.onAssistant(d); }
-                    @Override public void onReasoning(String d) { listener.onReasoning(d); }
-                    @Override public void onNote(String note) { listener.onStatus(note); }
-                });
+                // 断流续写：连接中途断掉时，前面已经流给用户的内容不能重放，
+                // 但也别整轮作废——把已写的部分作为 assistant 消息留下，
+                // 再用一句"继续"让模型接着写，最多续一次。
+                final StringBuilder partial = new StringBuilder();
+                DeepSeekClient.Result r;
+                try {
+                    r = client.complete(messages, tools, new DeepSeekClient.Hooks() {
+                        @Override public void onContent(String d) {
+                            if (d != null) partial.append(d);
+                            listener.onAssistant(d);
+                        }
+                        @Override public void onReasoning(String d) { listener.onReasoning(d); }
+                        @Override public void onNote(String note) { listener.onStatus(note); }
+                    });
+                } catch (Exception streamErr) {
+                    String msg = String.valueOf(streamErr.getMessage());
+                    boolean abortedMidway = msg.contains("已收到部分回复");
+                    if (!abortedMidway || cancelled || partial.length() == 0) throw streamErr;
+
+                    // 把已写出来的部分落成一条 assistant 消息，再请求接着写
+                    try {
+                        JSONObject head = new JSONObject();
+                        head.put("role", "assistant");
+                        head.put("content", partial.toString());
+                        addMessage(head);
+                        JSONObject nudge = new JSONObject();
+                        nudge.put("role", "user");
+                        nudge.put("content", "（连接中断了，接着上面没写完的地方继续，不要重复已经写过的内容）");
+                        addMessage(nudge);
+                    } catch (Exception ignored) {}
+                    listener.onStatus("连接中断，正在接着写…");
+                    DeepSeekClient.Result r2 = client.complete(messages, tools, new DeepSeekClient.Hooks() {
+                        @Override public void onContent(String d) { listener.onAssistant(d); }
+                        @Override public void onReasoning(String d) { listener.onReasoning(d); }
+                        @Override public void onNote(String note) { listener.onStatus(note); }
+                    });
+                    // 合并两次的文本，字数与花销都算在一起
+                    try {
+                        String merged = partial + String.valueOf(r2.assistant.optString("content", ""));
+                        r2.assistant.put("content", merged);
+                    } catch (Exception ignored) {}
+                    r = r2;
+                }
 
                 sessionUsage.add(r.usage);
                 lastPromptTokens = r.usage.promptTokens();
