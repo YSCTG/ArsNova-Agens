@@ -480,6 +480,18 @@ public final class Agent {
 
     public int toolCount() { return tools.length(); }
 
+    /** 已注册工具的名字（启动日志用：排查"少了哪个"最直接）。 */
+    public String toolNames() {
+        StringBuilder sb = new StringBuilder();
+        for (int i = 0; i < tools.length(); i++) {
+            try {
+                if (sb.length() > 0) sb.append(' ');
+                sb.append(tools.getJSONObject(i).getJSONObject("function").optString("name"));
+            } catch (Throwable ignored) {}
+        }
+        return sb.toString();
+    }
+
     /** 这份工具清单里有没有无障碍档位（服务可能比 Agent 晚连上）。 */
     public boolean hasA11y() { return frozenTiers != null && frozenTiers.contains("a11y"); }
 
