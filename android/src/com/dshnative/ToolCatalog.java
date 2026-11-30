@@ -421,6 +421,14 @@ final class ToolCatalog {
                                              "取几帧（默认 1；会均匀分布整段视频）"}),
                                new String[]{"path"})));
 
+                a.add("plan", tool("plan_submit",
+                        "把计划交给用户确认。批准后才动手；被拒就问清要改什么。"
+                                + "动多个文件或改动风险高时先用它对齐，别直接开干。",
+                        schema(props(new String[]{"plan"},
+                                     new String[]{"string"},
+                                     new String[]{"分步骤的计划，越具体越好"}),
+                               new String[]{"plan"})));
+
                 a.add("fs.read", tool("plugin_inspect",
                         "自省：列出 7 个扩展点各有多少条贡献、装了哪些插件、各自贡献了什么。"
                                 + "detail:true 会逐条列出 id/标题/来源插件。",
