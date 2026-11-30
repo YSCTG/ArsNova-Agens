@@ -351,8 +351,8 @@ final class ToolCatalog {
                 a.add("notify", tool("schedule_list", "列出已配置的定时任务。",
                         schema(props(new String[]{}, new String[]{}, new String[]{}), new String[]{})));
                 a.add("notify", tool("schedule_add",
-                        "建一个周期性任务：每隔 N 分钟自动在一个新会话里跑这段 prompt，结果发通知。",
-                        schema(props(new String[]{"name", "prompt", "minutes"},
+                        "建定时任务：minutes=每 N 分钟；或用 cron（五段 分 时 日 月 周）、daily=\"09:00\"、weekly=\"1,3,5 09:00\"（1=周一）。到点在新会话里跑 prompt 并发通知。",
+                        schema(props(new String[]{"name", "prompt", "minutes", "cron", "daily", "weekly"},
                                      new String[]{"string", "string", "integer"},
                                      new String[]{"任务名", "要跑的指令", "间隔分钟数，默认 60"}),
                                new String[]{"name", "prompt"})));
@@ -420,6 +420,14 @@ final class ToolCatalog {
                                              "取第几秒（默认取中间）",
                                              "取几帧（默认 1；会均匀分布整段视频）"}),
                                new String[]{"path"})));
+
+                a.add("fs.read", tool("plugin_inspect",
+                        "自省：列出 7 个扩展点各有多少条贡献、装了哪些插件、各自贡献了什么。"
+                                + "detail:true 会逐条列出 id/标题/来源插件。",
+                        schema(props(new String[]{"detail"},
+                                     new String[]{"boolean"},
+                                     new String[]{"是否逐条列出"}),
+                               new String[]{})));
 
                 a.add("fs.read", tool("office_pdf",
                         "把 docx / xlsx 转成 PDF（图片式：能打印、能发给人，但选不了字）。"

@@ -1176,10 +1176,35 @@ public final class Agent {
                 String nm = a.optString("name", "").trim();
                 String pr = a.optString("prompt", "").trim();
                 int mins = Math.max(1, a.optInt("minutes", 60));
+                String cron = a.optString("cron", "").trim();
+                String daily = a.optString("daily", "").trim();
+                String weekly = a.optString("weekly", "").trim();
                 if (nm.isEmpty() || pr.isEmpty()) return "错误：name 和 prompt 都要给";
-                Schedule.Task t = Schedule.add(ctx, nm, pr, mins);
-                listener.onTool("schedule_add", nm);
-                return "已建定时任务 " + (t == null ? "" : t.id) + "（" + nm + "，每 " + mins + " 分钟）。";
+
+                // 三种写法互斥：cron 表达式 / 每天 HH:mm / 每周「1,3,5 09:00」
+                if (!daily.isEmpty()) {
+                    String[] hm = daily.split(":");
+                    if (hm.length != 2) return "错误：daily 要写成 HH:mm，例如 09:00";
+                    cron = Integer.parseInt(hm[1].trim()) + " " + Integer.parseInt(hm[0].trim()) + " * * *";
+                } else if (!weekly.isEmpty()) {
+                    String[] parts = weekly.trim().split("\\s+");
+                    if (parts.length != 2) return "错误：weekly 要写成「1,3,5 09:00」（1=周一，7=周日）";
+                    String[] hm = parts[1].split(":");
+                    if (hm.length != 2) return "错误：weekly 的时间要写成 HH:mm";
+                    String dows = parts[0].replace("7", "0");
+                    cron = Integer.parseInt(hm[1].trim()) + " " + Integer.parseInt(hm[0].trim())
+                            + " * * " + dows;
+                }
+                try {
+                    Schedule.Task t = Schedule.add(ctx, nm, pr, mins, cron);
+                    listener.onTool("schedule_add", nm);
+                    String when = t.cron.isEmpty()
+                            ? "每 " + mins + " 分钟"
+                            : ("cron「" + t.cron + "」，下次 " + Schedule.describeNext(t));
+                    return "已建定时任务 " + (t == null ? "" : t.id) + "（" + nm + "，" + when + "）。";
+                } catch (Exception e) {
+                    return "错误：" + e.getMessage();
+                }
             }
             if ("schedule_remove".equals(name)) {
                 Schedule.remove(ctx, a.optString("id", "").trim());
@@ -1222,6 +1247,46 @@ public final class Agent {
             if ("mcp_read".equals(name)) {
                 return Mcp.readResource(ctx, a.optString("server", ""), a.optString("uri", ""));
             }
+            if ("plugin_inspect".equals(name)) {
+                StringBuilder sb = new StringBuilder();
+                sb.append("扩展点：\n");
+                for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
+                        Ext.PROMPT, Ext.TOOL, Ext.MESSAGE, Ext.TOOLSTYLE}) {
+                    java.util.List<Ext.Contribution> l = Ext.list(pt);
+                    sb.append("  ").append(pt).append("：").append(l.size()).append(" 条");
+                    if (a.optBoolean("detail", false)) {
+                        for (Ext.Contribution c : l) {
+                            sb.append("\n    · ").append(c.id)
+                              .append("  「").append(c.label).append("」  来自 ").append(c.pluginId);
+                        }
+                    }
+                    sb.append("\n");
+                }
+                sb.append("\n插件：\n");
+                java.util.List<Plugin> ps = Plugin.installed(ctx);
+                if (ps.isEmpty()) sb.append("  （无）\n");
+                for (Plugin p : ps) {
+                    sb.append("  · ").append(p.manifest.optString("id", "?"))
+                      .append("  ").append(p.manifest.optString("name", ""))
+                      .append(Plugin.isOn(ctx, p.id) ? "  [启用]" : "  [停用]");
+                    JSONObject con = p.manifest.optJSONObject("contributes");
+                    if (con != null) {
+                        StringBuilder parts = new StringBuilder();
+                        for (String k : new String[]{"sidebar", "settings", "panel", "prompt",
+                                "message", "toolstyle"}) {
+                            JSONArray arr = con.optJSONArray(k);
+                            if (arr != null && arr.length() > 0) {
+                                if (parts.length() > 0) parts.append(" ");
+                                parts.append(k).append("=").append(arr.length());
+                            }
+                        }
+                        if (parts.length() > 0) sb.append("  {").append(parts).append("}");
+                    }
+                    sb.append("\n");
+                }
+                return sb.toString();
+            }
+
             if ("jury".equals(name)) {
                 String task = a.optString("task", "").trim();
                 if (task.isEmpty()) return "错误：缺少 task";

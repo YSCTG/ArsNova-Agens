@@ -28,6 +28,8 @@ public final class Schedule {
         public String name = "";
         public String prompt = "";
         public int intervalMin = 60;
+        /** 五字段 cron；非空时优先于 intervalMin（对齐桌面版的 cron/daily/weekly）。 */
+        public String cron = "";
         public boolean enabled = true;
         public long lastRun = 0L;
     }
@@ -48,6 +50,7 @@ public final class Schedule {
                 t.name = o.optString("name");
                 t.prompt = o.optString("prompt");
                 t.intervalMin = o.optInt("intervalMin", 60);
+                t.cron = o.optString("cron", "");
                 t.enabled = o.optBoolean("enabled", true);
                 t.lastRun = o.optLong("lastRun", 0);
                 out.add(t);
@@ -65,6 +68,7 @@ public final class Schedule {
                 o.put("name", t.name);
                 o.put("prompt", t.prompt);
                 o.put("intervalMin", t.intervalMin);
+                o.put("cron", t.cron);
                 o.put("enabled", t.enabled);
                 o.put("lastRun", t.lastRun);
                 arr.put(o);
@@ -74,11 +78,20 @@ public final class Schedule {
     }
 
     public static Task add(Context c, String name, String prompt, int intervalMin) {
+        return add(c, name, prompt, intervalMin, null);
+    }
+
+    /** 带 cron 的版本；cron 非空时按 cron 触发。会先校验表达式，写错立刻报错。 */
+    public static Task add(Context c, String name, String prompt, int intervalMin, String cronExpr) {
         Task t = new Task();
         t.id = "t" + Long.toString(System.currentTimeMillis(), 36);
         t.name = name.trim();
         t.prompt = prompt.trim();
         t.intervalMin = Math.max(1, intervalMin);
+        if (cronExpr != null && !cronExpr.trim().isEmpty()) {
+            Cron.check(cronExpr);          // 表达式不合法就抛出去，不要存进坏任务
+            t.cron = cronExpr.trim();
+        }
         t.enabled = true;
         List<Task> all = list(c);
         all.add(t);
@@ -125,13 +138,28 @@ public final class Schedule {
             long now = System.currentTimeMillis();
             for (Task t : list(c)) {
                 if (!t.enabled) continue;
-                long at = (t.lastRun == 0 ? now : t.lastRun) + t.intervalMin * 60000L;
+                long at;
+                if (t.cron != null && !t.cron.isEmpty()) {
+                    at = Cron.parse(t.cron).nextAfter(now);
+                    if (at < 0) continue;      // 表达式永远不触发，跳过
+                } else {
+                    at = (t.lastRun == 0 ? now : t.lastRun) + t.intervalMin * 60000L;
+                }
                 if (at < when) { when = at; next = t; }
             }
             if (next == null) return;
             if (when < now + 5000) when = now + 5000;
             am.setAndAllowWhileIdle(AlarmManager.RTC_WAKEUP, when, pending(c, next.id));
         } catch (Exception ignored) {}
+    }
+
+    /** 给模型/用户看的下次触发时间，没有就返回"（不会再触发）"。 */
+    public static String describeNext(Task t) {
+        if (t == null || t.cron == null || t.cron.isEmpty()) return "（按间隔）";
+        long at = Cron.parse(t.cron).nextAfter(System.currentTimeMillis());
+        if (at < 0) return "（不会再触发）";
+        java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US);
+        return f.format(new java.util.Date(at));
     }
 
     private static PendingIntent pending(Context c, String taskId) {

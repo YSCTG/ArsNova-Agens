@@ -656,6 +656,32 @@ public final class Tests {
             total += 5; fails.add("Node 用例异常 " + tn);
         }
 
+
+        // ---- cron 解析（对齐桌面版的定时能力）----
+        try {
+            Cron c1 = Cron.parse("0 9 * * 1-5");
+            java.util.Calendar t = java.util.Calendar.getInstance();
+            t.set(2026, java.util.Calendar.NOVEMBER, 30, 9, 0, 0);   // 周一 09:00
+            total++; if (!c1.matches(t)) fails.add("cron 没匹配工作日九点");
+
+            t.set(2026, java.util.Calendar.NOVEMBER, 29, 9, 0, 0);   // 周日 09:00
+            total++; if (c1.matches(t)) fails.add("cron 误匹配了周日");
+
+            long next = c1.nextAfter(System.currentTimeMillis());
+            total++; if (next <= System.currentTimeMillis()) fails.add("nextAfter 没给出未来时间");
+
+            boolean threw = false;
+            try { Cron.parse("99 99 * * *"); } catch (IllegalArgumentException e) { threw = true; }
+            total++; if (!threw) fails.add("非法 cron 没有报错");
+
+            Cron every15 = Cron.parse("*/15 * * * *");
+            java.util.Calendar q = java.util.Calendar.getInstance();
+            q.set(2026, java.util.Calendar.NOVEMBER, 30, 10, 45, 0);
+            total++; if (!every15.matches(q)) fails.add("*/15 没匹配第 45 分");
+        } catch (Throwable tc) {
+            total += 5; fails.add("cron 用例异常 " + tc);
+        }
+
         // ---- 桌面版索引转换：有 name+versions 且没有 tools/capabilities 才算 ----
         try {
             JSONObject cat = new JSONObject("{\"format\":1,\"plugins\":["
