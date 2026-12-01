@@ -74,6 +74,7 @@ public final class WorkService extends Service {
                 ? new Notification.Builder(this, CHANNEL)
                 : new Notification.Builder(this);
         acquireLocks();
+        startHeartbeat();
         b.setContentTitle("DSH 正在工作")
                 .setContentText("任务跑完会自动消失")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
@@ -84,6 +85,44 @@ public final class WorkService extends Service {
         } catch (Throwable t) {
             android.util.Log.w("DSHWork", "startForeground 失败: " + t);
         }
+    }
+
+    private android.os.Handler beat;
+    private int beats = 0;
+
+    /**
+     * 后台心跳：每 30 秒刷新一次通知文本并重续 CPU 锁。
+     *
+     * 为什么需要：锁屏不断、**切到后台却断**，说明不是锁过期，而是 ROM 把
+     * "看起来没活动"的后台应用降级了（华为/小米都有这层）。定期刷新前台通知
+     * 是唯一能在 App 内部做的对抗——它同时证明"这个服务还在干活"。
+     */
+    private void startHeartbeat() {
+        if (beat != null) return;
+        beat = new android.os.Handler(android.os.Looper.getMainLooper());
+        beat.postDelayed(new Runnable() {
+            @Override public void run() {
+                beats++;
+                try {
+                    if (wake != null && !wake.isHeld()) wake.acquire(30 * 60 * 1000L);
+                    else if (wake != null) wake.acquire(30 * 60 * 1000L);
+                } catch (Throwable ignored) {}
+                try {
+                    NotificationManager nm =
+                            (NotificationManager) getSystemService(Context.NOTIFICATION_SERVICE);
+                    Notification.Builder b = Build.VERSION.SDK_INT >= 26
+                            ? new Notification.Builder(WorkService.this, CHANNEL)
+                            : new Notification.Builder(WorkService.this);
+                    b.setContentTitle("DSH 正在工作")
+                     .setContentText("已运行 " + (beats * 30 / 60) + " 分钟 · " + (beats * 30) + " 秒")
+                     .setSmallIcon(android.R.drawable.stat_sys_download)
+                     .setOngoing(true);
+                    if (nm != null) nm.notify(NOTIF_ID, b.build());
+                } catch (Throwable ignored) {}
+                if (beat != null) beat.postDelayed(this, 30000);
+            }
+        }, 30000);
+        android.util.Log.i("DSHWork", "心跳已启动（30 秒一次）");
     }
 
     private void acquireLocks() {
@@ -127,6 +166,7 @@ public final class WorkService extends Service {
 
     @Override
     public void onDestroy() {
+        if (beat != null) { beat.removeCallbacksAndMessages(null); beat = null; }
         releaseLocks();
         super.onDestroy();
     }
