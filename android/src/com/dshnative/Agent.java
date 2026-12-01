@@ -615,12 +615,21 @@ public final class Agent {
                         nudge.put("content", "（连接中断了，接着上面没写完的地方继续，不要重复已经写过的内容）");
                         addMessage(nudge);
                     } catch (Exception ignored) {}
-                    listener.onStatus("连接中断，正在接着写…");
-                    DeepSeekClient.Result r2 = client.complete(messages, tools, new DeepSeekClient.Hooks() {
-                        @Override public void onContent(String d) { listener.onAssistant(d); }
-                        @Override public void onReasoning(String d) { listener.onReasoning(d); }
-                        @Override public void onNote(String note) { listener.onStatus(note); }
-                    });
+                    // 最多续 2 轮：一次断掉很常见（锁屏、切网），两次还断才认输
+                    DeepSeekClient.Result r2 = null;
+                    for (int again = 1; again <= 2; again++) {
+                        listener.onStatus("连接中断，正在接着写（第 " + again + " 次）…");
+                        try {
+                            r2 = client.complete(messages, tools, new DeepSeekClient.Hooks() {
+                                @Override public void onContent(String d) { listener.onAssistant(d); }
+                                @Override public void onReasoning(String d) { listener.onReasoning(d); }
+                                @Override public void onNote(String note) { listener.onStatus(note); }
+                            });
+                            break;
+                        } catch (Exception e2) {
+                            if (cancelled || again == 2) throw e2;
+                        }
+                    }
                     // 合并两次的文本，字数与花销都算在一起
                     try {
                         String merged = partial + String.valueOf(r2.assistant.optString("content", ""));
