@@ -770,9 +770,14 @@ public final class Agent {
                     // 401 几乎都是 key 本身不对，别让用户对着一坨 JSON 猜
                     msg = "API key 无效（服务器不认这个 key）。"
                             + "去设置里重新填一遍，注意复制时不要带空格或换行。\n\n原始回应：" + msg;
-                } else if (msg.contains("HTTP 402") || low.contains("insufficient")
-                        || low.contains("balance")) {
-                    msg = "账户余额不足，充值后再试。\n\n原始回应：" + msg;
+                } else if (msg.contains("HTTP 402")
+                        || low.contains("insufficient_balance")
+                        || low.contains("insufficient balance")
+                        || low.contains("余额不足")) {
+                    // 只认明确的余额信号：HTTP 402、或服务端原话 "Insufficient Balance"。
+                    // 以前这里写成 low.contains("balance")，任何带 balance 字样的错误都被误报，
+                    // 明明有余额也会说余额不足（踩过）。
+                    msg = "账户余额不足（服务端明确这么说）。先去平台确认，再点重试。\n\n原始回应：" + msg;
                 } else if (msg.contains("HTTP 429")) {
                     msg = "请求太频繁，被限流了。等几十秒再试。\n\n原始回应：" + msg;
                 } else if (msg.contains("Socket closed") || msg.contains("连接中断")
