@@ -959,6 +959,35 @@ public class SettingsActivity extends Activity {
           .append(" · Android ").append(Build.VERSION.RELEASE)
           .append(" (SDK ").append(Build.VERSION.SDK_INT).append(")\n");
         sb.append("会话 ").append(Session.list(this).size()).append(" 个\n\n");
+        // 系统记录的退出原因：被杀时这里是唯一能说清"为什么断"的地方
+        sb.append("\n最近被系统结束的记录：\n");
+        try {
+            if (Build.VERSION.SDK_INT >= 30) {
+                android.app.ActivityManager am =
+                        (android.app.ActivityManager) getSystemService(ACTIVITY_SERVICE);
+                java.util.List<android.app.ApplicationExitInfo> infos =
+                        am == null ? null : am.getHistoricalProcessExitReasons(getPackageName(), 0, 5);
+                java.text.SimpleDateFormat f =
+                        new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.US);
+                if (infos == null || infos.isEmpty()) {
+                    sb.append("  （没有记录）\n");
+                } else {
+                    for (android.app.ApplicationExitInfo i : infos) {
+                        if (i.getProcessName() != null && i.getProcessName().contains("sandboxed")) continue;
+                        sb.append("  ").append(f.format(new java.util.Date(i.getTimestamp())))
+                          .append("  理由=").append(i.getReason())
+                          .append("  ").append(i.getDescription() == null ? "" : i.getDescription())
+                          .append("\n");
+                    }
+                }
+            } else {
+                sb.append("  （系统版本太低，拿不到）\n");
+            }
+        } catch (Throwable t) {
+            sb.append("  读取失败：").append(t.getMessage()).append("\n");
+        }
+        sb.append("\n");
+
         java.io.File log = new java.io.File(getFilesDir(), "audit.log");
         if (!log.isFile()) {
             sb.append("还没有审计记录。");
