@@ -75,6 +75,11 @@ public final class WorkService extends Service {
                 : new Notification.Builder(this);
         acquireLocks();
         startHeartbeat();
+        if (Build.VERSION.SDK_INT >= 31) {
+            // 立即生效：默认行为下系统可能延迟展示前台通知，
+            // 这段时间进程仍按普通后台进程算，华为的 iAwareF 会在这时候回收。
+            b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
+        }
         b.setContentTitle("DSH 正在工作")
                 .setContentText("任务跑完会自动消失")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
