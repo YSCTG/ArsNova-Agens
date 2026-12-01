@@ -2505,7 +2505,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                     long toolAge = (tool != null && activeToolAt > 0) ? now - activeToolAt : 0;
 
                     // 工具在跑 ≠ 卡死：给它 10 分钟；纯模型输出无动静才按 150 秒算
-                    long limit = tool != null ? 600000L : 300000L;   // 长思考常见超过 150 秒，别误杀
+                    // 阈值放宽 5 倍：宁可让人自己点停止，也不要在模型还在思考时把它掐了。
+                    long limit = tool != null ? 3000000L : 1500000L;
                     long waited = tool != null ? toolAge : idle;
 
                     // 长工具期间给个可见的进度，别让界面看着像死机
