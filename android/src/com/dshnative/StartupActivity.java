@@ -315,59 +315,6 @@ public class StartupActivity extends Activity {
         }
     }
 
-    private void askKey() {
-        final EditText e = new EditText(this);
-        e.setHint("sk-...");
-        e.setInputType(InputType.TYPE_CLASS_TEXT | InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        e.setPadding(dp(16), dp(12), dp(16), dp(12));
-        e.setText(Secret.get(Prefs.get(this)));
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        TextView hint = new TextView(this);
-        hint.setText("填一次就存在 Keystore 加密存储里，之后不用再填。\n"
-                + "去 platform.deepseek.com/api_keys 生成。");
-        hint.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        hint.setTextColor(0xFF888888);
-        hint.setPadding(0, 0, 0, dp(8));
-        box.addView(hint);
-        box.addView(e, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        AlertDialog d = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("身份资料 · 填写 API Key")
-                .setView(box)
-                .setCancelable(false)
-                .setPositiveButton("保存并继续", null)
-                .setNegativeButton("稍后再说", null)
-                .create();
-        d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
-            @Override public void onShow(android.content.DialogInterface di) {
-                d.getButton(AlertDialog.BUTTON_POSITIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String k = e.getText().toString().trim();
-                        if (k.isEmpty()) {
-                            android.widget.Toast.makeText(StartupActivity.this, "先粘一个 key",
-                                    android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        Secret.put(Prefs.get(StartupActivity.this), k);
-                        d.dismiss();
-                        enterMain();
-                    }
-                });
-                d.getButton(AlertDialog.BUTTON_NEGATIVE).setOnClickListener(new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        d.dismiss();
-                        enterMain();
-                    }
-                });
-            }
-        });
-        d.show();
-    }
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
     private void enterMain() {
