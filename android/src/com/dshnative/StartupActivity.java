@@ -376,7 +376,11 @@ public class StartupActivity extends Activity {
         try { setRequestedOrientation(
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
         try {
-            Prefs.get(this).edit().putBoolean("startup_done", true).apply();
+            // 关键：动画已经把引导做完了，置 onboarded 之后 MainActivity 不会再跳环境页
+            Prefs.get(this).edit()
+                    .putBoolean("onboarded", true)
+                    .putBoolean("startup_done", true)
+                    .apply();
             startActivity(new Intent(this, MainActivity.class));
         } catch (Throwable ignored) {}
         finish();

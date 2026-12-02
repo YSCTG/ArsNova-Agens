@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dshnative"
-    android:versionCode="156"
-    android:versionName="47.0">
+    android:versionCode="158"
+    android:versionName="47.2">
 
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -67,8 +67,7 @@
         <activity
             android:name=".StartupActivity"
             android:exported="true"
-            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen"
-            android:label="启动" >
+            android:theme="@android:style/Theme.Black.NoTitleBar.Fullscreen" >
             <intent-filter>
                 <action android:name="android.intent.action.MAIN" />
                 <category android:name="android.intent.category.LAUNCHER" />
