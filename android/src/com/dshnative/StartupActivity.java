@@ -37,10 +37,17 @@ public class StartupActivity extends Activity {
 
     private WebView web;
     private boolean wentToMain = false;
+    private boolean needGrant = false;
+    private boolean needKey = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // 电脑版是横版版式（左边品牌块、中间大标题、右下 ID），竖屏会挤成一团。
+        // 启动动画强制横屏，播完回主界面再恢复竖屏。
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); }
+        catch (Throwable ignored) {}
 
         // 全屏沉浸：启动动画本身就该占满整块屏
         getWindow().setStatusBarColor(Color.BLACK);
@@ -185,47 +192,126 @@ public class StartupActivity extends Activity {
     }
 
     /** 给网页用的桥。方法名和 splash.js 里的 androidHook 一一对应。 */
+    /**
+     * 给网页用的桥。动画里的两幕直接调用这里：
+     *   envJson()   环境清单（哪些已授权）
+     *   openItem(i) 去系统里授权第 i 项
+     *   saveKey(k)  保存 API key
+     *   hasKey()    是否已有 key
+     */
     private class Bridge {
-        /** 第一幕：打开环境授权页。 */
         @JavascriptInterface
-        public void onGrant() {
+        public String envJson() {
+            org.json.JSONArray arr = new org.json.JSONArray();
+            try {
+                arr.put(item("无障碍服务", a11yReady(),
+                        "读取界面文字、按文字点击（操作其他 App 的唯一内置路径）"));
+                arr.put(item("所有文件访问", Ws.hasAllFiles(StartupActivity.this),
+                        "读写共享存储：相册、下载、文档"));
+                arr.put(item("电池优化白名单", KeepAlive.ignoringBatteryOptimizations(StartupActivity.this),
+                        "锁屏和切后台时任务不被回收"));
+                arr.put(item("通知权限", notifReady(),
+                        "定时任务和长任务的结果发到通知栏"));
+                arr.put(item("截屏授权", Screen.ready(),
+                        "让 agent 能看见屏幕（重启 App 后要重新授权）"));
+                arr.put(item("应用内安装其他应用", canInstall(),
+                        "agent 装自己编译的 APK"));
+                arr.put(item("后台弹窗（悬浮窗）", canOverlay(),
+                        "后台任务能直接弹确认框"));
+            } catch (Throwable ignored) {}
+            org.json.JSONObject o = new org.json.JSONObject();
+            try { o.put("items", arr); } catch (Throwable ignored) {}
+            return o.toString();
+        }
+
+        @JavascriptInterface
+        public void openItem(int i) {
             runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    // 五项授权都齐了就不弹页，让动画完整播完
-                    if (envReady()) return;
-                    try {
-                        startActivity(new Intent(StartupActivity.this, SetupActivity.class));
-                    } catch (Throwable t) {
-                        android.util.Log.w("DSHSTART", "打不开环境页: " + t);
-                    }
-                }
+                @Override public void run() { openEnvItem(i); }
             });
         }
 
-        /** 第二幕：填 API key。 */
         @JavascriptInterface
-        public void onIdentity() {
-            runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    // 已经有 key 就不再打断动画
-                    if (!Secret.get(Prefs.get(StartupActivity.this)).isEmpty()) return;
-                    askKey();
-                }
-            });
+        public void saveKey(String k) {
+            try { Secret.put(Prefs.get(StartupActivity.this), k.trim()); } catch (Throwable ignored) {}
         }
 
-        /** 终幕结束：进主界面（key 还没填就再问一次）。 */
+        @JavascriptInterface
+        public boolean hasKey() {
+            try { return !Secret.get(Prefs.get(StartupActivity.this)).isEmpty(); }
+            catch (Throwable t) { return false; }
+        }
+
         @JavascriptInterface
         public void onDone() {
             runOnUiThread(new Runnable() {
-                @Override public void run() {
-                    if (Secret.get(Prefs.get(StartupActivity.this)).isEmpty()) {
-                        askKey();
-                    } else {
-                        enterMain();
-                    }
-                }
+                @Override public void run() { enterMain(); }
             });
+        }
+    }
+
+    private org.json.JSONObject item(String name, boolean ok, String desc) {
+        org.json.JSONObject o = new org.json.JSONObject();
+        try {
+            o.put("name", name);
+            o.put("ok", ok);
+            o.put("desc", desc);
+        } catch (Throwable ignored) {}
+        return o;
+    }
+
+    private boolean a11yReady() {
+        try { return UiAgentService.isReady() || Compat.a11yInSettings(this); }
+        catch (Throwable t) { return false; }
+    }
+
+    private boolean notifReady() {
+        try {
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            return nm != null && nm.areNotificationsEnabled();
+        } catch (Throwable t) { return true; }
+    }
+
+    private boolean canInstall() {
+        try {
+            return android.os.Build.VERSION.SDK_INT < 26
+                    || getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable t) { return false; }
+    }
+
+    private boolean canOverlay() {
+        try { return android.provider.Settings.canDrawOverlays(this); }
+        catch (Throwable t) { return false; }
+    }
+
+    /** 第 i 项 → 打开对应的系统页面（顺序与 envJson 一致）。 */
+    private void openEnvItem(int i) {
+        try {
+            switch (i) {
+                case 0: Compat.openAccessibility(this); break;
+                case 1: Compat.openAllFiles(this); break;
+                case 2: Compat.openBattery(this); break;
+                case 3: Compat.openNotifications(this); break;
+                case 4: {
+                    android.content.Intent it = Screen.consentIntent(this);
+                    if (it != null) startActivityForResult(it, Screen.REQ_CONSENT);
+                    break;
+                }
+                case 5:
+                    startActivity(new android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
+                            android.net.Uri.parse("package:" + getPackageName())));
+                    break;
+                case 6:
+                    startActivity(new android.content.Intent(
+                            android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
+                            android.net.Uri.parse("package:" + getPackageName())));
+                    break;
+                default: break;
+            }
+        } catch (Throwable t) {
+            android.util.Log.w("DSHSTART", "打不开第 " + i + " 项: " + t);
         }
     }
 
@@ -287,6 +373,8 @@ public class StartupActivity extends Activity {
     private void enterMain() {
         if (wentToMain) return;
         wentToMain = true;
+        try { setRequestedOrientation(
+                android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
         try {
             Prefs.get(this).edit().putBoolean("startup_done", true).apply();
             startActivity(new Intent(this, MainActivity.class));
