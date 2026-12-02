@@ -51,6 +51,34 @@ public final class Browser {
         });
     }
 
+    /**
+     * 把隐藏的 WebView 销毁。
+     *
+     * 为什么要：WebView 常驻会占几十 MB（渲染进程 + V8）。切到后台后进程变成 cached，
+     * 华为的 iAwareF 按内存压力回收——越重越容易被杀。空闲时把它放掉，
+     * 下次 browser_open 再按需创建（init 是幂等的）。
+     */
+    public static void release() {
+        final WebView w = view;
+        view = null;
+        lastUrl = "";
+        if (w == null) return;
+        try {
+            Activity a = (Activity) w.getContext();
+            a.runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        android.view.ViewGroup parent = (android.view.ViewGroup) w.getParent();
+                        if (parent != null) parent.removeView(w);
+                        w.loadUrl("about:blank");
+                        w.destroy();
+                        android.util.Log.i("DSHMEM", "WebView 已释放");
+                    } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable ignored) {}
+    }
+
     public static boolean ready() { return view != null || BrowserActivity.alive(); }
 
     /** 真正干活的 WebView：可见窗口优先，没有就退回那个隐藏的。 */

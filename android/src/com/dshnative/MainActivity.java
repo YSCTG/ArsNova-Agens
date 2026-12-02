@@ -4861,7 +4861,24 @@ public class MainActivity extends Activity implements Agent.Listener {
         }
     }
 
+    /**
+     * 退到后台且没有任务在跑时，把重的东西放掉。
+     *
+     * 起因：exit-info 显示华为的 iAwareF 以 AK-SwapFull（内存压力）回收我们，
+     * 而 cached 进程的 RSS 有 224MB。WebView 渲染进程是最大的一块，
+     * 空闲时释放它能显著降低被杀概率。
+     */
     @Override
+    protected void onStop() {
+        super.onStop();
+        try {
+            if (!running && session != null) {
+                Browser.release();
+                android.util.Log.i("DSHMEM", "后台空闲，已释放 WebView");
+            }
+        } catch (Throwable ignored) {}
+    }
+
     protected void onResume() {
         retryImport();
         super.onResume();
