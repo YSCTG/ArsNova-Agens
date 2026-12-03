@@ -376,6 +376,17 @@ public class StartupActivity extends Activity {
         return "ANDROID";
     }
 
+
+    /** 填 key 结束，放行等待中的动画。 */
+    private void resumeSplash() {
+        try {
+            if (web != null) {
+                web.evaluateJavascript(
+                        "window.__dshResumeKey && window.__dshResumeKey();", null);
+            }
+        } catch (Throwable ignored) {}
+    }
+
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
@@ -480,6 +491,7 @@ public class StartupActivity extends Activity {
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
                 d.dismiss();
+                resumeSplash();
             }
         });
         foot.addView(skip);
@@ -507,6 +519,7 @@ public class StartupActivity extends Activity {
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
                 d.dismiss();
+                resumeSplash();
             }
         });
         foot.addView(ok);

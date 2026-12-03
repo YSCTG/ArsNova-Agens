@@ -52,7 +52,7 @@ public class SetupActivity extends Activity {
                 || (getIntent() != null && getIntent().getBooleanExtra("dossier", false));
         if (dossier) {
             // 档案板：横屏一屏放完，不滚动
-            try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); }
+            try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); }
             catch (Throwable ignored) {}
             getWindow().setStatusBarColor(0xFFF4F3F1);
             getWindow().setNavigationBarColor(0xFFF4F3F1);

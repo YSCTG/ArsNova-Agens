@@ -49,6 +49,135 @@ final class DossierSetup {
 
     private DossierSetup() {}
 
+    /** 竖屏：单栏、紧凑行，七项一屏放完。 */
+    private static View buildPortrait(Context c, java.util.List<Item> items, final Runnable onDone) {
+        LinearLayout root = new LinearLayout(c);
+        root.setOrientation(LinearLayout.VERTICAL);
+        root.setBackgroundColor(PAPER);
+        root.setPadding(dp(c, 24), dp(c, 26), dp(c, 24), dp(c, 18));
+
+        TextView b1 = text(c, "DEEPSEEK", 15, INK, false);
+        b1.setTypeface(Typeface.DEFAULT_BOLD);
+        b1.setIncludeFontPadding(false);
+        TextView b2 = text(c, "SYNTHESIZE INTELLIGENCE", 7.5f, INK, false);
+        b2.setTypeface(Typeface.DEFAULT_BOLD);
+        b2.setIncludeFontPadding(false);
+        TextView b3 = text(c, "HARNESS OS", 14, INK, false);
+        b3.setIncludeFontPadding(false);
+        root.addView(b1);
+        root.addView(b2);
+        root.addView(b3);
+
+        TextView rev = text(c, "REV 0.1.0 · ENVIRONMENT", 7.5f, MUTED, true);
+        rev.setPadding(0, dp(c, 8), 0, 0);
+        root.addView(rev);
+
+        View bar = new View(c);
+        bar.setBackgroundColor(ACCENT);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(c, 40), Math.max(2, dp(c, 2)));
+        barLp.topMargin = dp(c, 5);
+        bar.setLayoutParams(barLp);
+        root.addView(bar);
+
+        LinearLayout head = new LinearLayout(c);
+        head.setOrientation(LinearLayout.HORIZONTAL);
+        head.setGravity(Gravity.CENTER_VERTICAL);
+        head.setPadding(0, dp(c, 16), 0, 0);
+        TextView title = text(c, "环境准备", 20, INK, false);
+        title.setLetterSpacing(0.1f);
+        title.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        head.addView(title);
+        TextView progress = text(c, "", 8.5f, MUTED, true);
+        head.addView(progress);
+        root.addView(head);
+
+        View rule = new View(c);
+        rule.setBackgroundColor(HAIR);
+        root.addView(rule, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.8f))));
+
+        int missing = 0;
+        for (int i = 0; i < items.size(); i++) {
+            final Item it = items.get(i);
+            if (!it.ok) missing++;
+
+            LinearLayout row = new LinearLayout(c);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(c, 2), dp(c, 9), dp(c, 2), dp(c, 9));
+
+            TextView mark = text(c, it.ok ? "✓" : "✗", 10, it.ok ? INK : DANGER, false);
+            mark.setPadding(0, 0, dp(c, 7), 0);
+            row.addView(mark);
+
+            LinearLayout mid = new LinearLayout(c);
+            mid.setOrientation(LinearLayout.VERTICAL);
+            mid.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            mid.addView(text(c, it.zh, 12.5f, INK, false));
+            TextView d = text(c, it.desc, 9, MUTED, false);
+            d.setPadding(0, dp(c, 2), 0, 0);
+            mid.addView(d);
+            row.addView(mid);
+
+            row.addView(text(c, it.ok ? "READY" : "GRANT", 8, it.ok ? MUTED : ACCENT, true));
+
+            if (!it.ok) {
+                row.setOnClickListener(new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            android.content.Intent i2 = EnvSetup.intentFor(v.getContext(), it.action);
+                            if (it.action == EnvSetup.SCREEN) {
+                                ((android.app.Activity) v.getContext())
+                                        .startActivityForResult(i2, Screen.REQ_CONSENT);
+                            } else {
+                                v.getContext().startActivity(i2);
+                            }
+                        } catch (Throwable ignored) {}
+                    }
+                });
+            }
+            root.addView(row);
+            View h = new View(c);
+            h.setBackgroundColor(HAIR);
+            root.addView(h, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(c, 0.7f))));
+        }
+
+        progress.setText(missing > 0
+                ? (items.size() - missing) + " / " + items.size() + " · AWAITING " + missing
+                : items.size() + " / " + items.size() + " · READY");
+
+        View spacer = new View(c);
+        spacer.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        root.addView(spacer);
+
+        LinearLayout foot = new LinearLayout(c);
+        foot.setGravity(Gravity.CENTER_VERTICAL);
+        TextView powered = text(c, "POWERED BY DEEPSEEK", 7.5f, MUTED, true);
+        powered.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        foot.addView(powered);
+
+        TextView btn = text(c, missing == 0 ? "继续  CONTINUE" : "已准备完毕  DONE", 10, INK, true);
+        btn.setPadding(dp(c, 14), dp(c, 9), dp(c, 14), dp(c, 9));
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(0x00000000);
+        gd.setStroke(dp(c, 1), INK);
+        btn.setBackground(gd);
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (onDone != null) onDone.run(); }
+        });
+        foot.addView(btn);
+        root.addView(foot);
+
+        return root;
+    }
+
+
+
     private static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
@@ -80,6 +209,10 @@ final class DossierSetup {
     static View build(final android.app.Activity act, java.util.List<Item> items,
                       final boolean[] ready, final Runnable onItem, final Runnable onDone) {
         final Context c = act;
+        if (c.getResources().getConfiguration().orientation
+                == android.content.res.Configuration.ORIENTATION_PORTRAIT) {
+            return buildPortrait(c, items, onDone);
+        }
         LinearLayout root = new LinearLayout(c);
         root.setOrientation(LinearLayout.HORIZONTAL);
         root.setBackgroundColor(PAPER);
