@@ -45,4 +45,12 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
+    <!-- 启动动画：窗口底色就是纸色，避免从黑/白闪一下 -->
+    <style name="DshSplash" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/bg_base</item>
+        <item name="android:statusBarColor">@color/bg_base</item>
+        <item name="android:navigationBarColor">@color/bg_base</item>
+        <item name="android:windowLightStatusBar">true</item>
+    </style>
+
 </resources>

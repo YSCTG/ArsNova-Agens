@@ -249,7 +249,7 @@ public class StartupActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
-                        startActivity(new Intent(StartupActivity.this, DossierActivity.class));
+                        startActivityForResult(new Intent(StartupActivity.this, DossierActivity.class), REQ_ENV);
                     } catch (Throwable t) {
                         android.util.Log.w("DSHSTART", "打不开环境页: " + t);
                     }
@@ -423,13 +423,19 @@ public class StartupActivity extends Activity {
     }
 
 
+    // 注意：这里刻意**不**放行动画。
+    // onResume 会被键盘、通知栏、分屏、亮屏触发，任何一次都可能让动画在
+    // 对话框/授权页背后继续跑——那就是"弹回授权页""自动过"的来源。
+    // 放行只由两个明确事件触发：环境页返回（onActivityResult）与填 key 结束。
+
+
+    private static final int REQ_ENV = 1001;
+
     @Override
-    protected void onResume() {
-        super.onResume();
-        // 只在「填 key 对话框没开着」时放行：
-        // onResume 会被键盘、通知栏、分屏等各种原因触发，无脑放行会让动画
-        // 在对话框背后继续走动——表现就是用户说的「自动过」。
-        if (web != null && !wentToMain && !keyDialogOpen) {
+    protected void onActivityResult(int req, int res, android.content.Intent data) {
+        super.onActivityResult(req, res, data);
+        if (req == REQ_ENV) {
+            android.util.Log.i("DSHSTART", "环境页返回，放行动画");
             resumeSplash();
         }
     }
