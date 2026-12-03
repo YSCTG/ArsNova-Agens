@@ -37,6 +37,7 @@ public class StartupActivity extends Activity {
 
     private WebView web;
     private boolean wentToMain = false;
+    private volatile boolean keyDialogOpen = false;
     private boolean needGrant = false;
     private boolean needKey = false;
 
@@ -425,8 +426,10 @@ public class StartupActivity extends Activity {
     @Override
     protected void onResume() {
         super.onResume();
-        // 从环境准备页回来时放行动画（在那边期间 __dshPaused 一直是 true）
-        if (web != null && !wentToMain) {
+        // 只在「填 key 对话框没开着」时放行：
+        // onResume 会被键盘、通知栏、分屏等各种原因触发，无脑放行会让动画
+        // 在对话框背后继续走动——表现就是用户说的「自动过」。
+        if (web != null && !wentToMain && !keyDialogOpen) {
             resumeSplash();
         }
     }
@@ -434,6 +437,7 @@ public class StartupActivity extends Activity {
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
+        keyDialogOpen = true;
         android.util.Log.i("DSHSTART", "askKey 打开对话框");
         final android.app.Dialog d = new android.app.Dialog(this,
                 android.R.style.Theme_DeviceDefault_NoActionBar);
@@ -538,6 +542,7 @@ public class StartupActivity extends Activity {
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
                 android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
+                keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
             }
@@ -568,6 +573,7 @@ public class StartupActivity extends Activity {
                         .putBoolean("startup_key_asked", true).apply();
                 android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
                 android.util.Log.i("DSHSTART", "askKey 关闭（用户保存了 key）");
+                keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
             }
