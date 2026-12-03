@@ -4553,7 +4553,26 @@ public class MainActivity extends Activity implements Agent.Listener {
                     tv.setTextIsSelectable(true);
                     tv.setText(Markdown.render(this, c));
                     tv.setTag("atext");
-                    addView(tv);
+
+                    // 和实时输出同款：橙线 + 落款，历史回放也要有
+                    LinearLayout wrap = new LinearLayout(this);
+                    wrap.setOrientation(LinearLayout.VERTICAL);
+
+                    LinearLayout cap = new LinearLayout(this);
+                    cap.setOrientation(LinearLayout.HORIZONTAL);
+                    cap.setGravity(Gravity.CENTER_VERTICAL);
+                    cap.setPadding(0, 0, 0, dp(6));
+                    View capRule = new View(this);
+                    capRule.setBackgroundColor(Skin.ACCENT);
+                    cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(2)), dp(12)));
+                    TextView capText = Skin.mono(this, "DSH · OUTPUT");
+                    capText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+                    capText.setPadding(dp(8), 0, 0, 0);
+                    cap.addView(capText);
+                    wrap.addView(cap);
+
+                    wrap.addView(tv);
+                    addView(wrap);
                 }
             }
 
