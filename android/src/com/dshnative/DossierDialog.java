@@ -53,11 +53,8 @@ final class DossierDialog {
         card = new LinearLayout(a);
         card.setOrientation(LinearLayout.VERTICAL);
         card.setPadding(dp(a, 24), dp(a, 26), dp(a, 24), dp(a, 18));
-        GradientDrawable bg = new GradientDrawable();
-        bg.setColor(PAPER);
-        bg.setCornerRadius(dp(a, 2));
-        bg.setStroke(Math.max(1, dp(a, 0.8f)), 0x1F000000);
-        card.setBackground(bg);
+        // 和页面卡片同一套：纸面 + 四角折角
+        card.setBackground(new Skin.CardDrawable(a, false));
         card.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { /* 吞掉点击 */ }
         });

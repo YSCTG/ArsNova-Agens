@@ -69,6 +69,7 @@ public class FilesActivity extends Activity {
         pathView.setTextColor(getColor(R.color.label_caption));
         pathView.setSingleLine(true);
         pathView.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        root.addView(Skin.header(this, "文件", "FILES · WORKSPACE"));
         pathView.setPadding(dp(20), dp(4), dp(20), dp(8));
         root.addView(pathView);
 
@@ -209,16 +210,16 @@ public class FilesActivity extends Activity {
 
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_card);
+        card.setBackground(new Skin.CardDrawable(this, false));
         for (int i = 0; i < files.size(); i++) {
             final File f = files.get(i);
             card.addView(row(f));
             if (i < files.size() - 1) {
-                View d = new View(this);
-                d.setBackgroundColor(getColor(R.color.border_l1));
-                LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
-                        ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-                dlp.leftMargin = dp(46);
+                  View d = Skin.dashed(this);
+                  LinearLayout.LayoutParams dlp = new LinearLayout.LayoutParams(
+                          ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, dp(1)));
+                  dlp.leftMargin = dp(46);
+                  dlp.rightMargin = dp(12);
                 card.addView(d, dlp);
             }
         }
