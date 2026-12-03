@@ -11,7 +11,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * DSH Ultra Mode：29 个 ds-* 技能，随 APK 一起发（assets/skills.json）。
+ * DSH Workflow：29 个 ds-* 技能，随 APK 一起发（assets/skills.json）。
  *
  * 「集成」在这里的含义很具体：
  *  - 一个总开关（builtin.skills），关掉就完全不进系统提示、也不注册 skill 工具

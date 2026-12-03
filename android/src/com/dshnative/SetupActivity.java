@@ -31,6 +31,8 @@ public class SetupActivity extends Activity {
 
     /** 从启动动画进来时用档案板配色（暖白底 + 深墨字 + 橙强调），和动画同一套观感。 */
     private boolean dossier = false;
+    private android.os.Handler envTicker;
+    private String lastEnvSig = "";
 
     private int col(int resId) {
         if (!dossier) return getColor(resId);
@@ -211,10 +213,53 @@ public class SetupActivity extends Activity {
         });
     }
 
+    /** 无障碍等开关是系统设置，改完回来未必触发 onResume（分屏、悬浮窗都可能不触发），
+        所以这里按固定节奏轮询；只有状态真的变了才重建界面，不闪。 */
+    private void startEnvTicker() {
+        if (!dossier) return;
+        stopEnvTicker();
+        envTicker = new android.os.Handler(android.os.Looper.getMainLooper());
+        envTicker.postDelayed(new Runnable() {
+            @Override public void run() {
+                String sig = envSignature();
+                if (!sig.equals(lastEnvSig)) {
+                    lastEnvSig = sig;
+                    setContentView(buildDossier());
+                }
+                if (envTicker != null) envTicker.postDelayed(this, 900);
+            }
+        }, 900);
+    }
+
+    private void stopEnvTicker() {
+        if (envTicker != null) {
+            envTicker.removeCallbacksAndMessages(null);
+            envTicker = null;
+        }
+    }
+
+    private String envSignature() {
+        try {
+            return (UiAgentService.isReady() || Compat.a11yInSettings(this)) + "|"
+                    + Ws.hasAllFiles(this) + "|"
+                    + KeepAlive.ignoringBatteryOptimizations(this) + "|"
+                    + android.provider.Settings.canDrawOverlays(this) + "|"
+                    + (getPackageManager().canRequestPackageInstalls()) + "|"
+                    + Screen.ready();
+        } catch (Throwable t) {
+            return "err";
+        }
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
-        if (dossier) { setContentView(buildDossier()); return; }
+        if (dossier) {
+            setContentView(buildDossier());
+            lastEnvSig = envSignature();
+            startEnvTicker();
+            return;
+        }
         refresh();
     }
 

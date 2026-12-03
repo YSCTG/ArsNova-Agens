@@ -147,6 +147,8 @@ final class DossierDialog {
 
     void show() {
         ViewGroup root = (ViewGroup) act.getWindow().getDecorView();
+        // 同一实例重复 show 时先摘掉旧的，避免叠层
+        if (veil.getParent() != null) ((ViewGroup) veil.getParent()).removeView(veil);
         root.addView(veil, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
         card.setTranslationY(dp(act, 10));
@@ -157,12 +159,15 @@ final class DossierDialog {
 
     void dismiss() {
         if (veil.getParent() == null) return;
-        veil.animate().alpha(0f).setDuration(120).withEndAction(new Runnable() {
-            @Override public void run() {
-                ViewGroup p = (ViewGroup) veil.getParent();
-                if (p != null) p.removeView(veil);
-            }
-        }).start();
+        // 关键：先让它不再吃触摸，再去淡出。
+        // 之前只做淡出动画，一旦动画被打断（页面重建、快速再打开），
+        // 这层 alpha=0 的遮罩会留在视图树上，透明但仍然拦截所有点击——
+        // 表现就是"底部按钮点不动"。
+        veil.setClickable(false);
+        veil.setEnabled(false);
+        card.setClickable(false);
+        final ViewGroup parent = (ViewGroup) veil.getParent();
+        if (parent != null) parent.removeView(veil);   // 立即摘除，不做淡出
     }
 
     private static int dp(Context c, float v) {

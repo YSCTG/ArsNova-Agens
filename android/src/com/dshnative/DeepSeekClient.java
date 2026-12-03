@@ -192,7 +192,13 @@ public final class DeepSeekClient {
         body.put("model", model);
         body.put("messages", messages);
         body.put("stream", true);
-        if (reasoningEffort != null && !reasoningEffort.isEmpty()) {
+        // 官方取值：minimal/low/medium/high/xhigh/max/ultra（映射到 low/high/max 三档）。
+        // 关闭思考不是 effort 取值，而是 thinking.type=disabled。
+        if ("none".equals(reasoningEffort) || "off".equals(reasoningEffort)) {
+            JSONObject th = new JSONObject();
+            th.put("type", "disabled");
+            body.put("thinking", th);
+        } else if (reasoningEffort != null && !reasoningEffort.isEmpty()) {
             body.put("reasoning_effort", reasoningEffort);
         }
         JSONObject so = new JSONObject();
