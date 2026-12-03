@@ -235,17 +235,16 @@ public class SettingsActivity extends Activity {
         input.setHint("https://…/market.json（留空用内置目录）");
         input.setTextSize(13);
         input.setSingleLine(true);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("插件目录来源")
-                .setMessage("任何返回 Native 清单 JSON 的地址都能当目录。留空 = 用内置示例。")
-                .setView(input)
-                .setPositiveButton("保存并刷新", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "插件目录来源", "MARKET SOURCE",
+                formBody("任何返回 Native 清单 JSON 的地址都能当目录。留空 = 用内置示例。", input),
+                "取消", "保存并刷新")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         prefs.edit().putString("market_url", input.getText().toString().trim()).apply();
                         refreshMarket();
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -671,27 +670,26 @@ public class SettingsActivity extends Activity {
         state.setPadding(0, (int) (8 * d), 0, 0);
         box.addView(state);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("Android shell（adb）")
-                .setView(box)
-                .setPositiveButton("连接", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
+        DossierDialog.build(this, "Android shell（adb）", "ADB OVER WIFI", box,
+                "关闭", "连接")
+                .onNegative(new Runnable() {
+                    @Override public void run() {
+                        AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
+                        recreate();
+                    }
+                })
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
                         toast(AdbCli.connect(SettingsActivity.this, host.getText().toString()));
                         recreate();
                     }
                 })
-                .setNeutralButton("配对", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
+                .withNeutral("配对", new Runnable() {
+                    @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
                         toast(AdbCli.pair(SettingsActivity.this, host.getText().toString().trim(),
                                 code.getText().toString().trim()));
-                    }
-                })
-                .setNegativeButton("关闭", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
-                        AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
-                        recreate();
                     }
                 })
                 .show();
@@ -1045,6 +1043,58 @@ public class SettingsActivity extends Activity {
         return v;
     }
 
+    /** 档案板编号菜单。 */
+    private android.widget.LinearLayout dlgMenu(String[] items,
+            final android.content.DialogInterface.OnClickListener l, final DossierDialog[] ref) {
+        android.widget.LinearLayout list = new android.widget.LinearLayout(this);
+        list.setOrientation(android.widget.LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp2(13), 0, dp2(13));
+            android.widget.TextView no = new android.widget.TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(0xFFA9A9AD);
+            no.setPadding(0, 0, dp2(12), 0);
+            row.addView(no);
+            android.widget.TextView label = new android.widget.TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(0xFF1B1B1C);
+            row.addView(label);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (ref[0] != null) ref[0].dismiss();
+                    l.onClick(null, idx);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        Math.max(1, (int) (0.7f * getResources().getDisplayMetrics().density))));
+            }
+        }
+        return list;
+    }
+
+    /** 说明文字 + 输入控件。 */
+    private android.widget.LinearLayout formBody(String msg, View field) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        if (msg != null && !msg.isEmpty()) box.addView(msgBody(msg));
+        if (field != null) box.addView(field, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        return box;
+    }
+
     private int dp2(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
@@ -1211,17 +1261,20 @@ public class SettingsActivity extends Activity {
                         };
                         String[] labels = new String[choices.length];
                         for (int i = 0; i < choices.length; i++) labels[i] = choices[i][0];
-                        new android.app.AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                                .setTitle("Python 包索引")
-                                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
-                                    @Override public void onClick(android.content.DialogInterface d, int which) {
-                                        getSharedPreferences("dshnative", MODE_PRIVATE).edit()
-                                                .putString("py_index", choices[which][1]).apply();
-                                        toast("已设为 " + choices[which][0]);
-                                        build();
-                                    }
-                                })
-                                .show();
+                        android.content.DialogInterface.OnClickListener pyl =
+                                new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) {
+                                getSharedPreferences("dshnative", MODE_PRIVATE).edit()
+                                        .putString("py_index", choices[which][1]).apply();
+                                toast("已设为 " + choices[which][0]);
+                                build();
+                            }
+                        };
+                        final DossierDialog[] pyref = new DossierDialog[1];
+                        pyref[0] = DossierDialog.build(SettingsActivity.this, "Python 包索引", "PIP INDEX",
+                                dlgMenu(labels, pyl, pyref), "取消", null);
+                        pyref[0].onNegative(null);
+                        pyref[0].show();
                     }
                 });
 
@@ -1542,11 +1595,10 @@ public class SettingsActivity extends Activity {
         etUrl.setHint("http://host:port/mcp");
         box.addView(etName);
         box.addView(etUrl);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("添加 MCP server")
-                .setView(box)
-                .setPositiveButton("添加", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "添加 MCP server", "NEW MCP SERVER", box, "取消", "添加")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         String n = etName.getText().toString().trim();
                         String u = etUrl.getText().toString().trim();
                         if (n.isEmpty() || u.isEmpty()) { toast("名字和地址都要填"); return; }
@@ -1554,7 +1606,7 @@ public class SettingsActivity extends Activity {
                         build();
                     }
                 })
-                .setNegativeButton("取消", null).show();
+                .show();
     }
 
     private void askSchedule() {
@@ -1573,11 +1625,10 @@ public class SettingsActivity extends Activity {
         box.addView(etName);
         box.addView(etPrompt);
         box.addView(etMin);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("新建定时任务")
-                .setView(box)
-                .setPositiveButton("创建", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "新建定时任务", "NEW SCHEDULE", box, "取消", "创建")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         String n = etName.getText().toString().trim();
                         String p = etPrompt.getText().toString().trim();
                         int m;
@@ -1587,7 +1638,7 @@ public class SettingsActivity extends Activity {
                         build();
                     }
                 })
-                .setNegativeButton("取消", null).show();
+                .show();
     }
 
     private void toast(String s) {
