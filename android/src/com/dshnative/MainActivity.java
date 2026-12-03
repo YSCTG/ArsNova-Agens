@@ -4559,22 +4559,20 @@ public class MainActivity extends Activity implements Agent.Listener {
         box.addView(howTo);
         box.addView(etBase);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("API key")
-                .setMessage("base URL 留空即用官方地址。")
-                .setView(box)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        String k = etKey.getText().toString().trim();
-                        Secret.put(prefs, k);
-                        prefs.edit()
-                                .putString("base_url", etBase.getText().toString().trim())
-                                .apply();
-                        refreshMeta();
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        // 档案板覆盖层：细线输入 + 描边按钮，和其他弹窗同一套
+        final DossierDialog kdlg = DossierDialog.build(this, "API Key", "API KEY", box, "取消", "保存");
+        kdlg.onNegative(null);
+        kdlg.onPositive(new Runnable() {
+            @Override public void run() {
+                String k = etKey.getText().toString().trim();
+                Secret.put(prefs, k);
+                prefs.edit()
+                        .putString("base_url", etBase.getText().toString().trim())
+                        .apply();
+                refreshMeta();
+            }
+        });
+        kdlg.show();
     }
 
     // ---------------- Agent.Listener ----------------
@@ -4586,13 +4584,8 @@ public class MainActivity extends Activity implements Agent.Listener {
      * 这版按界面语言重画：进度条 + 每项一个状态圆点 + 完成项划掉、进行项用强调色。
      */
     private void showTodoSheet() {
-        AlertDialog d = TodoSheet.build(this, session == null ? "" : session.id);
-        if (d == null) {
-            toast("当前没有待办");
-            return;
-        }
-        currentDialog = d;
-        d.show();
+        // TodoSheet 现在自己 show（覆盖层），这里只负责调用
+        TodoSheet.build(this, session == null ? "" : session.id);
     }
 
     /** 把「生成进度」和「待办进度」合成一行，空着就整行隐藏。 */

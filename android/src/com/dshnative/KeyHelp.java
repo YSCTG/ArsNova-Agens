@@ -90,11 +90,11 @@ final class KeyHelp {
         ScrollView sc = new ScrollView(a);
         sc.addView(box);
 
-        new android.app.AlertDialog.Builder(a, R.style.DshDialog)
-                .setTitle("怎么获取 API key")
-                .setView(sc)
-                .setPositiveButton("打开获取页面", new android.content.DialogInterface.OnClickListener() {
-                    @Override public void onClick(android.content.DialogInterface d, int w) {
+        // 档案板卡片：和其他弹窗同一套
+        DossierDialog.build(a, "怎么获取 API key", "HOW TO GET A KEY", sc, "知道了", "打开获取页面")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         try {
                             a.startActivity(new Intent(Intent.ACTION_VIEW, Uri.parse(KEYS_URL)));
                         } catch (Throwable t) {
@@ -103,7 +103,6 @@ final class KeyHelp {
                         }
                     }
                 })
-                .setNegativeButton("知道了", null)
                 .show();
     }
 

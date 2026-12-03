@@ -32,9 +32,9 @@ public final class TodoSheet {
      * 造一个待办对话框；没有待办时返回 null（由调用方决定提示文案）。
      * 返回的对话框还没有 show()，调用方自己管生命周期。
      */
-    public static AlertDialog build(Activity a, String sessionId) {
+    public static void build(Activity a, String sessionId) {
         List<Todo.Item> items = Todo.load(a, sessionId == null ? "" : sessionId);
-        if (items.isEmpty()) return null;
+        if (items.isEmpty()) return;
 
         int done = 0;
         for (Todo.Item it : items) if ("done".equals(it.status)) done++;
@@ -132,13 +132,9 @@ public final class TodoSheet {
         }
         sc.addView(box);
 
-        AlertDialog dlg = new AlertDialog.Builder(a, R.style.DshDialog)
-                .setView(sc)
-                .setPositiveButton("关闭", null)
-                .create();
-        try {
-            dlg.getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-        } catch (Throwable ignored) {}
-        return dlg;
+        // 档案板覆盖层：返回 void，调用方直接展示
+        DossierDialog.build(a, "待办", "TODO", sc, "关闭", null)
+                .onNegative(null)
+                .show();
     }
 }
