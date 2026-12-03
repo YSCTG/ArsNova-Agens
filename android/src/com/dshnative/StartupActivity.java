@@ -52,9 +52,8 @@ public class StartupActivity extends Activity {
             return;
         }
 
-        // 电脑版是横版版式（左边品牌块、中间大标题、右下 ID），竖屏会挤成一团。
-        // 启动动画强制横屏，播完回主界面再恢复竖屏。
-        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); }
+        // 手机竖着拿：动画走竖屏版式（index.html 里有 orientation: portrait 的重排）。
+        try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); }
         catch (Throwable ignored) {}
 
         // 全屏沉浸：启动动画本身就该占满整块屏
