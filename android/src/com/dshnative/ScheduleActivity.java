@@ -49,29 +49,7 @@ public class ScheduleActivity extends Activity {
         root.setBackgroundColor(PAPER);
         root.setPadding(dp(22), dp(24), dp(22), dp(16));
 
-        // 抬头：中文 + 等宽英文 + 橙线
-        TextView t = new TextView(this);
-        t.setText("定时任务");
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 22);
-        t.setLetterSpacing(0.1f);
-        t.setTextColor(INK);
-        root.addView(t);
-
-        TextView e = new TextView(this);
-        e.setText("SCHEDULED TASKS");
-        e.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
-        e.setTypeface(Typeface.MONOSPACE);
-        e.setLetterSpacing(0.26f);
-        e.setTextColor(CAPTION);
-        e.setPadding(0, dp(3), 0, 0);
-        root.addView(e);
-
-        View rule = new View(this);
-        rule.setBackgroundColor(ACCENT);
-        LinearLayout.LayoutParams rlp = new LinearLayout.LayoutParams(dp(26), dp(2));
-        rlp.topMargin = dp(10);
-        rlp.bottomMargin = dp(14);
-        root.addView(rule, rlp);
+        root.addView(Skin.header(this, "定时任务", "SCHEDULED TASKS", "CRON · INTERVAL"));
 
         ScrollView sv = new ScrollView(this);
         list = new LinearLayout(this);
@@ -84,12 +62,23 @@ public class ScheduleActivity extends Activity {
         foot.setGravity(Gravity.END);
         foot.setPadding(0, dp(10), 0, 0);
 
-        foot.addView(btn("新建  ADD", true, new View.OnClickListener() {
+        TextView addBtn = Skin.button(this, "新建  ADD", true);
+        addBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { askNew(); }
-        }));
-        foot.addView(btn("返回  BACK", false, new View.OnClickListener() {
+        });
+        LinearLayout.LayoutParams addLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        addLp.leftMargin = dp(10);
+        foot.addView(addBtn, addLp);
+
+        TextView backBtn = Skin.button(this, "返回  BACK", false);
+        backBtn.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finish(); }
-        }));
+        });
+        LinearLayout.LayoutParams backLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        backLp.leftMargin = dp(10);
+        foot.addView(backBtn, backLp);
         root.addView(foot);
 
         setContentView(root);
@@ -103,13 +92,7 @@ public class ScheduleActivity extends Activity {
         list.removeAllViews();
         List<Schedule.Task> all = Schedule.list(this);
         if (all.isEmpty()) {
-            TextView empty = new TextView(this);
-            empty.setText("还没有定时任务。\n新建后，到点会在后台跑，结果发到通知栏。");
-            empty.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            empty.setTextColor(MUTED);
-            empty.setLineSpacing(dp(3), 1f);
-            empty.setPadding(0, dp(6), 0, dp(6));
-            list.addView(empty);
+            list.addView(Skin.empty(this, "还没有定时任务。\n新建后，到点会在后台跑，结果发到通知栏。"));
             return;
         }
         for (int i = 0; i < all.size(); i++) {
@@ -123,7 +106,7 @@ public class ScheduleActivity extends Activity {
             no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
             no.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
             no.setTypeface(Typeface.MONOSPACE);
-            no.setTextColor(CAPTION);
+            no.setTextColor(ACCENT);
             no.setPadding(0, 0, dp(12), 0);
             row.addView(no);
 
@@ -164,10 +147,9 @@ public class ScheduleActivity extends Activity {
             row.addView(del);
 
             list.addView(row);
-            View hair = new View(this);
-            hair.setBackgroundColor(HAIR);
+            View hair = Skin.dashed(this);
             list.addView(hair, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, dp(1))));
         }
     }
 
