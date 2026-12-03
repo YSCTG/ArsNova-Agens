@@ -4012,8 +4012,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         });
         panel.addView(close);
 
-        holder[0] = new android.app.AlertDialog.Builder(this, R.style.DshDialog).setView(panel).create();
-        holder[0].show();
+        DossierDialog.build(this, "", "", panel, "关闭", null)
+                .onNegative(null)
+                .show();
         if (holder[0].getWindow() != null) {
             // 透明窗口背景：圆角由 bg_sheet 自己负责，否则四角会露出白底
             holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
