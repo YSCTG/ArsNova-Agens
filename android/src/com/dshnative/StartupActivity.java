@@ -137,7 +137,25 @@ public class StartupActivity extends Activity {
     private java.io.File ensureLocalCopy() {
         java.io.File dir = new java.io.File(getFilesDir(), "startup");
         java.io.File mark = new java.io.File(dir, ".ok");
-        if (mark.isFile() && new java.io.File(dir, "index.html").isFile()) return dir;
+        // 关键：用 zip 的长度当版本号。只认 .ok 会让后续更新永远进不来（踩过）。
+        long stamp = 0;
+        try {
+            android.content.res.AssetFileDescriptor fd = getAssets().openFd("startup.zip");
+            stamp = fd.getLength();
+            fd.close();
+        } catch (Throwable ignored) {}
+        String want = "v" + stamp;
+        String have = "";
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(
+                    new java.io.InputStreamReader(new java.io.FileInputStream(mark)));
+            have = r.readLine();
+            r.close();
+        } catch (Throwable ignored) {}
+        if (mark.isFile() && new java.io.File(dir, "index.html").isFile() && want.equals(have)) {
+            return dir;
+        }
+        android.util.Log.i("DSHSTART", "重新解压启动资源（" + have + " -> " + want + "）");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         try {
@@ -163,7 +181,7 @@ public class StartupActivity extends Activity {
             z.close();
             android.util.Log.i("DSHSTART", "已解出 " + count + " 个启动动画文件");
             java.io.FileOutputStream m = new java.io.FileOutputStream(mark);
-            m.write("ok".getBytes());
+            m.write(want.getBytes());
             m.close();
         } catch (Throwable t) {
             android.util.Log.e("DSHSTART", "解压 startup.zip 失败: " + t);
