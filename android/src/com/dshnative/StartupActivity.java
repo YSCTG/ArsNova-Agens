@@ -44,6 +44,14 @@ public class StartupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // 只在这一轮「从没打开过 / 被系统杀掉后重开」时放动画。
+        // 从后台回来时主界面还活着，直接回去，不重放。
+        if (MainActivity.isAlive()) {
+            startActivity(new Intent(this, MainActivity.class));
+            finish();
+            return;
+        }
+
         // 电脑版是横版版式（左边品牌块、中间大标题、右下 ID），竖屏会挤成一团。
         // 启动动画强制横屏，播完回主界面再恢复竖屏。
         try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); }
@@ -69,6 +77,13 @@ public class StartupActivity extends Activity {
         s.setAllowUniversalAccessFromFileURLs(true);
         web.setBackgroundColor(Color.BLACK);
         web.setWebViewClient(new WebViewClient() {
+            @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
+                // 必须在 splash.js 执行前写入：脚本一跑就快照了配置
+                String js = "window.__DSH_DEVICE__={identity:" + jsStr(deviceName())
+                        + ",identityId:" + jsStr(deviceId()) + "};";
+                v.evaluateJavascript(js, null);
+            }
+
             @Override public void onPageFinished(WebView v, String url) {
                 // 带上标题和 innerHTML 长度：能区分"加载了别的页面"和"加载了我们这页但脚本没跑"
                 v.evaluateJavascript(
@@ -315,6 +330,52 @@ public class StartupActivity extends Activity {
     }
 
 
+
+
+    private static String jsStr(String v) {
+        if (v == null) return "''";
+        return "'" + v.replace("\\", "\\\\").replace("'", "\\'") + "'";
+    }
+
+    /** 真实设备名：厂商 + 型号（例如 HUAWEI ADA-AL10U）。 */
+    private String deviceName() {
+        try {
+            String manu = android.os.Build.MANUFACTURER == null ? "" : android.os.Build.MANUFACTURER;
+            String model = android.os.Build.MODEL == null ? "" : android.os.Build.MODEL;
+            manu = manu.substring(0, 1).toUpperCase() + manu.substring(1).toLowerCase();
+            if (model.toUpperCase().startsWith(manu.toUpperCase())) return model.toUpperCase();
+            return (manu + " " + model).toUpperCase();
+        } catch (Throwable t) {
+            return "ANDROID";
+        }
+    }
+
+    /**
+     * 设备编号。
+     *
+     * 优先真序列号（多数机型普通 App 拿不到，会抛异常）；
+     * 拿不到就用 ANDROID_ID 的前 8 位——它对本机是稳定且唯一的，
+     * 又不至于把完整标识摊在启动画面上。
+     */
+    private String deviceId() {
+        try {
+            if (android.os.Build.VERSION.SDK_INT < 26) {
+                String sn = android.os.Build.SERIAL;
+                if (sn != null && !sn.isEmpty()) return sn.toUpperCase();
+            } else {
+                String sn = android.os.Build.getSerial();
+                if (sn != null && !sn.isEmpty() && !"unknown".equalsIgnoreCase(sn)) {
+                    return sn.toUpperCase();
+                }
+            }
+        } catch (Throwable ignored) { /* 没有权限就用下面的 */ }
+        try {
+            String id = android.provider.Settings.Secure.getString(
+                    getContentResolver(), android.provider.Settings.Secure.ANDROID_ID);
+            if (id != null && id.length() >= 8) return id.substring(0, 8).toUpperCase();
+        } catch (Throwable ignored) {}
+        return "ANDROID";
+    }
 
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */

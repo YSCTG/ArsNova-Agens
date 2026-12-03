@@ -182,6 +182,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        LIVE = true;
         // 有些网络/模拟器只有 IPv6 出网会直接连不上；所有 HTTP 都走 Java 栈，这里统一压到 IPv4。
         try { System.setProperty("java.net.preferIPv4Stack", "true"); } catch (Exception ignored) {}
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
@@ -335,6 +336,11 @@ public class MainActivity extends Activity implements Agent.Listener {
         android.util.Log.i("DSHSEC", "接受外部指令（令牌校验通过）");
         return prompt;
     }
+
+    /** 主界面是否还活着（进程在、Activity 没销毁）。启动动画据此判断要不要重放。 */
+    private static volatile boolean LIVE = false;
+
+    static boolean isAlive() { return LIVE; }
 
     private boolean isNight() {
         int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;
