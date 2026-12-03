@@ -49,6 +49,19 @@ public class SetupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         dossier = getIntent() != null && getIntent().getBooleanExtra("dossier", false);
+        if (dossier) {
+            // 档案板：横屏一屏放完，不滚动
+            try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_LANDSCAPE); }
+            catch (Throwable ignored) {}
+            getWindow().setStatusBarColor(0xFFF4F3F1);
+            getWindow().setNavigationBarColor(0xFFF4F3F1);
+            if (android.os.Build.VERSION.SDK_INT >= 23) {
+                getWindow().getDecorView().setSystemUiVisibility(
+                        android.view.View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+            }
+            setContentView(buildDossier());
+            return;
+        }
         getWindow().setStatusBarColor(col(R.color.bg_base));
         getWindow().setNavigationBarColor(col(R.color.bg_base));
 
@@ -155,13 +168,57 @@ public class SetupActivity extends Activity {
         }
     }
 
+
+    /** 档案板版式：横屏、两列、一屏放完。 */
+    private android.view.View buildDossier() {
+        java.util.List<DossierSetup.Item> items = new java.util.ArrayList<>();
+        items.add(new DossierSetup.Item("无障碍服务", "ACCESSIBILITY",
+                "读取界面文字、按文字点击（操作其他 App 的唯一内置路径）",
+                UiAgentService.isReady() || Compat.a11yInSettings(this), EnvSetup.A11Y));
+        items.add(new DossierSetup.Item("所有文件访问", "ALL FILES",
+                "读写共享存储：相册、下载、文档",
+                Ws.hasAllFiles(this), EnvSetup.FILES));
+        items.add(new DossierSetup.Item("电池优化白名单", "BATTERY EXEMPT",
+                "锁屏和切后台时任务不被回收",
+                KeepAlive.ignoringBatteryOptimizations(this), EnvSetup.BATTERY));
+        boolean notif;
+        try {
+            android.app.NotificationManager nm =
+                    (android.app.NotificationManager) getSystemService(NOTIFICATION_SERVICE);
+            notif = nm != null && nm.areNotificationsEnabled();
+        } catch (Throwable t) { notif = true; }
+        items.add(new DossierSetup.Item("通知权限", "NOTIFICATIONS",
+                "定时任务和长任务的结果发到通知栏", notif, EnvSetup.NOTIF));
+        items.add(new DossierSetup.Item("截屏授权", "SCREEN CAPTURE",
+                "让 agent 看见屏幕（App 重启后需重新授权）",
+                Screen.ready(), EnvSetup.SCREEN));
+        boolean inst;
+        try {
+            inst = android.os.Build.VERSION.SDK_INT < 26
+                    || getPackageManager().canRequestPackageInstalls();
+        } catch (Throwable t) { inst = false; }
+        items.add(new DossierSetup.Item("应用内安装其他应用", "INSTALL APK",
+                "agent 装自己编译的 APK", inst, EnvSetup.INSTALL));
+        boolean overlay;
+        try { overlay = android.provider.Settings.canDrawOverlays(this); }
+        catch (Throwable t) { overlay = false; }
+        items.add(new DossierSetup.Item("后台弹窗（悬浮窗）", "OVERLAY",
+                "后台任务能直接弹确认框", overlay, EnvSetup.OVERLAY));
+
+        return DossierSetup.build(this, items, new boolean[0], null, new Runnable() {
+            @Override public void run() { finish(); }
+        });
+    }
+
     @Override
     protected void onResume() {
         super.onResume();
+        if (dossier) { setContentView(buildDossier()); return; }
         refresh();
     }
 
     private void refresh() {
+        if (dossier) return;   // 档案板没有旧版控件，重新 build 即可
         int left = missing();
         progress.setText((REQUIRED - left) + " / " + REQUIRED + " 已完成");
 

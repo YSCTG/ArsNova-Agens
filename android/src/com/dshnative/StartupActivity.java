@@ -318,63 +318,146 @@ public class StartupActivity extends Activity {
 
 
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
+    /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
-        final android.widget.EditText e = new android.widget.EditText(this);
-        e.setHint("sk-...");
-        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+        final android.app.Dialog d = new android.app.Dialog(this,
+                android.R.style.Theme_DeviceDefault_NoActionBar);
+        android.view.Window w = d.getWindow();
+        if (w != null) w.setBackgroundDrawableResource(android.R.color.transparent);
+
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFFF4F3F1);
+        page.setPadding(dp(44), dp(22), dp(44), dp(18));
+
+        TextView brand = new TextView(this);
+        brand.setText("DEEPSEEK\nSYNTHESIZE INTELLIGENCE\nHARNESS OS");
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        brand.setTextColor(0xFF1B1B1C);
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        brand.setLineSpacing(dp(2), 1f);
+        page.addView(brand);
+
+        TextView rev = new TextView(this);
+        rev.setText("REV 0.1.0 · IDENTITY");
+        rev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        rev.setTypeface(android.graphics.Typeface.MONOSPACE);
+        rev.setLetterSpacing(0.16f);
+        rev.setTextColor(0xFF9A9A9E);
+        rev.setPadding(0, dp(12), 0, 0);
+        page.addView(rev);
+
+        View bar = new View(this);
+        bar.setBackgroundColor(0xFFE46F24);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(54), dp(2));
+        barLp.topMargin = dp(7);
+        bar.setLayoutParams(barLp);
+        page.addView(bar);
+
+        TextView title = new TextView(this);
+        title.setText("身份资料确认");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        title.setLetterSpacing(0.12f);
+        title.setTextColor(0xFF1B1B1C);
+        title.setPadding(0, dp(16), 0, dp(4));
+        page.addView(title);
+
+        TextView sub = new TextView(this);
+        sub.setText("IDENTITY VERIFICATION · API KEY");
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
+        sub.setLetterSpacing(0.3f);
+        sub.setTextColor(0xFF5C5C60);
+        page.addView(sub);
+
+        final EditText input = new EditText(this);
+        input.setHint("sk-...");
+        input.setText(Secret.get(Prefs.get(this)));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
-        e.setPadding(dp(16), dp(12), dp(16), dp(12));
-        e.setText(Secret.get(Prefs.get(this)));
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        input.setTextColor(0xFF1B1B1C);
+        input.setHintTextColor(0xFFAAAAAE);
+        input.setBackgroundColor(0x00000000);
+        input.setPadding(0, dp(14), 0, dp(10));
+        page.addView(input);
+        View line = new View(this);
+        line.setBackgroundColor(0x33000000);
+        page.addView(line, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
-        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
-        box.setOrientation(android.widget.LinearLayout.VERTICAL);
-        box.setPadding(dp(20), dp(8), dp(20), 0);
-        android.widget.TextView hint = new android.widget.TextView(this);
-        hint.setText("填一次就存进 Keystore 加密存储，之后不用再填。\n"
-                + "去 platform.deepseek.com/api_keys 生成。");
-        hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
-        hint.setTextColor(0xFF888888);
-        hint.setPadding(0, 0, 0, dp(8));
-        box.addView(hint);
-        box.addView(e, new android.widget.LinearLayout.LayoutParams(
-                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
-                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView note = new TextView(this);
+        note.setText("存进 Android Keystore 加密存储，只在本机。\n去 platform.deepseek.com/api_keys 生成。");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        note.setTextColor(0xFF9A9A9E);
+        note.setPadding(0, dp(12), 0, 0);
+        page.addView(note);
 
-        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("身份资料 · 填写 API Key")
-                .setView(box)
-                .setCancelable(false)
-                .setPositiveButton("保存并继续", null)
-                .setNegativeButton("稍后再说", null)
-                .create();
-        d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
-            @Override public void onShow(android.content.DialogInterface di) {
-                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
-                        .setOnClickListener(new android.view.View.OnClickListener() {
-                    @Override public void onClick(android.view.View v) {
-                        String k = e.getText().toString().trim();
-                        if (k.isEmpty()) {
-                            android.widget.Toast.makeText(StartupActivity.this, "先粘一个 key",
-                                    android.widget.Toast.LENGTH_SHORT).show();
-                            return;
-                        }
-                        Secret.put(Prefs.get(StartupActivity.this), k);
-                        Prefs.get(StartupActivity.this).edit()
-                                .putBoolean("startup_key_asked", true).apply();
-                        d.dismiss();
-                    }
-                });
-                d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
-                        .setOnClickListener(new android.view.View.OnClickListener() {
-                    @Override public void onClick(android.view.View v) {
-                        Prefs.get(StartupActivity.this).edit()
-                                .putBoolean("startup_key_asked", true).apply();
-                        d.dismiss();
-                    }
-                });
+        LinearLayout foot = new LinearLayout(this);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, dp(14), 0, 0);
+
+        TextView powered = new TextView(this);
+        powered.setText("POWERED BY DEEPSEEK");
+        powered.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        powered.setTypeface(android.graphics.Typeface.MONOSPACE);
+        powered.setLetterSpacing(0.18f);
+        powered.setTextColor(0xFF1B1B1C);
+        powered.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        foot.addView(powered);
+
+        TextView skip = new TextView(this);
+        skip.setText("稍后  LATER");
+        skip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        skip.setTypeface(android.graphics.Typeface.MONOSPACE);
+        skip.setLetterSpacing(0.16f);
+        skip.setTextColor(0xFF9A9A9E);
+        skip.setPadding(0, dp(10), dp(18), dp(10));
+        skip.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Prefs.get(StartupActivity.this).edit()
+                        .putBoolean("startup_key_asked", true).apply();
+                d.dismiss();
             }
         });
+        foot.addView(skip);
+
+        TextView ok = new TextView(this);
+        ok.setText("确认身份  CONFIRM");
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        ok.setTypeface(android.graphics.Typeface.MONOSPACE);
+        ok.setLetterSpacing(0.16f);
+        ok.setTextColor(0xFF1B1B1C);
+        ok.setPadding(dp(18), dp(10), dp(18), dp(10));
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(0x00000000);
+        gd.setStroke(dp(1), 0xFF1B1B1C);
+        ok.setBackground(gd);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String k = input.getText().toString().trim();
+                if (k.isEmpty()) {
+                    android.widget.Toast.makeText(StartupActivity.this, "先粘一个 key",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                Secret.put(Prefs.get(StartupActivity.this), k);
+                Prefs.get(StartupActivity.this).edit()
+                        .putBoolean("startup_key_asked", true).apply();
+                d.dismiss();
+            }
+        });
+        foot.addView(ok);
+
+        page.addView(foot);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.setBackgroundColor(0xFFF4F3F1);
+        sv.addView(page);
+        d.setContentView(sv);
+        d.setCancelable(false);
         d.show();
     }
 

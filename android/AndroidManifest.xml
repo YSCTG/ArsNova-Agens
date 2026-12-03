@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dshnative"
-    android:versionCode="161"
-    android:versionName="48.2">
+    android:versionCode="162"
+    android:versionName="48.3">
 
 
     <uses-permission android:name="android.permission.INTERNET" />
