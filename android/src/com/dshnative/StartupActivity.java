@@ -200,48 +200,29 @@ public class StartupActivity extends Activity {
      *   hasKey()    是否已有 key
      */
     private class Bridge {
+        /** 第一幕：用户点了「授予访问权限」→ 打开环境设置。 */
         @JavascriptInterface
-        public String envJson() {
-            org.json.JSONArray arr = new org.json.JSONArray();
-            try {
-                arr.put(item("无障碍服务", a11yReady(),
-                        "读取界面文字、按文字点击（操作其他 App 的唯一内置路径）"));
-                arr.put(item("所有文件访问", Ws.hasAllFiles(StartupActivity.this),
-                        "读写共享存储：相册、下载、文档"));
-                arr.put(item("电池优化白名单", KeepAlive.ignoringBatteryOptimizations(StartupActivity.this),
-                        "锁屏和切后台时任务不被回收"));
-                arr.put(item("通知权限", notifReady(),
-                        "定时任务和长任务的结果发到通知栏"));
-                arr.put(item("截屏授权", Screen.ready(),
-                        "让 agent 能看见屏幕（重启 App 后要重新授权）"));
-                arr.put(item("应用内安装其他应用", canInstall(),
-                        "agent 装自己编译的 APK"));
-                arr.put(item("后台弹窗（悬浮窗）", canOverlay(),
-                        "后台任务能直接弹确认框"));
-            } catch (Throwable ignored) {}
-            org.json.JSONObject o = new org.json.JSONObject();
-            try { o.put("items", arr); } catch (Throwable ignored) {}
-            return o.toString();
-        }
-
-        @JavascriptInterface
-        public void openItem(int i) {
+        public void onGrant() {
             runOnUiThread(new Runnable() {
-                @Override public void run() { openEnvItem(i); }
+                @Override public void run() {
+                    try {
+                        startActivity(new Intent(StartupActivity.this, SetupActivity.class));
+                    } catch (Throwable t) {
+                        android.util.Log.w("DSHSTART", "打不开环境页: " + t);
+                    }
+                }
             });
         }
 
+        /** 第二幕：用户点了「确认身份」→ 填 API key。 */
         @JavascriptInterface
-        public void saveKey(String k) {
-            try { Secret.put(Prefs.get(StartupActivity.this), k.trim()); } catch (Throwable ignored) {}
+        public void onIdentity() {
+            runOnUiThread(new Runnable() {
+                @Override public void run() { askKey(); }
+            });
         }
 
-        @JavascriptInterface
-        public boolean hasKey() {
-            try { return !Secret.get(Prefs.get(StartupActivity.this)).isEmpty(); }
-            catch (Throwable t) { return false; }
-        }
-
+        /** 终幕结束 → 主界面。 */
         @JavascriptInterface
         public void onDone() {
             runOnUiThread(new Runnable() {
@@ -315,6 +296,62 @@ public class StartupActivity extends Activity {
         }
     }
 
+
+
+    /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
+    private void askKey() {
+        final android.widget.EditText e = new android.widget.EditText(this);
+        e.setHint("sk-...");
+        e.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+        e.setPadding(dp(16), dp(12), dp(16), dp(12));
+        e.setText(Secret.get(Prefs.get(this)));
+
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setPadding(dp(20), dp(8), dp(20), 0);
+        android.widget.TextView hint = new android.widget.TextView(this);
+        hint.setText("填一次就存进 Keystore 加密存储，之后不用再填。\n"
+                + "去 platform.deepseek.com/api_keys 生成。");
+        hint.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        hint.setTextColor(0xFF888888);
+        hint.setPadding(0, 0, 0, dp(8));
+        box.addView(hint);
+        box.addView(e, new android.widget.LinearLayout.LayoutParams(
+                android.view.ViewGroup.LayoutParams.MATCH_PARENT,
+                android.view.ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        final android.app.AlertDialog d = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
+                .setTitle("身份资料 · 填写 API Key")
+                .setView(box)
+                .setCancelable(false)
+                .setPositiveButton("保存并继续", null)
+                .setNegativeButton("稍后再说", null)
+                .create();
+        d.setOnShowListener(new android.content.DialogInterface.OnShowListener() {
+            @Override public void onShow(android.content.DialogInterface di) {
+                d.getButton(android.app.AlertDialog.BUTTON_POSITIVE)
+                        .setOnClickListener(new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        String k = e.getText().toString().trim();
+                        if (k.isEmpty()) {
+                            android.widget.Toast.makeText(StartupActivity.this, "先粘一个 key",
+                                    android.widget.Toast.LENGTH_SHORT).show();
+                            return;
+                        }
+                        Secret.put(Prefs.get(StartupActivity.this), k);
+                        d.dismiss();
+                    }
+                });
+                d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
+                        .setOnClickListener(new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) { d.dismiss(); }
+                });
+            }
+        });
+        d.show();
+    }
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
     private void enterMain() {
