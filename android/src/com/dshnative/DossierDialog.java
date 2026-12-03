@@ -34,6 +34,7 @@ final class DossierDialog {
     private LinearLayout foot;
     private Runnable onPositive;
     private Runnable onDismissCb;
+    private boolean cancelable = true;
     private Runnable onNegative;
 
     private DossierDialog(Activity a) {
@@ -44,7 +45,9 @@ final class DossierDialog {
         veil.setAlpha(0f);
         veil.setClickable(true);
         veil.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismiss(); }
+            @Override public void onClick(View v) {
+                if (cancelable) dismiss();
+            }
         });
 
         card = new LinearLayout(a);
@@ -159,6 +162,9 @@ final class DossierDialog {
     }
 
     /** 关闭时回调（每次关闭都触发一次）。用于 CountDownLatch 这类"关掉就该继续"的流程。 */
+    /** false = 点遮罩不关闭（下载进度这类不能误关的弹窗）。 */
+    DossierDialog cancelable(boolean b) { this.cancelable = b; return this; }
+
     DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
 
     DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
@@ -176,6 +182,8 @@ final class DossierDialog {
         card.animate().translationY(0f).setDuration(160)
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
+
+    boolean isShowing() { return veil.getParent() != null; }
 
     void dismiss() {
         if (veil.getParent() == null) return;
