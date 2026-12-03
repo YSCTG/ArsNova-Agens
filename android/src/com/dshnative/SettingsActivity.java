@@ -599,14 +599,9 @@ public class SettingsActivity extends Activity {
 
         ScrollView sc = new ScrollView(this);
         sc.addView(box);
-        holder[0] = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("编好的 App")
-                .setView(sc)
-                .setPositiveButton("关闭", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) { }
-                })
-                .create();
-        holder[0].show();
+        DossierDialog.build(this, "编好的 App", "BUILD OUTPUT", sc, "关闭", null)
+                .onNegative(null)
+                .show();
     }
 
     /** 删除前问一句：只删安装包，还是连项目一起删。 */
@@ -1041,6 +1036,16 @@ public class SettingsActivity extends Activity {
                 .show();
     }
 
+    /** 弹窗里那段灰色说明文字。 */
+    private android.widget.TextView msgBody(String text) {
+        android.widget.TextView v = new android.widget.TextView(this);
+        v.setText(text);
+        v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        v.setTextColor(0xFF8A8A8E);
+        v.setLineSpacing(dp2(3), 1f);
+        return v;
+    }
+
     private int dp2(int v) {
         return Math.round(v * getResources().getDisplayMetrics().density);
     }
@@ -1124,18 +1129,18 @@ public class SettingsActivity extends Activity {
             });
             nativeRow.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) {
-                    new AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                            .setTitle("卸载 " + np.optString("name", nid))
-                            .setMessage("会删除这个插件的清单与技能，不可恢复。")
-                            .setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                                @Override public void onClick(DialogInterface d, int w) {
-                                    Market.uninstall(SettingsActivity.this, nid);
-                                    toast("已卸载");
-                                    recreate();
-                                }
-                            })
-                            .setNegativeButton("取消", null)
-                            .show();
+                    DossierDialog dn = DossierDialog.build(SettingsActivity.this,
+                            "卸载 " + np.optString("name", nid), "UNINSTALL",
+                            msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
+                    dn.onNegative(null);
+                    dn.onPositive(new Runnable() {
+                        @Override public void run() {
+                            Market.uninstall(SettingsActivity.this, nid);
+                            toast("已卸载");
+                            recreate();
+                        }
+                    });
+                    dn.show();
                     return true;
                 }
             });
@@ -1155,18 +1160,18 @@ public class SettingsActivity extends Activity {
                         });
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {
-                        new AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                                .setTitle("卸载 " + p.name + " ?")
-                                .setMessage("插件文件会从 plugins/ 里删掉。")
-                                .setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                                    @Override public void onClick(DialogInterface d, int w) {
-                                        Plugin.uninstall(SettingsActivity.this, p.id);
-                                        toast("已卸载，开新会话生效");
-                                        build();
-                                    }
-                                })
-                                .setNegativeButton("取消", null)
-                                .show();
+                        DossierDialog dl = DossierDialog.build(SettingsActivity.this,
+                                "卸载 " + p.name + " ?", "UNINSTALL",
+                                msgBody("插件文件会从 plugins/ 里删掉。"), "取消", "卸载");
+                        dl.onNegative(null);
+                        dl.onPositive(new Runnable() {
+                            @Override public void run() {
+                                Plugin.uninstall(SettingsActivity.this, p.id);
+                                toast("已卸载，开新会话生效");
+                                build();
+                            }
+                        });
+                        dl.show();
                         return true;
                     }
                 });
