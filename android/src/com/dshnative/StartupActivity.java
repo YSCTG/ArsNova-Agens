@@ -434,6 +434,7 @@ public class StartupActivity extends Activity {
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
+        android.util.Log.i("DSHSTART", "askKey 打开对话框");
         final android.app.Dialog d = new android.app.Dialog(this,
                 android.R.style.Theme_DeviceDefault_NoActionBar);
         android.view.Window w = d.getWindow();
@@ -442,7 +443,7 @@ public class StartupActivity extends Activity {
         LinearLayout page = new LinearLayout(this);
         page.setOrientation(LinearLayout.VERTICAL);
         page.setBackgroundColor(0xFFF4F3F1);
-        page.setPadding(dp(44), dp(22), dp(44), dp(18));
+        page.setPadding(dp(34), dp(60), dp(34), dp(28));
 
         TextView brand = new TextView(this);
         brand.setText("DEEPSEEK\nSYNTHESIZE INTELLIGENCE\nHARNESS OS");
@@ -489,12 +490,12 @@ public class StartupActivity extends Activity {
         input.setText(Secret.get(Prefs.get(this)));
         input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
                 | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
         input.setTypeface(android.graphics.Typeface.MONOSPACE);
         input.setTextColor(0xFF1B1B1C);
         input.setHintTextColor(0xFFAAAAAE);
         input.setBackgroundColor(0x00000000);
-        input.setPadding(0, dp(14), 0, dp(10));
+        input.setPadding(0, dp(18), 0, dp(12));
         page.addView(input);
         View line = new View(this);
         line.setBackgroundColor(0x33000000);
@@ -508,20 +509,22 @@ public class StartupActivity extends Activity {
         note.setPadding(0, dp(12), 0, 0);
         page.addView(note);
 
+        View gap = new View(this);
+        gap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
+        page.addView(gap);
+
         LinearLayout foot = new LinearLayout(this);
         foot.setOrientation(LinearLayout.HORIZONTAL);
         foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        foot.setPadding(0, dp(14), 0, 0);
+        foot.setPadding(0, dp(6), 0, 0);
+        foot.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
 
-        TextView powered = new TextView(this);
-        powered.setText("POWERED BY DEEPSEEK");
-        powered.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
-        powered.setTypeface(android.graphics.Typeface.MONOSPACE);
-        powered.setLetterSpacing(0.18f);
-        powered.setTextColor(0xFF1B1B1C);
-        powered.setLayoutParams(new LinearLayout.LayoutParams(0,
+        View filler = new View(this);
+        filler.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        foot.addView(powered);
+        foot.addView(filler);
 
         TextView skip = new TextView(this);
         skip.setText("稍后  LATER");
@@ -534,6 +537,7 @@ public class StartupActivity extends Activity {
             @Override public void onClick(View v) {
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
+                android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
                 d.dismiss();
                 resumeSplash();
             }
@@ -562,6 +566,8 @@ public class StartupActivity extends Activity {
                 Secret.put(Prefs.get(StartupActivity.this), k);
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
+                android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
+                android.util.Log.i("DSHSTART", "askKey 关闭（用户保存了 key）");
                 d.dismiss();
                 resumeSplash();
             }
@@ -569,12 +575,24 @@ public class StartupActivity extends Activity {
         foot.addView(ok);
 
         page.addView(foot);
+
+        TextView powered = new TextView(this);
+        powered.setText("POWERED BY DEEPSEEK");
+        powered.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        powered.setTypeface(android.graphics.Typeface.MONOSPACE);
+        powered.setLetterSpacing(0.16f);
+        powered.setTextColor(0xFFA9A9AD);
+        powered.setSingleLine(true);
+        powered.setPadding(0, dp(26), 0, 0);
+        page.addView(powered);
+
         android.widget.ScrollView sv = new android.widget.ScrollView(this);
         sv.setBackgroundColor(0xFFF4F3F1);
         sv.addView(page);
         d.setContentView(sv);
         d.setCancelable(false);
         d.show();
+        android.util.Log.i("DSHSTART", "askKey show() 之后");
     }
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
