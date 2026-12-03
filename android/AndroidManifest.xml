@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dshnative"
-    android:versionCode="166"
-    android:versionName="49.1">
+    android:versionCode="167"
+    android:versionName="49.2">
 
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -67,7 +67,7 @@
         <activity
             android:name=".DossierActivity"
             android:exported="false"
-            android:screenOrientation="sensorLandscape"
+            android:screenOrientation="portrait"
             android:configChanges="orientation|screenSize" />
 
         <activity
