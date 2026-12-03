@@ -44,6 +44,15 @@ public class StartupActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
 
+        // 被系统重建（savedInstanceState != null）时不重放动画：
+        // 去了一次环境准备页再回来，原本会从黑幕重头放一遍——用户看到的就是
+        // 「回到最开始的页面，后面的动画全没了」。这种情况直接进主界面。
+        if (savedInstanceState != null) {
+            android.util.Log.i("DSHSTART", "被重建，跳过动画直接进主界面");
+            enterMain();
+            return;
+        }
+
         // 只在这一轮「从没打开过 / 被系统杀掉后重开」时放动画。
         // 从后台回来时主界面还活着，直接回去，不重放。
         if (MainActivity.isAlive()) {
@@ -410,6 +419,16 @@ public class StartupActivity extends Activity {
         }
         sb.append("};");
         return sb.toString();
+    }
+
+
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // 从环境准备页回来时放行动画（在那边期间 __dshPaused 一直是 true）
+        if (web != null && !wentToMain) {
+            resumeSplash();
+        }
     }
 
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
