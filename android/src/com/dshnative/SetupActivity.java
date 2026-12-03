@@ -28,15 +28,33 @@ public class SetupActivity extends Activity {
     private TextView primary;
     private static final int REQUIRED = 7;
 
+
+    /** 从启动动画进来时用档案板配色（暖白底 + 深墨字 + 橙强调），和动画同一套观感。 */
+    private boolean dossier = false;
+
+    private int col(int resId) {
+        if (!dossier) return getColor(resId);
+        if (resId == R.color.bg_base) return 0xFFF4F3F1;
+        if (resId == R.color.label_primary) return 0xFF1B1B1C;
+        if (resId == R.color.label_secondary) return 0xFF5C5C60;
+        if (resId == R.color.label_tertiary) return 0xFF9A9A9E;
+        if (resId == R.color.brand) return 0xFFE46F24;
+        if (resId == R.color.danger) return 0xFFC0392B;
+        if (resId == R.color.accent) return 0xFFE46F24;
+        if (resId == R.color.brand_fg) return 0xFFFFFFFF;
+        return getColor(resId);
+    }
+
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        getWindow().setStatusBarColor(getColor(R.color.bg_base));
-        getWindow().setNavigationBarColor(getColor(R.color.bg_base));
+        dossier = getIntent() != null && getIntent().getBooleanExtra("dossier", false);
+        getWindow().setStatusBarColor(col(R.color.bg_base));
+        getWindow().setNavigationBarColor(col(R.color.bg_base));
 
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(getColor(R.color.bg_base));
+        root.setBackgroundColor(col(R.color.bg_base));
 
         LinearLayout head = new LinearLayout(this);
         head.setOrientation(LinearLayout.VERTICAL);
@@ -46,12 +64,12 @@ public class SetupActivity extends Activity {
         title.setText("环境准备");
         title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
         title.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        title.setTextColor(getColor(R.color.label_primary));
+        title.setTextColor(col(R.color.label_primary));
         head.addView(title);
 
         progress = new TextView(this);
         progress.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        progress.setTextColor(getColor(R.color.label_tertiary));
+        progress.setTextColor(col(R.color.label_tertiary));
         progress.setPadding(0, dp(6), 0, 0);
         head.addView(progress);
 
@@ -59,7 +77,7 @@ public class SetupActivity extends Activity {
         intro.setText("这几项不开，DSH Native 只能当聊天窗口用——碰不到文件、点不了界面、锁屏就被回收。\n"
                 + "每一项都只授予本 App，随时可以在这里或系统设置里收回。");
         intro.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        intro.setTextColor(getColor(R.color.label_secondary));
+        intro.setTextColor(col(R.color.label_secondary));
         intro.setLineSpacing(dp(4), 1f);
         intro.setPadding(0, dp(12), 0, 0);
         head.addView(intro);
@@ -92,7 +110,7 @@ public class SetupActivity extends Activity {
         later.setText("稍后再说（主界面会一直提醒）");
         later.setGravity(Gravity.CENTER);
         later.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        later.setTextColor(getColor(R.color.label_tertiary));
+        later.setTextColor(col(R.color.label_tertiary));
         later.setPadding(0, dp(12), 0, 0);
         later.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { finishSetup(); }
@@ -150,12 +168,12 @@ public class SetupActivity extends Activity {
         if (left == 0) {
             primary.setText("开始使用");
             primary.setBackgroundResource(R.drawable.bg_send);
-            primary.setTextColor(getColor(R.color.brand_fg));
+            primary.setTextColor(col(R.color.brand_fg));
             primary.setAlpha(1f);
         } else {
             primary.setText("还差 " + left + " 项 · 点这里去开");
             primary.setBackgroundResource(R.drawable.bg_ghost);
-            primary.setTextColor(getColor(R.color.label_tertiary));
+            primary.setTextColor(col(R.color.label_tertiary));
             primary.setAlpha(1f);
         }
 
@@ -242,7 +260,15 @@ public class SetupActivity extends Activity {
                       View.OnClickListener onGo, String goText) {
         LinearLayout card = new LinearLayout(this);
         card.setOrientation(LinearLayout.VERTICAL);
-        card.setBackgroundResource(R.drawable.bg_card);
+        if (dossier) {
+            android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+            gd.setColor(0xFFFBFAF8);
+            gd.setCornerRadius(dp(2));
+            gd.setStroke(dp(1), 0x1A000000);
+            card.setBackground(gd);
+        } else {
+            card.setBackgroundResource(R.drawable.bg_card);
+        }
         card.setPadding(dp(16), dp(14), dp(16), dp(14));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
@@ -261,13 +287,13 @@ public class SetupActivity extends Activity {
         TextView t = new TextView(this);
         t.setText((ok ? "✓  " : "✗  ") + title);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        t.setTextColor(getColor(ok ? R.color.label_primary : R.color.danger));
+        t.setTextColor(col(ok ? R.color.label_primary : R.color.danger));
         texts.addView(t);
 
         TextView s = new TextView(this);
         s.setText(sub + "\n" + why);
         s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        s.setTextColor(getColor(R.color.label_tertiary));
+        s.setTextColor(col(R.color.label_tertiary));
         s.setLineSpacing(dp(3), 1f);
         s.setPadding(0, dp(4), 0, 0);
         texts.addView(s);
@@ -277,7 +303,7 @@ public class SetupActivity extends Activity {
             TextView go = new TextView(this);
             go.setText(goText);
             go.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            go.setTextColor(getColor(R.color.accent));
+            go.setTextColor(col(R.color.accent));
             go.setPadding(dp(10), dp(10), 0, dp(10));
             go.setOnClickListener(onGo);
             row.addView(go);

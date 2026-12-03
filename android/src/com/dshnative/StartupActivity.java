@@ -206,7 +206,8 @@ public class StartupActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
-                        startActivity(new Intent(StartupActivity.this, SetupActivity.class));
+                        startActivity(new Intent(StartupActivity.this, SetupActivity.class)
+                                .putExtra("dossier", true));
                     } catch (Throwable t) {
                         android.util.Log.w("DSHSTART", "打不开环境页: " + t);
                     }
@@ -341,12 +342,18 @@ public class StartupActivity extends Activity {
                             return;
                         }
                         Secret.put(Prefs.get(StartupActivity.this), k);
+                        Prefs.get(StartupActivity.this).edit()
+                                .putBoolean("startup_key_asked", true).apply();
                         d.dismiss();
                     }
                 });
                 d.getButton(android.app.AlertDialog.BUTTON_NEGATIVE)
                         .setOnClickListener(new android.view.View.OnClickListener() {
-                    @Override public void onClick(android.view.View v) { d.dismiss(); }
+                    @Override public void onClick(android.view.View v) {
+                        Prefs.get(StartupActivity.this).edit()
+                                .putBoolean("startup_key_asked", true).apply();
+                        d.dismiss();
+                    }
                 });
             }
         });

@@ -270,7 +270,10 @@ public class MainActivity extends Activity implements Agent.Listener {
             }
         }).start();
 
-        if (apiKey().isEmpty()) {
+        // 启动动画里已经问过 key（填了或明确跳过）：这里不再弹第二次，
+        // 用户真要发消息时 onSend 还会再拦一次。
+        boolean askedInStartup = prefs.getBoolean("startup_key_asked", false);
+        if (apiKey().isEmpty() && !askedInStartup) {
             askKey();
         } else {
             refreshMeta();
