@@ -177,14 +177,7 @@ public class SettingsActivity extends Activity {
         input.setHint("npm 包名 或 https://…/market.json");
         input.setTextSize(13);
         input.setSingleLine(true);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("添加来源")
-                .setMessage("两种都行：\n"
-                        + "· npm 包名（如 @deepseek-ai/dsh-skill）：读取它的元数据与 README，\n"
-                        + "  转成技能——JS 实现在手机上没有运行时，只能迁移\"怎么用\"。\n"
-                        + "· Native 清单/目录 URL：按其声明的技能与 Python 工具安装，工具可直接用。")
-                .setView(input)
-                .setPositiveButton("导入", new DialogInterface.OnClickListener() {
+        final DialogInterface.OnClickListener pos = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         final String src = input.getText().toString().trim();
                         if (src.isEmpty()) return;
@@ -224,8 +217,17 @@ public class SettingsActivity extends Activity {
                             }
                         }).start();
                     }
+                };
+        DossierDialog.build(this, "添加来源", "IMPORT SOURCE",
+                formBody("两种都行：\n"
+                        + "· npm 包名（如 @deepseek-ai/dsh-skill）：读取它的元数据与 README，\n"
+                        + "  转成技能——JS 实现在手机上没有运行时，只能迁移\"怎么用\"。\n"
+                        + "· Native 清单/目录 URL：按其声明的技能与 Python 工具安装，工具可直接用。", input),
+                "取消", "导入")
+                .onPositive(new Runnable() {
+                    @Override public void run() { pos.onClick(null, 0); }
                 })
-                .setNegativeButton("取消", null)
+                .onNegative(null)
                 .show();
     }
 
@@ -379,10 +381,7 @@ public class SettingsActivity extends Activity {
             }
         }
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(plugin.optString("name", id) + " 配置")
-                .setView(box)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+        final DialogInterface.OnClickListener pos = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         org.json.JSONObject out = new org.json.JSONObject();
                         for (int i = 0; i < keys.size(); i++) {
@@ -403,8 +402,13 @@ public class SettingsActivity extends Activity {
                         toast("已保存，新会话生效");
                         recreate();
                     }
+                };
+        DossierDialog.build(this, plugin.optString("name", id) + " 配置", "PLUGIN CONFIG",
+                box, "取消", "保存")
+                .onPositive(new Runnable() {
+                    @Override public void run() { pos.onClick(null, 0); }
                 })
-                .setNegativeButton("取消", null)
+                .onNegative(null)
                 .show();
     }
 
@@ -449,45 +453,49 @@ public class SettingsActivity extends Activity {
         }
         sb.append("\n来源：").append(Market.sourceLabel(this));
 
-        AlertDialog.Builder b = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(mp.optString("name", pid) + "  " + catVer)
-                .setMessage(sb.toString())
-                .setNegativeButton("关闭", null);
+        final String detailTitle = mp.optString("name", pid) + "  " + catVer;
+        final String detailBody = sb.toString();
         if (!installed || updatable) {
             final boolean desktop = Market.isDesktopEntry(mp);
-            b.setPositiveButton(updatable ? "更新" : (desktop ? "转换并安装（仅技能）" : "安装"),
-                    new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    if (desktop) {
-                        toast("正在从 npm 拉取并转换…");
-                        new Thread(new Runnable() {
-                            @Override public void run() {
-                                final String err = Market.convertDesktop(SettingsActivity.this, mp);
-                                runOnUiThread(new Runnable() {
+            DossierDialog.build(this, detailTitle, "PLUGIN DETAIL", msgBody(detailBody),
+                    "关闭", updatable ? "更新" : (desktop ? "转换并安装（仅技能）" : "安装"))
+                    .onNegative(null)
+                    .onPositive(new Runnable() {
+                        @Override public void run() {
+                            if (desktop) {
+                                toast("正在从 npm 拉取并转换…");
+                                new Thread(new Runnable() {
                                     @Override public void run() {
-                                        toast(err == null ? "已转换并安装（技能），新会话生效" : err);
-                                        recreate();
+                                        final String err = Market.convertDesktop(SettingsActivity.this, mp);
+                                        runOnUiThread(new Runnable() {
+                                            @Override public void run() {
+                                                toast(err == null ? "已转换并安装（技能），新会话生效" : err);
+                                                recreate();
+                                            }
+                                        });
                                     }
-                                });
+                                }).start();
+                            } else {
+                                Market.install(SettingsActivity.this, mp);
+                                toast("已安装，新会话生效");
+                                recreate();
                             }
-                        }).start();
-                    } else {
-                        Market.install(SettingsActivity.this, mp);
-                        toast("已安装，新会话生效");
-                        recreate();
-                    }
-                }
-            });
+                        }
+                    })
+                    .show();
         } else {
-            b.setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    Market.uninstall(SettingsActivity.this, pid);
-                    toast("已卸载，新会话生效");
-                    recreate();
-                }
-            });
+            DossierDialog.build(this, detailTitle, "PLUGIN DETAIL", msgBody(detailBody),
+                    "关闭", "卸载")
+                    .onNegative(null)
+                    .onPositive(new Runnable() {
+                        @Override public void run() {
+                            Market.uninstall(SettingsActivity.this, pid);
+                            toast("已卸载，新会话生效");
+                            recreate();
+                        }
+                    })
+                    .show();
         }
-        b.show();
     }
 
 
