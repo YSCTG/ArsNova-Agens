@@ -427,6 +427,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         headerRev.setLetterSpacing(0.2f);
         headerRev.setTextColor(getColor(R.color.label_caption));
         headerRev.setPadding(0, dp(1), 0, 0);
+        // 读数行必须单行：会话名长的时候不能换行把标题挤成两行
+        headerRev.setSingleLine(true);
+        headerRev.setEllipsize(android.text.TextUtils.TruncateAt.END);
         headerTitle.setSingleLine(true);
         headerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
         LinearLayout titleBox = new LinearLayout(this);
@@ -3622,10 +3625,16 @@ public class MainActivity extends Activity implements Agent.Listener {
         String zh = text, en = "";
         int dot = text.indexOf(" · ");
         if (dot > 0) { zh = text.substring(0, dot); en = text.substring(dot + 3); }
+        return sectionLabel(null, zh, en);
+    }
+
+    /** 带编号的分区标题（01 工作区 / 02 历史会话）。 */
+    private View sectionLabel(String index, String zh, String en) {
         LinearLayout holder = new LinearLayout(this);
         holder.setOrientation(LinearLayout.VERTICAL);
-        holder.setPadding(dp(14), dp(6), dp(14), dp(2));
-        ExtRenderer.section(this, holder, zh, en.toUpperCase(java.util.Locale.US));
+        holder.setPadding(dp(20), dp(8), dp(20), dp(2));
+        holder.addView(Skin.section(this, index,
+                zh, en == null ? "" : en.toUpperCase(java.util.Locale.US)));
         return holder;
     }
 
@@ -3670,7 +3679,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         drawerBody.addView(newSessionButton());
 
-        drawerBody.addView(sectionLabel("工作区 · " + Workspaces.current(this).name));
+        drawerBody.addView(sectionLabel("01", "工作区", Workspaces.current(this).name));
         // 侧栏条目全部来自扩展点：内置的和插件的走同一个渲染器
         ExtRenderer.render(this, drawerBody, Ext.SIDEBAR,
                 new ExtRenderer.RowFactory() {
@@ -3694,7 +3703,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         });
         drawerBody.addView(sched);
 
-        drawerBody.addView(sectionLabel("历史会话 · 长按置顶 / 删除"));
+        drawerBody.addView(sectionLabel("02", "历史会话", "长按置顶 / 删除"));
         List<Session> all = Session.list(this, Workspaces.currentId(this));
         if (all.isEmpty()) {
             drawerBody.addView(drawerRow("（还没有会话）", null, null));

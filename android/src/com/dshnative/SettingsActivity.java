@@ -778,35 +778,48 @@ public class SettingsActivity extends Activity {
         });
     }
 
+    private int sectionNo = 0;
+    private int cards = 0;
+
     private void section(String title) {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setPadding(dp(22), dp(8), dp(22), dp(4));
         String zh = title, en = "";
         int dot = title.indexOf(" · ");
         if (dot > 0) { zh = title.substring(0, dot); en = title.substring(dot + 3); }
-        ExtRenderer.section(this, box, zh, en.toUpperCase(java.util.Locale.US));
-        content.addView(box);
+        LinearLayout box = Skin.section(this,
+                String.format(java.util.Locale.US, "%02d", ++sectionNo), zh, en);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.leftMargin = dp(Skin.S5);
+        lp.rightMargin = dp(Skin.S5);
+        content.addView(box, lp);
     }
 
     private LinearLayout card() {
         LinearLayout c = new LinearLayout(this);
         c.setOrientation(LinearLayout.VERTICAL);
-        c.setBackgroundResource(R.drawable.bg_card);
+        c.setBackground(new Skin.CardDrawable(this, false));
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.leftMargin = dp(16);
-        lp.rightMargin = dp(16);
+        lp.leftMargin = dp(Skin.S5);
+        lp.rightMargin = dp(Skin.S5);
+        lp.bottomMargin = dp(2);
         content.addView(c, lp);
+        c.setAlpha(0f);
+        c.setTranslationY(dp(8));
+        c.animate().alpha(1f).translationY(0f)
+                .setStartDelay(Math.min(6, cards++) * 26L)
+                .setDuration(Skin.T_FADE)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                .start();
         return c;
     }
 
     private void divider(LinearLayout parent) {
-        View d = new View(this);
-        d.setBackgroundColor(getColor(R.color.border_l1));
+        View d = Skin.dashed(this);
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1));
-        lp.leftMargin = dp(16);
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, dp(1)));
+        lp.leftMargin = dp(Skin.S4);
+        lp.rightMargin = dp(Skin.S4);
         parent.addView(d, lp);
     }
 
@@ -835,7 +848,7 @@ public class SettingsActivity extends Activity {
         }
         row.addView(text, new LinearLayout.LayoutParams(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
-        Switch sw = new Switch(this);
+        Skin.SquareSwitch sw = new Skin.SquareSwitch(this);
         sw.setChecked(checked);
         sw.setOnCheckedChangeListener(l);
         row.addView(sw);
@@ -1111,6 +1124,11 @@ public class SettingsActivity extends Activity {
         runPendingImport();
         final int keepY = scrollView == null ? 0 : scrollView.getScrollY();
         content.removeAllViews();
+        sectionNo = 0;
+        cards = 0;
+
+        // 品牌抬头（和启动动画同一套语言）
+        content.addView(Skin.header(this, "设置", "SETTINGS · PREFERENCES"));
 
         // 模式
         section("模式");

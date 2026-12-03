@@ -69,6 +69,7 @@ public class FilesActivity extends Activity {
         pathView.setTextColor(getColor(R.color.label_caption));
         pathView.setSingleLine(true);
         pathView.setEllipsize(android.text.TextUtils.TruncateAt.START);
+        root.addView(Skin.header(this, "文件", "FILES · WORKSPACE"));
         pathView.setPadding(dp(20), dp(4), dp(20), dp(8));
         root.addView(pathView);
 
