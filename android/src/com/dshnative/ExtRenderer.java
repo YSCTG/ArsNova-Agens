@@ -89,6 +89,11 @@ public final class ExtRenderer {
                 TextView title = texts.get(0);
                 title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
                 title.setLetterSpacing(0.02f);
+                // 颜色也收口：手写的行（如「定时任务」）默认是浅灰，
+                // 不统一的话看着比插件贡献的行"小一号、淡一层"。
+                try {
+                    title.setTextColor(row.getContext().getColor(R.color.label_primary));
+                } catch (Throwable ignored) {}
             }
             for (int i = 1; i < texts.size(); i++) {
                 TextView sub = texts.get(i);

@@ -86,6 +86,10 @@ public class StartupActivity extends Activity {
         // 全屏沉浸：启动动画本身就该占满整块屏
         // 状态栏透明 + 内容延伸：第一幕纯黑就整屏黑，后面的纸色幕就整屏纸。
         // 之前写死纸色，黑幕那一幕顶部会留一条白。
+        // 黑幕阶段整屏黑（含状态栏）；第一幕开始时由桥的 setBar("paper") 转纸色
+        // 播动画期间真正全屏：状态栏整个隐藏，黑幕就是整块黑，
+        // 不用再跟各家 ROM 的状态栏着色规则较劲。进主界面前恢复。
+        getWindow().addFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
         getWindow().setNavigationBarColor(0xFFF4F3F1);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
@@ -655,6 +659,9 @@ public class StartupActivity extends Activity {
         android.util.Log.i("DSHSTART", "enterMain 被调用\n" + android.util.Log.getStackTraceString(new Throwable()));
         if (wentToMain) return;
         wentToMain = true;
+        try {
+            getWindow().clearFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        } catch (Throwable ignored) {}
         try { setRequestedOrientation(
                 android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); } catch (Throwable ignored) {}
         try {

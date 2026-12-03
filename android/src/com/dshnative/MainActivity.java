@@ -2846,11 +2846,16 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
     private String effortLabel() {
         String e = prefs.getString("reasoning_effort", "max");
-        if ("none".equals(e)) return "Off";
-        if ("low".equals(e)) return "Low";
-        if ("medium".equals(e)) return "Medium";
-        if ("high".equals(e)) return "High";
-        return "Max";
+        switch (e) {
+            case "none": return "Off";
+            case "minimal": return "Min";
+            case "low": return "Low";
+            case "medium": return "Med";
+            case "high": return "High";
+            case "xhigh": return "XHigh";
+            case "ultra": return "Ultra";
+            default: return "Max";
+        }
     }
 
     private TextView quickLabel(String s) {
@@ -2880,7 +2885,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
 
     private void quickRow(LinearLayout card, String title, String sub, boolean on,
-                          final View.OnClickListener l, final AlertDialog[] holder) {
+                          final View.OnClickListener l, final Runnable closer) {
         LinearLayout row = new LinearLayout(this);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -2914,7 +2919,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         row.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 l.onClick(v);
-                if (holder[0] != null) holder[0].dismiss();
+                if (closer != null) closer.run();
             }
         });
         card.addView(row);
@@ -3001,23 +3006,29 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
 
     private void showQuickSettings() {
-        final AlertDialog[] holder = new AlertDialog[1];
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), 0, dp(12), dp(4));
 
         // 模型选择去掉了：deepseek-v4-pro 已经不可用，这里固定用 deepseek-flash。
-        box.addView(quickLabel("推理等级"));
         LinearLayout ecard = quickCard();
+        // 官方 reasoning_effort 全档位 + 关闭思考（thinking.disabled）
         final String[][] lv = {
+                {"ultra", "Ultra", null},
                 {"max", "Max", null},
+                {"xhigh", "XHigh", null},
                 {"high", "High", null},
                 {"medium", "Medium", null},
                 {"low", "Low", null},
+                {"minimal", "Minimal", null},
                 {"none", "Off", null},
         };
         String cur = prefs.getString("reasoning_effort", "max");
+        final DossierDialog[] dref = new DossierDialog[1];
+        final Runnable closer = new Runnable() {
+            @Override public void run() { if (dref[0] != null) dref[0].dismiss(); }
+        };
         for (int k = 0; k < lv.length; k++) {
             final String id = lv[k][0];
             quickRow(ecard, lv[k][1], lv[k][2], id.equals(cur), new View.OnClickListener() {
@@ -3026,15 +3037,14 @@ public class MainActivity extends Activity implements Agent.Listener {
                     agent = null;
                     refreshMeta();
                 }
-            }, holder);
+            }, closer);
             if (k < lv.length - 1) quickDivider(ecard);
         }
         box.addView(ecard);
 
-        holder[0] = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setView(box)
-                .setNegativeButton("关闭", null)
-                .create();
+        dref[0] = DossierDialog.build(this, "推理等级", "REASONING EFFORT", box, "关闭", null);
+        dref[0].onNegative(null);
+        dref[0].show();
 
     }
 
@@ -3372,22 +3382,16 @@ public class MainActivity extends Activity implements Agent.Listener {
     private void exportSession(final Session s) {
         try {
             final java.io.File md = SessionExport.write(this, s);
-            new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                    .setTitle("已导出")
-                    .setMessage(md.getAbsolutePath())
-                    .setPositiveButton("分享", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
-                            String err = SessionExport.share(MainActivity.this, md);
-                            if (err != null) toast(err);
-                        }
-                    })
-                    .setNeutralButton("在文件里看", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
-                            startActivity(new android.content.Intent(MainActivity.this, FilesActivity.class));
-                        }
-                    })
-                    .setNegativeButton("关闭", null)
+            {
+            TextView path = new TextView(this);
+            path.setText(md.getAbsolutePath());
+            path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+            path.setTypeface(android.graphics.Typeface.MONOSPACE);
+            path.setTextColor(getColor(R.color.label_secondary));
+            DossierDialog.build(this, "已导出", "EXPORTED", path, "知道了", null)
+                    .onNegative(null)
                     .show();
+        }
         } catch (Throwable t) {
             toast("导出失败：" + t.getMessage());
         }
@@ -3672,6 +3676,20 @@ public class MainActivity extends Activity implements Agent.Listener {
                         parent.addView(drawerRow(label, sub, click));
                     }
                 }, false);
+
+        // 定时任务从设置里挪到抽屉：它是"日常要用的东西"，不是配置项
+        View sched = drawerActionRow("定时任务");
+        // 和插件贡献的行同一套字号：drawerActionRow 默认是小字灰字，看着"淡"
+        ExtRenderer.skinRow(sched);
+        sched.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                closeDrawer();
+                try {
+                    startActivity(new android.content.Intent(MainActivity.this, ScheduleActivity.class));
+                } catch (Throwable ignored) {}
+            }
+        });
+        drawerBody.addView(sched);
 
         drawerBody.addView(sectionLabel("历史会话 · 长按置顶 / 删除"));
         List<Session> all = Session.list(this, Workspaces.currentId(this));
@@ -4362,6 +4380,10 @@ public class MainActivity extends Activity implements Agent.Listener {
             veil.setOrientation(LinearLayout.VERTICAL);
             veil.setGravity(Gravity.CENTER);
             veil.setBackgroundColor(getColor(R.color.bg_base));
+            // 纯装饰层：绝不接收触摸，否则一旦没被移除就会吃掉全屏点击
+            veil.setClickable(false);
+            veil.setFocusable(false);
+            veil.setEnabled(false);
 
             TextView t = new TextView(this);
             t.setText("[ SESSION ]  " + (label == null ? "" : label.toUpperCase(java.util.Locale.US)));
@@ -4393,10 +4415,13 @@ public class MainActivity extends Activity implements Agent.Listener {
             });
             va.start();
 
-            veil.animate().alpha(0f).setStartDelay(300).setDuration(160)
-                    .withEndAction(new Runnable() {
-                        @Override public void run() { rootFrame.removeView(veil); }
-                    }).start();
+            veil.animate().alpha(0f).setStartDelay(300).setDuration(160).start();
+            // 不依赖动画回调：到点无条件移除，避免残留的透明层
+            rootFrame.postDelayed(new Runnable() {
+                @Override public void run() {
+                    try { rootFrame.removeView(veil); } catch (Throwable ignored) {}
+                }
+            }, 520);
         } catch (Throwable ignored) {}
     }
 

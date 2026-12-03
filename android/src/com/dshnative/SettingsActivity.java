@@ -759,6 +759,25 @@ public class SettingsActivity extends Activity {
     }
 
     /** 分区标题走渲染层：中文主字 + 等宽英文副标 + 橙线，和侧栏同一套。 */
+    /** 从抽屉跳进来时滚到某个分区（按标题文字找）。 */
+    private void scrollToSection(final String title) {
+        if (scrollView == null || content == null) return;
+        content.post(new Runnable() {
+            @Override public void run() {
+                for (int i = 0; i < content.getChildCount(); i++) {
+                    View ch = content.getChildAt(i);
+                    if (ch instanceof TextView) {
+                        CharSequence t = ((TextView) ch).getText();
+                        if (t != null && title.equals(t.toString())) {
+                            scrollView.smoothScrollTo(0, Math.max(0, ch.getTop() - 40));
+                            return;
+                        }
+                    }
+                }
+            }
+        });
+    }
+
     private void section(String title) {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
@@ -1073,57 +1092,6 @@ public class SettingsActivity extends Activity {
             }
         } catch (Throwable ignored) {}
 
-        // 插件市场：独立板块（和「已装的插件」分开——这里只列可安装的）
-        section("插件市场");
-        LinearLayout marketCard = card();
-        String src = Market.sourceLabel(this);
-        int n = Market.plugins(this).size();
-        actionRow(marketCard, n == 0 ? "还没有插件" : (n + " 个可安装插件"),
-                (n == 0 ? "用下面的「添加来源」导入你需要的插件；导入即转译，装完开新会话生效"
-                        : "点按安装，装完开新会话生效 · 目录来源：" + src), null);
-        java.util.List<JSONObject> catalog = Market.plugins(this);
-        for (final JSONObject mp : catalog) {
-            final String pid = mp.optString("id", "");
-            boolean on = Market.installed(this, pid);
-            String sub = mp.optString("version", "") + " · " + mp.optString("category", "")
-                    + " · " + mp.optString("description", "");
-            divider(marketCard);
-            String instVer = on ? Market.installedVersion(this, pid) : "";
-            String state = on
-                    ? (Market.isNewerThan(mp.optString("version", ""), instVer)
-                        ? "（可更新 " + instVer + " → " + mp.optString("version", "") + "）"
-                        : "（已安装）")
-                    : "（点按查看并安装）";
-            actionRow(marketCard, (on ? "✓ " : "") + mp.optString("name", pid) + state,
-                    sub,
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            showCatalogEntry(mp);
-                        }
-                    });
-        }
-        divider(marketCard);
-        divider(marketCard);
-        actionRow(marketCard, "添加来源",
-                "填 npm 包名（如 @deepseek-ai/dsh-skill）。电脑版插件是 Node 模块，代码跑不了，"
-                        + "能迁过来的是它的用法→变成技能提示词",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { importFromDesktop(); }
-                });
-        divider(marketCard);
-        String last = prefs.getString("market_last", "");
-        if (!last.isEmpty()) {
-            divider(marketCard);
-            actionRow(marketCard, "最近一次导入", last, null);
-        }
-        actionRow(marketCard, "目录来源 / 刷新",
-                Market.sourceDetail(this),
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { editMarketSource(); }
-                });
-
-
-
         // 插件（.dshp）
         List<Plugin> ds = Plugin.installed(this);
         section("插件 · 已安装");
@@ -1255,31 +1223,6 @@ public class SettingsActivity extends Activity {
                     }
                 });
 
-        // 推理等级
-        section("推理等级");
-        LinearLayout thinkCard = card();
-        String curEffort = getSharedPreferences("dshnative", MODE_PRIVATE).getString("reasoning_effort", "max");
-        String[][] levels = {
-                {"max", "Max", "最久，质量最高"},
-                {"high", "High", "平衡"},
-                {"medium", "Medium", "省钱"},
-                {"low", "Low", "快"},
-                {"none", "Off", "不推理"},
-        };
-        for (int i = 0; i < levels.length; i++) {
-            final String lid = levels[i][0];
-            boolean on = lid.equals(curEffort);
-            actionRow(thinkCard, (on ? "✓  " : "    ") + levels[i][1],
-                    (on ? "当前 · " : "") + levels[i][2], new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            getSharedPreferences("dshnative", MODE_PRIVATE).edit()
-                                    .putString("reasoning_effort", lid).apply();
-                            toast("已设为「" + lid + "」，新会话生效");
-                            build();
-                        }
-                    });
-            if (i < levels.length - 1) divider(thinkCard);
-        }
         // MCP
         section("MCP");
         LinearLayout mcpCard = card();
@@ -1326,51 +1269,6 @@ public class SettingsActivity extends Activity {
         }
 
         // 定时
-        section("定时任务");
-        LinearLayout schCard = card();
-        List<Schedule.Task> ss = Schedule.list(this);
-        if (ss.isEmpty()) {
-            actionRow(schCard, "还没有定时任务", "到点在后台跑一轮，结果写进新会话并发通知", null);
-        } else {
-            for (int i = 0; i < ss.size(); i++) {
-                final Schedule.Task t = ss.get(i);
-                switchRow(schCard, t.name,
-                        "每 " + t.intervalMin + " 分钟 · " + (t.lastRun == 0 ? "还没跑过"
-                                : android.text.format.DateFormat.format("MM-dd HH:mm", t.lastRun)),
-                        t.enabled, new CompoundButton.OnCheckedChangeListener() {
-                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                Schedule.setEnabled(SettingsActivity.this, t.id, on);
-                            }
-                        });
-                if (i < ss.size() - 1) divider(schCard);
-            }
-        }
-        if (showSchedForm) {
-            LinearLayout f = card();
-            fA = field(f, "名字，如 每日简报", false, false);
-            fB = field(f, "要它做什么（越具体越好）", true, false);
-            fC = field(f, "间隔分钟，如 60", false, true);
-            formButtons(f, "创建", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    String n = fA.getText().toString().trim();
-                    String p = fB.getText().toString().trim();
-                    int m;
-                    try { m = Integer.parseInt(fC.getText().toString().trim()); } catch (Exception e) { m = 60; }
-                    if (n.isEmpty() || p.isEmpty()) { toast("名字和内容都要填"); return; }
-                    Schedule.add(SettingsActivity.this, n, p, m);
-                    showSchedForm = false;
-                    build();
-                }
-            }, new Runnable() { @Override public void run() { showSchedForm = false; build(); } });
-        } else {
-            LinearLayout schAdd = card();
-            actionRow(schAdd, "新建定时任务", "无人值守时不会执行需要确认的操作",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { askSchedule(); }
-                    });
-        }
-
-        // 环境自检
         section("环境");
         LinearLayout envCard = card();
         envRow(envCard, UiAgentService.isReady(), "无障碍服务",

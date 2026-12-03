@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.dshnative"
-    android:versionCode="174"
-    android:versionName="50.1">
+    android:versionCode="176"
+    android:versionName="50.3">
 
 
     <uses-permission android:name="android.permission.INTERNET" />
@@ -64,6 +64,10 @@
                 android:name="android.app.PROPERTY_SPECIAL_USE_FGS_SUBTYPE"
                 android:value="scheduled agent run" />
         </service>
+
+        <activity
+            android:name=".ScheduleActivity"
+            android:exported="false" />
 
         <activity
             android:name=".DossierActivity"

@@ -175,7 +175,7 @@ public final class Plugin {
             {"builtin.agent_team", "智能体团队", "并行派多个 teammate，共享工作区"},
             {"builtin.devtools",   "开发者工具", "诊断信息 / 导出会话"},
             {"builtin.render",     "预览渲染",   "把 HTML / 网页渲染成卡片"},
-            {"builtin.skills",     "DSH Ultra Mode", "技能包，一个开关"},
+            {"builtin.skills",     "DSH Workflow", "工作流全面优化"},
         {"builtin.office",     "DSH Office",  "docx / xlsx / pptx / pdf / wav / m4a / mp4 本地生成"},
     };
 
