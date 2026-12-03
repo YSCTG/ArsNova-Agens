@@ -607,27 +607,26 @@ public class SettingsActivity extends Activity {
     /** 删除前问一句：只删安装包，还是连项目一起删。 */
     private void confirmDeleteApk(final File apk, final AlertDialog listDialog) {
         final String name = Apks.projectName(apk);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("删除 " + name)
-                .setMessage("项目目录：" + apk.getParentFile().getAbsolutePath()
-                        + "\n\n只删安装包，还是连源码一起删？")
-                .setPositiveButton("连项目一起删", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "删除 " + name, "DELETE PROJECT",
+                msgBody("项目目录：" + apk.getParentFile().getAbsolutePath()
+                        + "\n\n只删安装包，还是连源码一起删？"), "取消", "连项目一起删")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         int n = Apks.deleteProject(apk);
                         toast("已删除项目 " + name + "（" + n + " 个文件）");
                         if (listDialog != null) listDialog.dismiss();
                         recreate();
                     }
                 })
-                .setNeutralButton("只删 APK", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                .withNeutral("只删 APK", new Runnable() {
+                    @Override public void run() {
                         boolean ok = apk.delete();
                         toast(ok ? ("已删除 " + apk.getName()) : "删除失败");
                         if (listDialog != null) listDialog.dismiss();
                         recreate();
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -919,13 +918,14 @@ public class SettingsActivity extends Activity {
         final String cmd =
                 "adb shell settings put secure enabled_accessibility_services com.dshnative/com.dshnative.UiAgentService\n"
               + "adb shell settings put secure accessibility_enabled 1";
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("开启无障碍")
-                .setMessage("方法一：点「打开系统设置」→ 无障碍 → 已下载的服务 → DSH Native。\n"
+        DossierDialog.build(this, "开启无障碍", "ACCESSIBILITY",
+                msgBody("方法一：点「打开系统设置」→ 无障碍 → 已下载的服务 → DSH Native。\n"
                         + "华为可能要求按住音量上+下键 2 秒确认。\n\n"
-                        + "方法二（音量键坏了就用这个）：手机连电脑，跑这两条：\n\n" + cmd)
-                .setPositiveButton("复制 adb 命令", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                        + "方法二（音量键坏了就用这个）：手机连电脑，跑这两条：\n\n" + cmd),
+                "关闭", "复制 adb 命令")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         android.content.ClipboardManager cm = (android.content.ClipboardManager)
                                 getSystemService(CLIPBOARD_SERVICE);
                         if (cm != null) {
@@ -934,12 +934,11 @@ public class SettingsActivity extends Activity {
                         }
                     }
                 })
-                .setNeutralButton("打开系统设置", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                .withNeutral("打开系统设置", new Runnable() {
+                    @Override public void run() {
                         Compat.openAccessibility(SettingsActivity.this);
                     }
                 })
-                .setNegativeButton("关闭", null)
                 .show();
     }
     @Override

@@ -31,6 +31,7 @@ final class DossierDialog {
     private final FrameLayout veil;
     private final LinearLayout card;
     private final LinearLayout bodyBox;
+    private LinearLayout foot;
     private Runnable onPositive;
     private Runnable onNegative;
 
@@ -106,6 +107,7 @@ final class DossierDialog {
         if (negativeLabel != null) foot.addView(d.button(a, negativeLabel, false));
         if (positiveLabel != null) foot.addView(d.button(a, positiveLabel, true));
         if (foot.getChildCount() > 0) d.card.addView(foot);
+        d.foot = foot;
 
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 (int) (a.getResources().getDisplayMetrics().widthPixels * 0.80f),
@@ -139,6 +141,20 @@ final class DossierDialog {
             }
         });
         return b;
+    }
+
+    /** 第三个按钮（放在取消之前）。用于「连项目一起删 / 只删 APK / 取消」这类三段选择。 */
+    DossierDialog withNeutral(String label, final Runnable r) {
+        if (foot == null) return this;
+        TextView b = button(act, label, false);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dismiss();
+                if (r != null) r.run();
+            }
+        });
+        foot.addView(b, 0);
+        return this;
     }
 
     DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
