@@ -81,12 +81,6 @@
                 <category android:name="android.intent.category.LAUNCHER" />
             </intent-filter>
         </activity>
-
-        <activity
-            android:name=".ArtifactsActivity"
-            android:exported="false"
-            android:label="成果物" />
-
         <activity
             android:name=".FilesActivity"
             android:exported="false"

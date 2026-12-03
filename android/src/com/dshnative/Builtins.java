@@ -20,7 +20,6 @@ public final class Builtins {
     public static final String ACTION_SEARCH = "search_sessions";
     public static final String ACTION_WORKSPACE = "switch_workspace";
     public static final String ACTION_FILES = "open_files";
-    public static final String ACTION_ARTIFACTS = "open_artifacts";
 
     private static boolean registered = false;
 

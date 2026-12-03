@@ -3650,12 +3650,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 showSessionSearch();
             } else if (Builtins.ACTION_WORKSPACE.equals(name)) {
                 showWorkspaceSheet();
-            } else if (Builtins.ACTION_ARTIFACTS.equals(name)) {
-                try {
-                    startActivity(new android.content.Intent(MainActivity.this, ArtifactsActivity.class));
-                } catch (Throwable t) {
-                    toast("打不开成果物：" + t.getMessage());
-                }
+
             } else if (Builtins.ACTION_FILES.equals(name)) {
                 try {
                     startActivity(new android.content.Intent(MainActivity.this, FilesActivity.class));
