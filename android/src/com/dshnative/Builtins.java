@@ -20,7 +20,6 @@ public final class Builtins {
     public static final String ACTION_SEARCH = "search_sessions";
     public static final String ACTION_WORKSPACE = "switch_workspace";
     public static final String ACTION_FILES = "open_files";
-    public static final String ACTION_ARTIFACTS = "open_artifacts";
 
     private static boolean registered = false;
 
@@ -34,9 +33,6 @@ public final class Builtins {
 
         Ext.register(hostAction("builtin:main:workspace", Ext.SIDEBAR,
                 "⇄  切换 / 新建工作区", "", ACTION_WORKSPACE));
-
-        Ext.register(hostAction("builtin:main:artifacts", Ext.SIDEBAR,
-                "成果物", "做出来的文档 / 网页 / APK", ACTION_ARTIFACTS));
 
         Ext.register(hostAction("builtin:settings:files", Ext.SETTINGS,
                 "文件浏览", "看工作区和下载里的文件", ACTION_FILES));

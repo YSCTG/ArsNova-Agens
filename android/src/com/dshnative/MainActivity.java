@@ -55,7 +55,12 @@ public class MainActivity extends Activity implements Agent.Listener {
     private EditText input;
     private TextView sendBtn;
 
+    private android.app.Dialog menuDlg;
+    private android.widget.FrameLayout rootFrame;
+    private LinearLayout ctxTicks;
     private TextView headerTitle;
+    private TextView headerRev;
+    private TextView headerRevView;
     private TextView headerMeta;
     private View drawerScrim;
     private LinearLayout drawerPanel;
@@ -347,6 +352,25 @@ public class MainActivity extends Activity implements Agent.Listener {
         return m == Configuration.UI_MODE_NIGHT_YES;
     }
 
+
+    /** 把上下文占用画成刻度：前 n 格橙色，其余发丝灰。 */
+    private void paintCtxTicks(int pct) {
+        if (ctxTicks == null) return;
+        int n = Math.max(0, Math.min(24, Math.round(pct * 24f / 100f)));
+        for (int i = 0; i < ctxTicks.getChildCount(); i++) {
+            View t = ctxTicks.getChildAt(i);
+            if (t == null) continue;
+            t.setBackgroundColor(i < n ? getColor(R.color.accent) : 0x22000000);
+        }
+        // 占用越高，刻度越"跳"一下：给个 120ms 的轻微缩放，像仪表在跳字
+        ctxTicks.animate().scaleX(1.06f).scaleY(1.06f).setDuration(110)
+                .withEndAction(new Runnable() {
+                    @Override public void run() {
+                        ctxTicks.animate().scaleX(1f).scaleY(1f).setDuration(110).start();
+                    }
+                }).start();
+    }
+
     private void applySystemBars() {
         int bg = getColor(R.color.bg_base);
         getWindow().setStatusBarColor(bg);
@@ -387,12 +411,27 @@ public class MainActivity extends Activity implements Agent.Listener {
         headerTitle = new TextView(this);
         headerTitle.setText("DSH Native");
         headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        headerTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        headerTitle.setLetterSpacing(0.04f);
         headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
         headerTitle.setLetterSpacing(0.08f);
         headerTitle.setTextColor(getColor(R.color.label_primary));
+        // 档案式读数行：REV + 当前会话，等宽、次级色，贴在标题下方
+        headerRev = new TextView(this);
+        headerRevView = headerRev;
+        headerRev.setText("REV 0.1.0 · SESSION");
+        headerRev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        headerRev.setTypeface(android.graphics.Typeface.MONOSPACE);
+        headerRev.setLetterSpacing(0.2f);
+        headerRev.setTextColor(getColor(R.color.label_caption));
+        headerRev.setPadding(0, dp(1), 0, 0);
         headerTitle.setSingleLine(true);
         headerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        header.addView(headerTitle, new LinearLayout.LayoutParams(0,
+        LinearLayout titleBox = new LinearLayout(this);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        titleBox.addView(headerTitle);
+        titleBox.addView(headerRev);
+        header.addView(titleBox, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         View spacer = new View(this);
@@ -643,6 +682,25 @@ public class MainActivity extends Activity implements Agent.Listener {
         bar.setOrientation(LinearLayout.HORIZONTAL);
         bar.setGravity(Gravity.CENTER_VERTICAL);
 
+        // 档案式刻度条：24 格，橙色段长度 = 上下文占用。
+        // 和启动动画底那排进度刻度同一语法，不是普通的文字标签。
+        ctxTicks = new LinearLayout(this);
+        ctxTicks.setOrientation(LinearLayout.HORIZONTAL);
+        ctxTicks.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 24; i++) {
+            View tick = new View(this);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    dp(2), dp(7));
+            tlp.rightMargin = dp(2);
+            tick.setLayoutParams(tlp);
+            tick.setBackgroundColor(0x22000000);
+            ctxTicks.addView(tick);
+        }
+        LinearLayout.LayoutParams ticksLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ticksLp.rightMargin = dp(10);
+        bar.addView(ctxTicks, ticksLp);
+
         chipCtx = flat("上下文 —");
         bar.addView(chipCtx);
 
@@ -855,7 +913,12 @@ public class MainActivity extends Activity implements Agent.Listener {
         LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.bottomMargin = dp(12);
+        v.setAlpha(0f);
+        v.setTranslationY(dp(6));
         transcript.addView(v, lp);
+        v.animate().alpha(1f).translationY(0f).setDuration(160)
+                .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                .start();
         scrollDown();
     }
 
@@ -2976,6 +3039,16 @@ public class MainActivity extends Activity implements Agent.Listener {
         try {
             holder[0].getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
         } catch (Exception ignored) {}
+        // 华为的 AlertDialog 按钮不吃 alertDialogTheme 的 colorAccent，直接改一次
+        try {
+            android.widget.Button b = holder[0].getButton(AlertDialog.BUTTON_NEGATIVE);
+            if (b != null) {
+                b.setTextColor(getColor(R.color.accent));
+                b.setTypeface(android.graphics.Typeface.MONOSPACE);
+                b.setLetterSpacing(0.14f);
+                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            }
+        } catch (Throwable ignored) {}
     }
 
     private void setRoot(boolean r) {
@@ -2991,6 +3064,12 @@ public class MainActivity extends Activity implements Agent.Listener {
             String name = (session != null && session.title != null && !session.title.isEmpty())
                     ? session.title : "DSH Native";
             headerTitle.setText(name);
+        try {
+            if (headerRevView != null) {
+                headerRevView.setText("REV 0.1.0 · " +
+                        (name == null || name.isEmpty() ? "SESSION" : name.toUpperCase()));
+            }
+        } catch (Throwable ignored) {}
             headerTitle.setLetterSpacing("DSH Native".equals(name) ? 0.08f : 0f);
             headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, "DSH Native".equals(name) ? 13 : 14);
         }
@@ -3004,6 +3083,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 if (session != null && session.promptTokens > 0 && lim > 0) {
                     int pct = (int) Math.round(session.promptTokens * 100.0 / lim);
                     chipCtx.setText("上下文 " + pct + "%");
+        paintCtxTicks(pct);
                     chipCtx.setTextColor(getColor(pct >= 80 ? R.color.danger
                             : pct >= 60 ? R.color.label_primary : R.color.label_tertiary));
                 } else {
@@ -3128,6 +3208,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private View withDrawer(View content) {
         FrameLayout outer = new FrameLayout(this);
+        rootFrame = outer;
         outer.addView(content, new FrameLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
 
@@ -3165,7 +3246,26 @@ public class MainActivity extends Activity implements Agent.Listener {
         title.setTextColor(getColor(R.color.label_primary));
         head.addView(title);
 
+        TextView headRev = new TextView(this);
+        headRev.setText("REV 0.1.0 · SESSIONS");
+        headRev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        headRev.setTypeface(android.graphics.Typeface.MONOSPACE);
+        headRev.setLetterSpacing(0.22f);
+        headRev.setTextColor(getColor(R.color.label_caption));
+        LinearLayout headBox = new LinearLayout(this);
+        headBox.setOrientation(LinearLayout.VERTICAL);
+        // 把 logo 与标题留在同一行，读数行挂在下面
+        drawerPanel.addView(headBox);
+
         drawerPanel.addView(head);
+        TextView headRev2 = new TextView(this);
+        headRev2.setText("REV 0.1.0 · SESSIONS");
+        headRev2.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        headRev2.setTypeface(android.graphics.Typeface.MONOSPACE);
+        headRev2.setLetterSpacing(0.22f);
+        headRev2.setTextColor(getColor(R.color.label_caption));
+        headRev2.setPadding(dp(53), 0, dp(18), dp(10));
+        drawerPanel.addView(headRev2);
 
         View div = new View(this);
         div.setBackgroundColor(getColor(R.color.border_l1));
@@ -3214,23 +3314,71 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
 
     /** 长按会话：置顶 / 取消置顶 / 删除。 */
+    /** 会话长按菜单：档案板样式——每项一行、发丝线分隔、等宽右侧标号。 */
     private void sessionMenu(final Session s) {
         String pin = s.pinned ? "取消置顶" : "置顶";
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(s.title == null || s.title.isEmpty() ? "新会话" : s.title)
-                .setItems(new String[]{pin, "导出 Markdown", "删除", "取消"},
-                        new android.content.DialogInterface.OnClickListener() {
-                    @Override public void onClick(android.content.DialogInterface d, int which) {
-                        if (which == 0) {
-                            togglePin(s);
-                        } else if (which == 1) {
-                            exportSession(s);
-                        } else if (which == 2) {
-                            confirmDeleteSession(s);
-                        }
-                    }
-                })
-                .show();
+        final String[] items = {pin, "导出 Markdown", "删除"};
+        final String[] ens = {"PIN / UNPIN", "EXPORT MD", "DELETE"};
+        final int[] actions = {0, 1, 2};
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int act = actions[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(2), dp(13), dp(2), dp(13));
+
+            TextView no = new TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(getColor(R.color.label_caption));
+            no.setPadding(0, 0, dp(12), 0);
+            row.addView(no);
+
+            TextView label = new TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(act == 2 ? getColor(R.color.danger)
+                    : getColor(R.color.label_primary));
+            label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(label);
+
+            TextView en = new TextView(this);
+            en.setText(ens[i]);
+            en.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+            en.setTypeface(android.graphics.Typeface.MONOSPACE);
+            en.setLetterSpacing(0.18f);
+            en.setTextColor(getColor(R.color.label_caption));
+            row.addView(en);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    menuDlg.dismiss();
+                    if (act == 0) togglePin(s);
+                    else if (act == 1) exportSession(s);
+                    else confirmDeleteSession(s);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+            }
+        }
+
+        final DossierDialog[] holder = new DossierDialog[1];
+        DossierDialog dlg = DossierDialog.build(this,
+                s.title == null || s.title.isEmpty() ? "新会话" : s.title,
+                "SESSION ACTIONS", list, "取消", null);
+        dlg.onNegative(null);
+        dlg.show();
+        menuDlg = dlg.raw();
     }
 
     /** 导出成 Markdown，落盘后给出路径与分享入口。 */
@@ -3287,11 +3435,54 @@ public class MainActivity extends Activity implements Agent.Listener {
         box.addView(sc, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(360)));
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("搜索会话")
-                .setView(box)
-                .setNegativeButton("关闭", null)
-                .create();
+        // 平台 AlertDialog 的按钮在 EMUI 上改不动颜色，这里自建：标题区 + 内容 + 描边关闭
+        final android.app.Dialog dlg = new android.app.Dialog(this,
+                android.R.style.Theme_DeviceDefault_NoActionBar);
+        LinearLayout page = new LinearLayout(this);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(getColor(R.color.bg_base));
+        page.setPadding(dp(22), dp(28), dp(22), dp(18));
+
+        TextView tZh = new TextView(this);
+        tZh.setText("搜索会话");
+        tZh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        tZh.setLetterSpacing(0.1f);
+        tZh.setTextColor(getColor(R.color.label_primary));
+        page.addView(tZh);
+
+        TextView tEn = new TextView(this);
+        tEn.setText("SEARCH SESSIONS");
+        tEn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+        tEn.setTypeface(android.graphics.Typeface.MONOSPACE);
+        tEn.setLetterSpacing(0.26f);
+        tEn.setTextColor(getColor(R.color.label_caption));
+        tEn.setPadding(0, dp(4), 0, dp(10));
+        page.addView(tEn);
+
+        page.addView(box, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+
+        TextView close = new TextView(this);
+        close.setText("关闭  CLOSE");
+        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        close.setTypeface(android.graphics.Typeface.MONOSPACE);
+        close.setLetterSpacing(0.16f);
+        close.setTextColor(getColor(R.color.label_primary));
+        close.setPadding(dp(16), dp(10), dp(16), dp(10));
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(0x00000000);
+        gd.setStroke(dp(1), getColor(R.color.label_primary));
+        close.setBackground(gd);
+        close.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { dlg.dismiss(); }
+        });
+        LinearLayout foot = new LinearLayout(this);
+        foot.setGravity(Gravity.END);
+        foot.setPadding(0, dp(10), 0, 0);
+        foot.addView(close);
+        page.addView(foot);
+
+        dlg.setContentView(page);
 
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence cs, int a, int b, int c) {}
@@ -3469,13 +3660,19 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
 
     /** 分组小标题：桌面端是 12sp 灰字，缩进和行内一致。 */
-    private TextView sectionLabel(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        t.setTextColor(getColor(R.color.label_tertiary));
-        t.setPadding(dp(14), dp(16), dp(14), dp(6));
-        return t;
+    /**
+     * 侧栏分区标题：走渲染层同一套语法（中文 + 等宽英文 + 橙线），
+     * 不再各写一份大字。text 里允许用 "中文 · 说明" 的形式。
+     */
+    private View sectionLabel(String text) {
+        String zh = text, en = "";
+        int dot = text.indexOf(" · ");
+        if (dot > 0) { zh = text.substring(0, dot); en = text.substring(dot + 3); }
+        LinearLayout holder = new LinearLayout(this);
+        holder.setOrientation(LinearLayout.VERTICAL);
+        holder.setPadding(dp(14), dp(6), dp(14), dp(2));
+        ExtRenderer.section(this, holder, zh, en.toUpperCase(java.util.Locale.US));
+        return holder;
     }
 
 
@@ -3502,12 +3699,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 showSessionSearch();
             } else if (Builtins.ACTION_WORKSPACE.equals(name)) {
                 showWorkspaceSheet();
-            } else if (Builtins.ACTION_ARTIFACTS.equals(name)) {
-                try {
-                    startActivity(new android.content.Intent(MainActivity.this, ArtifactsActivity.class));
-                } catch (Throwable t) {
-                    toast("打不开成果物：" + t.getMessage());
-                }
+
             } else if (Builtins.ACTION_FILES.equals(name)) {
                 try {
                     startActivity(new android.content.Intent(MainActivity.this, FilesActivity.class));
@@ -3546,7 +3738,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                 boolean cur = session != null && session.id.equals(s.id);
                 // 置顶不用 emoji（📌 跟深色主题不搭）：改成句尾一个小标签
                 String title = s.title == null || s.title.isEmpty() ? "新会话" : s.title;
-                String name = title + (s.pinned ? "  ·置顶" : "");
+                String no = String.format(java.util.Locale.US, "%02d", shown);
+                String name = no + "   " + title + (s.pinned ? "  ·置顶" : "");
                 View row = drawerRow(name, relTime(s.updated),
                         new View.OnClickListener() {
                             @Override public void onClick(View v) { closeDrawer(); loadSession(s.id); }
@@ -3586,11 +3779,17 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private void confirmDeleteSession(Session s) {
         String title = s.title == null || s.title.isEmpty() ? "新会话" : s.title;
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("删除「" + title + "」?")
-                .setMessage("这条会话的记录会一并删除，不能恢复。")
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        TextView msg = new TextView(this);
+        msg.setText("这条会话的记录会一并删除，不能恢复。");
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        msg.setTextColor(getColor(R.color.label_secondary));
+        msg.setLineSpacing(dp(3), 1f);
+
+        DossierDialog.build(this, "删除「" + title + "」", "DELETE SESSION", msg,
+                        "取消", "删除")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         Session.delete(MainActivity.this, s.id);
                         if (session != null && session.id.equals(s.id)) {
                             onFresh();          // 删的是当前会话，开一段新的
@@ -3600,7 +3799,6 @@ public class MainActivity extends Activity implements Agent.Listener {
                         toast("已删除");
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
     private void openDrawer() {
@@ -3814,8 +4012,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         });
         panel.addView(close);
 
-        holder[0] = new android.app.AlertDialog.Builder(this).setView(panel).create();
-        holder[0].show();
+        DossierDialog.build(this, "", "", panel, "关闭", null)
+                .onNegative(null)
+                .show();
         if (holder[0].getWindow() != null) {
             // 透明窗口背景：圆角由 bg_sheet 自己负责，否则四角会露出白底
             holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -3827,7 +4026,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     /** 长按工作区：重命名 / 删除。 */
     private void workspaceMenu(final Workspaces.W w) {
         String[] items = {"重命名", "删除（会话保留在列表里）"};
-        new android.app.AlertDialog.Builder(this)
+        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
                 .setTitle(w.name)
                 .setItems(items, new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int which) {
@@ -3929,7 +4128,7 @@ public class MainActivity extends Activity implements Agent.Listener {
      * 所以一律自绘：面板自己带标题、内容、按钮。
      */
     private void showPanelDialog(View panel) {
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
                 .setView(panel).create();
         currentDialog = dlg;          // 按钮要用它来关闭；忘了这行就"点了不关"
         dlg.show();
@@ -4074,7 +4273,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         buttons.addView(ok);
         panel.addView(buttons);
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this)
+        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
                 .setView(panel).create();
         dlg.show();
         if (dlg.getWindow() != null) {
@@ -4184,7 +4383,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         };
         render.run();
 
-        holder[0] = new android.app.AlertDialog.Builder(this).setView(panel).create();
+        holder[0] = new android.app.AlertDialog.Builder(this, R.style.DshDialog).setView(panel).create();
         holder[0].show();
         if (holder[0].getWindow() != null) {
             holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
@@ -4227,7 +4426,58 @@ public class MainActivity extends Activity implements Agent.Listener {
         toast("已切到工作区：" + Workspaces.current(this).name);
     }
 
+
+    /**
+     * 档案揭幕：切换会话时铺一层纸色，等宽读数 + 橙色扫描线，
+     * 260ms 铺满、160ms 淡出——和启动动画揭幕的手感一致。
+     */
+    private void dossierWipe(String label) {
+        if (rootFrame == null) return;
+        try {
+            final LinearLayout veil = new LinearLayout(this);
+            veil.setOrientation(LinearLayout.VERTICAL);
+            veil.setGravity(Gravity.CENTER);
+            veil.setBackgroundColor(getColor(R.color.bg_base));
+
+            TextView t = new TextView(this);
+            t.setText("[ SESSION ]  " + (label == null ? "" : label.toUpperCase(java.util.Locale.US)));
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9);
+            t.setTypeface(android.graphics.Typeface.MONOSPACE);
+            t.setLetterSpacing(0.26f);
+            t.setTextColor(getColor(R.color.label_tertiary));
+            veil.addView(t);
+
+            final View line = new View(this);
+            line.setBackgroundColor(getColor(R.color.accent));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, dp(2));
+            lp.topMargin = dp(8);
+            veil.addView(line, lp);
+
+            rootFrame.addView(veil, new FrameLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+
+            line.animate().translationX(0f).setDuration(10).start();
+            final int full = dp(120);
+            android.animation.ValueAnimator va = android.animation.ValueAnimator.ofInt(0, full);
+            va.setDuration(260);
+            va.addUpdateListener(new android.animation.ValueAnimator.AnimatorUpdateListener() {
+                @Override public void onAnimationUpdate(android.animation.ValueAnimator a) {
+                    ViewGroup.LayoutParams p = line.getLayoutParams();
+                    p.width = (int) (Integer) a.getAnimatedValue();
+                    line.setLayoutParams(p);
+                }
+            });
+            va.start();
+
+            veil.animate().alpha(0f).setStartDelay(300).setDuration(160)
+                    .withEndAction(new Runnable() {
+                        @Override public void run() { rootFrame.removeView(veil); }
+                    }).start();
+        } catch (Throwable ignored) {}
+    }
+
     private void loadSession(String id) {
+        dossierWipe("SWITCH");
         // 切会话后重新从底部开始看；正在跑的那个会话留在后台继续
         agent = null;
         assistantView = null;

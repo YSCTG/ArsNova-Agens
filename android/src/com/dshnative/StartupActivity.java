@@ -38,12 +38,29 @@ public class StartupActivity extends Activity {
     private WebView web;
     private boolean wentToMain = false;
     private volatile boolean keyDialogOpen = false;
+    private volatile boolean animationDone = false;
     private boolean needGrant = false;
     private boolean needKey = false;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+
+        // 已经放过一次动画（不管是正常结束还是中途被系统杀掉重建），就不再重放。
+        // 这是「回弹回一开始」的终点：宁可少放，不许重放。
+        int pid = android.os.Process.myPid();
+        int lastPid = Prefs.get(this).getInt("startup_pid", -1);
+        if (lastPid != pid) {
+            // 新进程 = 新的一轮展示，允许放动画
+            Prefs.get(this).edit().putInt("startup_pid", pid)
+                    .putBoolean("startup_played", false).apply();
+        }
+        if (Prefs.get(this).getBoolean("startup_played", false)) {
+            android.util.Log.i("DSHSTART", "本进程已放过动画（pid=" + pid + "），直接进主界面");
+            enterMain();
+            return;
+        }
+        Prefs.get(this).edit().putBoolean("startup_played", true).apply();
 
         // 被系统重建（savedInstanceState != null）时不重放动画：
         // 去了一次环境准备页再回来，原本会从黑幕重头放一遍——用户看到的就是
@@ -67,8 +84,10 @@ public class StartupActivity extends Activity {
         catch (Throwable ignored) {}
 
         // 全屏沉浸：启动动画本身就该占满整块屏
-        getWindow().setStatusBarColor(Color.BLACK);
-        getWindow().setNavigationBarColor(Color.BLACK);
+        // 状态栏透明 + 内容延伸：第一幕纯黑就整屏黑，后面的纸色幕就整屏纸。
+        // 之前写死纸色，黑幕那一幕顶部会留一条白。
+        getWindow().setStatusBarColor(android.graphics.Color.TRANSPARENT);
+        getWindow().setNavigationBarColor(0xFFF4F3F1);
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
         if (Build.VERSION.SDK_INT >= 21) {
             getWindow().getDecorView().setSystemUiVisibility(
@@ -84,7 +103,9 @@ public class StartupActivity extends Activity {
         s.setAllowFileAccess(true);
         s.setAllowFileAccessFromFileURLs(true);
         s.setAllowUniversalAccessFromFileURLs(true);
-        web.setBackgroundColor(Color.BLACK);
+        web.setBackgroundColor(0xFFF4F3F1);
+        web.setVerticalScrollBarEnabled(false);
+        web.setOverScrollMode(View.OVER_SCROLL_NEVER);
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // 必须在 splash.js 执行前写入：脚本一跑就快照了配置
@@ -262,6 +283,19 @@ public class StartupActivity extends Activity {
         public void onIdentity() {
             runOnUiThread(new Runnable() {
                 @Override public void run() { askKey(); }
+            });
+        }
+
+        /** 状态栏跟随当前幕（'black' | 'paper'）。 */
+        @JavascriptInterface
+        public void setBar(final String mode) {
+            runOnUiThread(new Runnable() {
+                @Override public void run() {
+                    boolean black = "black".equals(mode);
+                    getWindow().setStatusBarColor(black ? 0xFF000000 : 0xFFF4F3F1);
+                    getWindow().getDecorView().setSystemUiVisibility(
+                            black ? 0 : View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR);
+                }
             });
         }
 
@@ -551,6 +585,7 @@ public class StartupActivity extends Activity {
                 keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
+                if (animationDone) enterMain();
             }
         });
         foot.addView(skip);
@@ -582,6 +617,7 @@ public class StartupActivity extends Activity {
                 keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
+                if (animationDone) enterMain();
             }
         });
         foot.addView(ok);
@@ -609,6 +645,14 @@ public class StartupActivity extends Activity {
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
     private void enterMain() {
+        // 填 key 的对话框开着时，动画就算播完也不许跳走。
+        // 这就是「对话框停留一会就直接进新会话」的根因：动画在背后跑完并调了 onDone。
+        if (keyDialogOpen) {
+            animationDone = true;
+            android.util.Log.i("DSHSTART", "动画已结束，但填 key 对话框还开着，先不跳");
+            return;
+        }
+        android.util.Log.i("DSHSTART", "enterMain 被调用\n" + android.util.Log.getStackTraceString(new Throwable()));
         if (wentToMain) return;
         wentToMain = true;
         try { setRequestedOrientation(

@@ -89,6 +89,18 @@ public final class ToolCard {
                     dt.setSingleLine(!open);
                     dt.setMaxLines(open ? 8 : 1);
                     dt.setEllipsize(open ? null : android.text.TextUtils.TruncateAt.MIDDLE);
+                    // 展开态给一道橙色描边 + 轻微放大，像"取出档案"
+                    try {
+                        android.graphics.drawable.GradientDrawable gd =
+                                new android.graphics.drawable.GradientDrawable();
+                        gd.setColor(0xFFFBFAF8);
+                        gd.setCornerRadius(2);
+                        gd.setStroke(open ? 2 : 1,
+                                open ? 0xFFE46F24 : 0x1A000000);
+                        card.setBackground(gd);
+                        card.animate().scaleX(open ? 1.01f : 1f)
+                                .scaleY(open ? 1.01f : 1f).setDuration(120).start();
+                    } catch (Throwable ignored) {}
                 }
             });
             card.setClickable(true);
