@@ -33,6 +33,7 @@ final class DossierDialog {
     private final LinearLayout bodyBox;
     private LinearLayout foot;
     private Runnable onPositive;
+    private Runnable onDismissCb;
     private Runnable onNegative;
 
     private DossierDialog(Activity a) {
@@ -157,6 +158,9 @@ final class DossierDialog {
         return this;
     }
 
+    /** 关闭时回调（每次关闭都触发一次）。用于 CountDownLatch 这类"关掉就该继续"的流程。 */
+    DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
+
     DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
 
     DossierDialog onNegative(Runnable r) { this.onNegative = r; return this; }
@@ -184,6 +188,11 @@ final class DossierDialog {
         card.setClickable(false);
         final ViewGroup parent = (ViewGroup) veil.getParent();
         if (parent != null) parent.removeView(veil);   // 立即摘除，不做淡出
+        Runnable cb = onDismissCb;
+        onDismissCb = null;                            // 只触发一次
+        if (cb != null) {
+            try { cb.run(); } catch (Throwable ignored) {}
+        }
     }
 
     private static int dp(Context c, float v) {

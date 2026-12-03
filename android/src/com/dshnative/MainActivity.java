@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private DossierDialog menuRef;
     private DossierDialog searchDlg;
+    private DossierDialog currentOverlay;
     private android.widget.FrameLayout rootFrame;
     private LinearLayout ctxTicks;
     private TextView headerTitle;
@@ -5015,26 +5016,22 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 sb.append(options[i]);
                             }
                             picked[0] = sb.toString();
-                            if (currentDialog != null) currentDialog.dismiss();
+                            if (currentOverlay != null) currentOverlay.dismiss();
                             latch.countDown();
                         }
                     });
                     box.addView(ok);
                 }
 
-                currentDialog = new AlertDialog.Builder(MainActivity.this, R.style.DshDialog)
-                        .setView(box)
-                        .setNegativeButton(multi ? "取消" : "关闭", null)
-                        .setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-                            @Override public void onDismiss(android.content.DialogInterface d) {
-                                latch.countDown();
-                            }
-                        })
-                        .create();
-                currentDialog.show();
-                try {
-                    currentDialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-                } catch (Exception ignored) {}
+                DossierDialog sd = DossierDialog.build(MainActivity.this,
+                        multi ? "请选择" : "请确认", multi ? "SELECT" : "CONFIRM",
+                        box, multi ? "取消" : "关闭", null);
+                sd.onNegative(null);
+                sd.onDismiss(new Runnable() {
+                    @Override public void run() { latch.countDown(); }
+                });
+                sd.show();
+                currentOverlay = sd;
             }
         });
 
@@ -5086,25 +5083,19 @@ public class MainActivity extends Activity implements Agent.Listener {
                 card.addView(sc, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
-                currentDialog = new AlertDialog.Builder(MainActivity.this, R.style.DshDialog)
-                        .setView(box)
-                        .setPositiveButton("按计划执行", new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface d, int w) {
-                                ok[0] = true;
-                                latch.countDown();
-                            }
-                        })
-                        .setNegativeButton("再想想", null)
-                        .setOnDismissListener(new DialogInterface.OnDismissListener() {
-                            @Override public void onDismiss(DialogInterface d) {
-                                latch.countDown();
-                            }
-                        })
-                        .create();
-                currentDialog.show();
-                try {
-                    currentDialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-                } catch (Exception ignored) {}
+                DossierDialog cd = DossierDialog.build(MainActivity.this, title, "PLAN",
+                        box, "再想想", "按计划执行");
+                cd.onPositive(new Runnable() {
+                    @Override public void run() {
+                        ok[0] = true;
+                    }
+                });
+                // 关掉（无论哪个按钮、还是点遮罩）就放行，和原来的 onDismiss 等价
+                cd.onDismiss(new Runnable() {
+                    @Override public void run() { latch.countDown(); }
+                });
+                cd.show();
+                currentOverlay = cd;
             }
         });
         try { latch.await(180, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}
