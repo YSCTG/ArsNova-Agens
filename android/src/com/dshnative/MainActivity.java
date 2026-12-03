@@ -582,14 +582,15 @@ public class MainActivity extends Activity implements Agent.Listener {
         // 输入区：一个圆角卡片，上面输入、下面一排操作（对齐桌面版的结构）
         LinearLayout composer = new LinearLayout(this);
         composer.setOrientation(LinearLayout.VERTICAL);
-        composer.setBackgroundResource(R.drawable.bg_input);
+        // 输入区＝一条"控制台"：方角、发丝描边，和页面同一套网格
+        composer.setBackground(new Skin.CardDrawable(this, false));
         composer.setPadding(dp(12), dp(8), dp(10), dp(8));
         LinearLayout.LayoutParams composerLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
-        composerLp.leftMargin = dp(12);
-        composerLp.rightMargin = dp(12);
-        composerLp.topMargin = dp(4);
+        composerLp.leftMargin = dp(20);
+        composerLp.rightMargin = dp(20);
+        composerLp.topMargin = dp(6);
 
         input = new EditText(this);
         input.setBackground(null);
@@ -800,6 +801,15 @@ public class MainActivity extends Activity implements Agent.Listener {
         sub.setPadding(0, dp(4), 0, dp(22));
         box.addView(sub);
 
+        // 一道刻度：把"测量"这个母题带进首屏
+        Skin.TicksView ticks = new Skin.TicksView(this);
+        ticks.setTotal(28);
+        ticks.setRatio(0.32f);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
+        tlp.bottomMargin = dp(10);
+        box.addView(ticks, tlp);
+
         View rule = new View(this);
         rule.setBackgroundColor(0x1A000000);
         box.addView(rule, new LinearLayout.LayoutParams(
@@ -813,21 +823,33 @@ public class MainActivity extends Activity implements Agent.Listener {
         int hintNo = 0;
         for (final String h : hints) {
             hintNo++;
+            LinearLayout rowH = new LinearLayout(this);
+            rowH.setOrientation(LinearLayout.HORIZONTAL);
+            rowH.setGravity(Gravity.CENTER_VERTICAL);
+            rowH.setPadding(dp(2), dp(14), dp(2), dp(14));
+
+            TextView idx = new TextView(this);
+            idx.setText(String.format(java.util.Locale.US, "%02d", hintNo));
+            idx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            idx.setTypeface(android.graphics.Typeface.MONOSPACE);
+            idx.setTextColor(Skin.ACCENT);
+            idx.setPadding(0, 0, dp(14), 0);
+            rowH.addView(idx);
+
             TextView t = new TextView(this);
-            t.setText(String.format(java.util.Locale.US, "%02d   %s", hintNo, h));
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-            t.setTypeface(android.graphics.Typeface.MONOSPACE);
+            t.setText(h);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
             t.setTextColor(getColor(R.color.label_secondary));
             t.setBackground(null);
-            t.setPadding(dp(2), dp(14), dp(2), dp(14));
-            t.setOnClickListener(new View.OnClickListener() {
+            rowH.addView(t);
+            rowH.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     input.setText(h);
                     input.setSelection(h.length());
                     input.requestFocus();
                 }
             });
-            box.addView(t, new LinearLayout.LayoutParams(
+            box.addView(rowH, new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
             View hz = new View(this);
             hz.setBackgroundColor(0x14000000);
@@ -1024,10 +1046,14 @@ public class MainActivity extends Activity implements Agent.Listener {
         TextView bubble = new TextView(this);
         bubble.setText(text);
         bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        bubble.setTextColor(getColor(R.color.label_primary));
+        // 用户消息＝反白墨块：在满屏纸色里，这是一次明确的"我说了"
+        bubble.setTextColor(Skin.PAPER);
         bubble.setLineSpacing(dp(5), 1f);
-        bubble.setBackgroundResource(R.drawable.bg_bubble);
-        bubble.setPadding(dp(13), dp(9), dp(13), dp(9));
+        android.graphics.drawable.GradientDrawable ub = new android.graphics.drawable.GradientDrawable();
+        ub.setColor(Skin.INK);
+        ub.setCornerRadius(dp(2));
+        bubble.setBackground(ub);
+        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
         bubble.setTextIsSelectable(true);
         // 用 setMaxWidth 而不是事后改 LayoutParams：后者不会触发重新测量，文字会被裁掉
         bubble.setMaxWidth(maxW);
