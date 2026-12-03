@@ -352,11 +352,8 @@ public class MainActivity extends Activity implements Agent.Listener {
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
-        if (!dark) {
-            flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
-        } else {
-            flags &= ~(View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR);
-        }
+        // 档案板只有暖白纸一种底，图标固定深色（否则深色模式下白图标看不见）
+        flags |= View.SYSTEM_UI_FLAG_LIGHT_STATUS_BAR | View.SYSTEM_UI_FLAG_LIGHT_NAVIGATION_BAR;
         getWindow().getDecorView().setSystemUiVisibility(flags);
     }
 
@@ -732,24 +729,34 @@ public class MainActivity extends Activity implements Agent.Listener {
         box.addView(w);
 
         TextView sub = new TextView(this);
-        sub.setText("在手机上做事的 agent");
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        sub.setText("AGENT THAT WORKS ON YOUR PHONE");
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
+        sub.setLetterSpacing(0.28f);
         sub.setTextColor(getColor(R.color.label_caption));
-        sub.setPadding(0, 0, 0, dp(26));
+        sub.setPadding(0, dp(4), 0, dp(22));
         box.addView(sub);
+
+        View rule = new View(this);
+        rule.setBackgroundColor(0x1A000000);
+        box.addView(rule, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
         String[] hints = {
                 "看看当前屏幕上有什么",
                 "在工作区写个 hello.py",
                 "用 net_fetch 抓一下 example.com",
         };
+        int hintNo = 0;
         for (final String h : hints) {
+            hintNo++;
             TextView t = new TextView(this);
-            t.setText(h);
+            t.setText(String.format(java.util.Locale.US, "%02d   %s", hintNo, h));
             t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+            t.setTypeface(android.graphics.Typeface.MONOSPACE);
             t.setTextColor(getColor(R.color.label_secondary));
-            t.setBackgroundResource(R.drawable.bg_chip);
-            t.setPadding(dp(18), dp(15), dp(18), dp(15));
+            t.setBackground(null);
+            t.setPadding(dp(2), dp(14), dp(2), dp(14));
             t.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
                     input.setText(h);
@@ -757,10 +764,12 @@ public class MainActivity extends Activity implements Agent.Listener {
                     input.requestFocus();
                 }
             });
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.bottomMargin = dp(7);
-            box.addView(t, lp);
+            box.addView(t, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            View hz = new View(this);
+            hz.setBackgroundColor(0x14000000);
+            box.addView(hz, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
         }
         return box;
     }
