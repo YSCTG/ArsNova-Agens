@@ -4032,14 +4032,14 @@ public class MainActivity extends Activity implements Agent.Listener {
         showPanelDialog(panel);
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
             }
         });
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { toast("名字不能为空"); return; }
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
                 Workspaces.rename(MainActivity.this, w.id, name);
                 if (chipWs != null) {
                     chipWs.setText(Workspaces.current(MainActivity.this).name + " ▾");
@@ -4075,15 +4075,9 @@ public class MainActivity extends Activity implements Agent.Listener {
      * 所以一律自绘：面板自己带标题、内容、按钮。
      */
     private void showPanelDialog(View panel) {
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setView(panel).create();
-        currentDialog = dlg;          // 按钮要用它来关闭；忘了这行就"点了不关"
-        dlg.show();
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
-            dlg.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        // 面板自己带标题/内容/按钮，这里只借覆盖层的外壳
+        currentOverlay = DossierDialog.build(this, "", "", panel, null, null);
+        currentOverlay.show();
     }
 
     /** 标题 + 说明 + [取消][确认] 的面板。 */
@@ -4130,12 +4124,12 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
             }
         });
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
                 onOk.run();
             }
         });
@@ -4220,14 +4214,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         buttons.addView(ok);
         panel.addView(buttons);
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setView(panel).create();
+        final DossierDialog dlg = DossierDialog.build(this, "", "", panel, null, null);
         dlg.show();
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
-            dlg.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        currentOverlay = dlg;
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dlg.dismiss(); }
         });
@@ -4299,7 +4288,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         buttons.addView(ok);
         panel.addView(buttons);
 
-        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+        final DossierDialog[] holder = new DossierDialog[1];
 
         final Runnable render = new Runnable() {
             @Override public void run() {
@@ -4330,13 +4319,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         };
         render.run();
 
-        holder[0] = new android.app.AlertDialog.Builder(this, R.style.DshDialog).setView(panel).create();
+        holder[0] = DossierDialog.build(this, "", "", panel, null, null);
         holder[0].show();
-        if (holder[0].getWindow() != null) {
-            holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
-            holder[0].getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        currentOverlay = holder[0];
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { holder[0].dismiss(); }
         });
@@ -4982,7 +4967,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                         @Override public void onClick(View v) {
                             if (!multi) {
                                 picked[0] = options[idx];
-                                if (currentDialog != null) currentDialog.dismiss();
+                                if (currentOverlay != null) currentOverlay.dismiss();
                                 latch.countDown();
                                 return;
                             }
