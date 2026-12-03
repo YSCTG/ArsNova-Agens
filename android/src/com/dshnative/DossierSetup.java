@@ -198,11 +198,18 @@ final class DossierSetup {
             row.addView(desc);
 
             if (!it.ok) {
-                final int idx = i;
                 row.setOnClickListener(new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        try { act.startActivity(EnvSetup.intentFor(act, it.action)); }
-                        catch (Throwable ignored) {}
+                        try {
+                            android.content.Intent i2 = EnvSetup.intentFor(act, it.action);
+                            if (it.action == EnvSetup.SCREEN) {
+                                // 截屏授权必须走 forResult：MediaProjection 的凭据在 result 里，
+                                // 用 startActivity 打开等于点了没反应（用户说的"假的"就是这个）
+                                act.startActivityForResult(i2, Screen.REQ_CONSENT);
+                            } else {
+                                act.startActivity(i2);
+                            }
+                        } catch (Throwable ignored) {}
                     }
                 });
             }
