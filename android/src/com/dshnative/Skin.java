@@ -257,6 +257,15 @@ final class Skin {
 
     // ===================== 组件 =====================
 
+
+    /** 折角纸卡：包一层 LinearLayout 并挂上 CardDrawable。 */
+    static LinearLayout card(Context c, boolean active) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setBackground(new CardDrawable(c, active));
+        return box;
+    }
+
     /** 品牌抬头：中文大字 + 等宽英文 + 橙线 + 可选读数。 */
     static LinearLayout header(Context c, String zh, String en, String readout) {
         LinearLayout box = new LinearLayout(c);
