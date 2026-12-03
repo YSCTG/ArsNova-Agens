@@ -55,6 +55,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     private EditText input;
     private TextView sendBtn;
 
+    private android.app.Dialog menuDlg;
     private android.widget.FrameLayout rootFrame;
     private LinearLayout ctxTicks;
     private TextView headerTitle;
@@ -3313,23 +3314,71 @@ public class MainActivity extends Activity implements Agent.Listener {
     }
 
     /** 长按会话：置顶 / 取消置顶 / 删除。 */
+    /** 会话长按菜单：档案板样式——每项一行、发丝线分隔、等宽右侧标号。 */
     private void sessionMenu(final Session s) {
         String pin = s.pinned ? "取消置顶" : "置顶";
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(s.title == null || s.title.isEmpty() ? "新会话" : s.title)
-                .setItems(new String[]{pin, "导出 Markdown", "删除", "取消"},
-                        new android.content.DialogInterface.OnClickListener() {
-                    @Override public void onClick(android.content.DialogInterface d, int which) {
-                        if (which == 0) {
-                            togglePin(s);
-                        } else if (which == 1) {
-                            exportSession(s);
-                        } else if (which == 2) {
-                            confirmDeleteSession(s);
-                        }
-                    }
-                })
-                .show();
+        final String[] items = {pin, "导出 Markdown", "删除"};
+        final String[] ens = {"PIN / UNPIN", "EXPORT MD", "DELETE"};
+        final int[] actions = {0, 1, 2};
+
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int act = actions[i];
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(dp(2), dp(13), dp(2), dp(13));
+
+            TextView no = new TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(getColor(R.color.label_caption));
+            no.setPadding(0, 0, dp(12), 0);
+            row.addView(no);
+
+            TextView label = new TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(act == 2 ? getColor(R.color.danger)
+                    : getColor(R.color.label_primary));
+            label.setLayoutParams(new LinearLayout.LayoutParams(0,
+                    ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            row.addView(label);
+
+            TextView en = new TextView(this);
+            en.setText(ens[i]);
+            en.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
+            en.setTypeface(android.graphics.Typeface.MONOSPACE);
+            en.setLetterSpacing(0.18f);
+            en.setTextColor(getColor(R.color.label_caption));
+            row.addView(en);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    menuDlg.dismiss();
+                    if (act == 0) togglePin(s);
+                    else if (act == 1) exportSession(s);
+                    else confirmDeleteSession(s);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+            }
+        }
+
+        final DossierDialog[] holder = new DossierDialog[1];
+        DossierDialog dlg = DossierDialog.build(this,
+                s.title == null || s.title.isEmpty() ? "新会话" : s.title,
+                "SESSION ACTIONS", list, "取消", null);
+        dlg.onNegative(null);
+        dlg.show();
+        menuDlg = dlg.raw();
     }
 
     /** 导出成 Markdown，落盘后给出路径与分享入口。 */
@@ -3730,11 +3779,17 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private void confirmDeleteSession(Session s) {
         String title = s.title == null || s.title.isEmpty() ? "新会话" : s.title;
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("删除「" + title + "」?")
-                .setMessage("这条会话的记录会一并删除，不能恢复。")
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        TextView msg = new TextView(this);
+        msg.setText("这条会话的记录会一并删除，不能恢复。");
+        msg.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        msg.setTextColor(getColor(R.color.label_secondary));
+        msg.setLineSpacing(dp(3), 1f);
+
+        DossierDialog.build(this, "删除「" + title + "」", "DELETE SESSION", msg,
+                        "取消", "删除")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         Session.delete(MainActivity.this, s.id);
                         if (session != null && session.id.equals(s.id)) {
                             onFresh();          // 删的是当前会话，开一段新的
@@ -3744,7 +3799,6 @@ public class MainActivity extends Activity implements Agent.Listener {
                         toast("已删除");
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
     private void openDrawer() {
