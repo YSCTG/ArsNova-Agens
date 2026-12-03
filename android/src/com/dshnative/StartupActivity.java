@@ -79,7 +79,8 @@ public class StartupActivity extends Activity {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // 必须在 splash.js 执行前写入：脚本一跑就快照了配置
                 String js = "window.__DSH_DEVICE__={identity:" + jsStr(deviceName())
-                        + ",identityId:" + jsStr(deviceId()) + "};";
+                        + ",identityId:" + jsStr(deviceId()) + "};"
+                        + audioJs();
                 v.evaluateJavascript(js, null);
             }
 
@@ -381,10 +382,34 @@ public class StartupActivity extends Activity {
     private void resumeSplash() {
         try {
             if (web != null) {
-                web.evaluateJavascript(
-                        "window.__dshResumeKey && window.__dshResumeKey();", null);
+                web.evaluateJavascript("window.__dshPaused=false;", null);
             }
         } catch (Throwable ignored) {}
+    }
+
+
+    /** 把 assets/startup_audio.txt 里的 base64 音频拼成一次 JS 注入。 */
+    private String audioJs() {
+        StringBuilder sb = new StringBuilder("window.__DSH_AUDIO__={");
+        try {
+            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
+                    getAssets().open("startup_audio.txt"), "UTF-8"));
+            String line;
+            boolean first = true;
+            while ((line = r.readLine()) != null) {
+                int tab = line.indexOf('\t');
+                if (tab <= 0) continue;
+                if (!first) sb.append(',');
+                first = false;
+                sb.append("'").append(line.substring(0, tab)).append("':'")
+                  .append(line.substring(tab + 1)).append("'");
+            }
+            r.close();
+        } catch (Throwable t) {
+            android.util.Log.w("DSHSTART", "音频注入失败: " + t);
+        }
+        sb.append("};");
+        return sb.toString();
     }
 
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
