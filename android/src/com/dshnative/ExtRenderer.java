@@ -4,6 +4,8 @@ import android.app.Activity;
 import android.content.Context;
 import android.view.View;
 import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.view.ViewGroup;
 
 import org.json.JSONObject;
 
@@ -58,9 +60,91 @@ public final class ExtRenderer {
                     ec.action.run(c, ec.data);
                 }
             };
+            int before = parent.getChildCount();
             row.make(parent, label, sub, click);
+            // 渲染层统一收口：不管哪个页面、哪个插件贡献的行，都套同一套档案板皮肤
+            if (parent.getChildCount() > before) {
+                skinRow(parent.getChildAt(parent.getChildCount() - 1));
+            }
         }
         return list.size();
+    }
+
+
+    /**
+     * 档案板行皮肤。
+     *
+     * 以前每行长什么样由各页面自己决定（设置页一套、侧栏一套、成果物又一套），
+     * 所以"统一风格"只能一处一处改。现在统一在这里收口：
+     *   · 主标题：14sp，正常字重，深墨色
+     *   · 副标题/时间：等宽 9.5sp，字距 0.1，caption 灰
+     *   · 行内边距放宽，让发丝线之间有呼吸
+     */
+    public static void skinRow(View row) {
+        if (row == null) return;
+        try {
+            java.util.List<TextView> texts = new java.util.ArrayList<>();
+            collectTexts(row, texts, 0);
+            if (!texts.isEmpty()) {
+                TextView title = texts.get(0);
+                title.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+                title.setLetterSpacing(0.02f);
+            }
+            for (int i = 1; i < texts.size(); i++) {
+                TextView sub = texts.get(i);
+                sub.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+                sub.setTypeface(android.graphics.Typeface.MONOSPACE, android.graphics.Typeface.NORMAL);
+                sub.setLetterSpacing(0.1f);
+            }
+        } catch (Throwable ignored) {}
+    }
+
+    private static void collectTexts(View v, java.util.List<TextView> out, int depth) {
+        if (v == null || depth > 4 || out.size() >= 4) return;
+        if (v instanceof TextView) out.add((TextView) v);
+        if (v instanceof ViewGroup) {
+            ViewGroup g = (ViewGroup) v;
+            for (int i = 0; i < g.getChildCount(); i++) collectTexts(g.getChildAt(i), out, depth + 1);
+        }
+    }
+
+    /**
+     * 档案板分区标题：中文主字 + 等宽英文副标 + 一道橙色短线。
+     * 设置页、侧栏、面板都该用它，而不是各自写一遍大字。
+     */
+    public static void section(Context c, LinearLayout parent, String zh, String en) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(0, (int) (18 * c.getResources().getDisplayMetrics().density),
+                0, (int) (4 * c.getResources().getDisplayMetrics().density));
+
+        TextView t = new TextView(c);
+        t.setText(zh);
+        t.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setLetterSpacing(0.16f);
+        t.setTextColor(c.getColor(R.color.label_tertiary));
+        box.addView(t);
+
+        if (en != null && !en.isEmpty()) {
+            TextView e = new TextView(c);
+            e.setText(en);
+            e.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 7.5f);
+            e.setTypeface(android.graphics.Typeface.MONOSPACE);
+            e.setLetterSpacing(0.26f);
+            e.setTextColor(c.getColor(R.color.label_caption));
+            e.setPadding(0, (int) (1 * c.getResources().getDisplayMetrics().density), 0, 0);
+            box.addView(e);
+        }
+
+        View rule = new View(c);
+        rule.setBackgroundColor(c.getColor(R.color.accent));
+        LinearLayout.LayoutParams rp = new LinearLayout.LayoutParams(
+                (int) (26 * c.getResources().getDisplayMetrics().density),
+                Math.max(2, (int) (1.6f * c.getResources().getDisplayMetrics().density)));
+        rp.topMargin = (int) (6 * c.getResources().getDisplayMetrics().density);
+        box.addView(rule, rp);
+
+        parent.addView(box);
     }
 
     /** 内置贡献用原文；插件贡献带 ◈ 标记，一眼能看出是外来的。 */

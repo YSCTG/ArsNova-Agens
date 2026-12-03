@@ -1,6 +1,5 @@
 <?xml version="1.0" encoding="utf-8"?>
 <resources>
-    <!-- parent="" 必须显式写：aapt2 会把 "Text.Body" 的隐式父样式解析成不存在的 "Text" 而报错 -->
     <style name="Text.Body" parent="">
         <item name="android:textSize">@dimen/text_body</item>
         <item name="android:textColor">@color/label_primary</item>
@@ -28,16 +27,24 @@
         <item name="android:fontFamily">monospace</item>
         <item name="android:includeFontPadding">false</item>
     </style>
-    <!-- 对话框：跟随 values-night，背景用圆角 bg_sheet -->
     <style name="DshDialog" parent="android:Theme.Material.Light.Dialog.Alert">
         <item name="android:windowBackground">@drawable/bg_sheet</item>
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:alertDialogTheme">@style/DshAlertDialog</item>
+        <item name="android:colorBackground">@color/bg_base</item>
         <item name="android:textColorPrimary">@color/label_primary</item>
         <item name="android:textColorSecondary">@color/label_tertiary</item>
+        <item name="android:buttonBarPositiveButtonStyle">@style/DshDlgButton</item>
+        <item name="android:buttonBarNegativeButtonStyle">@style/DshDlgButton</item>
+        <item name="android:buttonBarNeutralButtonStyle">@style/DshDlgButton</item>
     </style>
 
-    <!-- 应用主题：窗口底色直接给深色，冷启动第一帧就不是白的。
-         父主题仍用 Material.Light，其余控件继承它；只覆盖 windowBackground。 -->
     <style name="AppTheme" parent="android:Theme.Material.Light.NoActionBar">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorControlActivated">@color/accent</item>
+        <item name="android:colorControlHighlight">#33E46F24</item>
+        <item name="android:colorPrimary">@color/bg_base</item>
+        <item name="android:colorPrimaryDark">@color/bg_base</item>
         <item name="android:windowBackground">@color/bg_base</item>
         <item name="android:colorBackground">@color/bg_base</item>
         <item name="android:statusBarColor">@color/bg_base</item>
@@ -45,12 +52,26 @@
         <item name="android:windowLightStatusBar">false</item>
     </style>
 
-    <!-- 启动动画：窗口底色就是纸色，避免从黑/白闪一下 -->
     <style name="DshSplash" parent="android:Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/bg_base</item>
         <item name="android:statusBarColor">@color/bg_base</item>
         <item name="android:navigationBarColor">@color/bg_base</item>
         <item name="android:windowLightStatusBar">true</item>
+    </style>
+
+    <style name="DshDlgButton" parent="android:Widget.Material.Button.Borderless">
+        <item name="android:textColor">@color/accent</item>
+        <item name="android:letterSpacing">0.14</item>
+        <item name="android:textSize">11sp</item>
+        <item name="android:fontFamily">monospace</item>
+    </style>
+
+    <style name="DshAlertDialog" parent="android:Theme.Material.Light.Dialog.Alert">
+        <item name="android:colorAccent">@color/accent</item>
+        <item name="android:colorBackground">@color/bg_base</item>
+        <item name="android:windowBackground">@drawable/bg_sheet</item>
+        <item name="android:textColorPrimary">@color/label_primary</item>
+        <item name="android:textColorSecondary">@color/label_tertiary</item>
     </style>
 
 </resources>

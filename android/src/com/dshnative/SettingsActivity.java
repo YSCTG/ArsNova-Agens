@@ -758,14 +758,16 @@ public class SettingsActivity extends Activity {
         }).start();
     }
 
+    /** 分区标题走渲染层：中文主字 + 等宽英文副标 + 橙线，和侧栏同一套。 */
     private void section(String title) {
-        TextView t = new TextView(this);
-        t.setText(title);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        t.setTextColor(getColor(R.color.label_caption));
-        t.setLetterSpacing(0.06f);
-        t.setPadding(dp(22), dp(20), dp(22), dp(7));
-        content.addView(t);
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setPadding(dp(22), dp(8), dp(22), dp(4));
+        String zh = title, en = "";
+        int dot = title.indexOf(" · ");
+        if (dot > 0) { zh = title.substring(0, dot); en = title.substring(dot + 3); }
+        ExtRenderer.section(this, box, zh, en.toUpperCase(java.util.Locale.US));
+        content.addView(box);
     }
 
     private LinearLayout card() {
