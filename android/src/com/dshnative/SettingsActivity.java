@@ -1036,10 +1036,8 @@ public class SettingsActivity extends Activity {
         int pad = dp2(16);
         sv.setPadding(pad, pad, pad, pad);
         sv.addView(tv);
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("诊断信息")
-                .setView(sv)
-                .setPositiveButton("关闭", null)
+        DossierDialog.build(this, "诊断信息", "DIAGNOSTICS", sv, "关闭", null)
+                .onNegative(null)
                 .show();
     }
 

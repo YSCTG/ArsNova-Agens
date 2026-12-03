@@ -2933,9 +2933,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 "仅 app（不碰界面）",
                 "全部开放（含 root/ADB）"
         };
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("权限范围")
-                .setItems(items, new DialogInterface.OnClickListener() {
+        DialogInterface.OnClickListener tl = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         if (which == 0) { setRoot(false); toast("已切到完全权限（app + 无障碍）"); }
                         else if (which == 1) { toast("无障碍开关在系统设置里，这里只切 root"); }
@@ -2943,8 +2941,12 @@ public class MainActivity extends Activity implements Agent.Listener {
                         if (chipTier != null) chipTier.setText(tierLabel() + " ▾");
                         agent = null;
                     }
-                })
-                .show();
+                };
+        final DossierDialog[] tref = new DossierDialog[1];
+        tref[0] = DossierDialog.build(this, "权限范围", "ACCESS TIER",
+                dossierMenu(items, tl, tref), "取消", null);
+        tref[0].onNegative(null);
+        tref[0].show();
     }
 
     /** 把这一轮的统计记到会话上，切会话/重启后还能还原。传 -1 表示该项本轮没有数据。 */
@@ -3968,16 +3970,18 @@ public class MainActivity extends Activity implements Agent.Listener {
     /** 长按工作区：重命名 / 删除。 */
     private void workspaceMenu(final Workspaces.W w) {
         String[] items = {"重命名", "删除（会话保留在列表里）"};
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(w.name)
-                .setItems(items, new android.content.DialogInterface.OnClickListener() {
+        android.content.DialogInterface.OnClickListener wl =
+                new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int which) {
                         if (which == 0) promptRenameWorkspace(w);
                         else confirmDeleteWorkspace(w);
                     }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                };
+        final DossierDialog[] wref = new DossierDialog[1];
+        wref[0] = DossierDialog.build(this, w.name, "WORKSPACE",
+                dossierMenu(items, wl, wref), "取消", null);
+        wref[0].onNegative(null);
+        wref[0].show();
     }
 
     private void promptRenameWorkspace(final Workspaces.W w) {
@@ -4520,11 +4524,59 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private void showAudit() {
         int n = Policy.Audit.count(getFilesDir());
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("审计")
-                .setMessage(n + " 条记录（append-only + hash 链）\n文件：files/audit.log")
-                .setPositiveButton("好", null)
+        TextView abody = new TextView(this);
+        abody.setText(n + " 条记录（append-only + hash 链）\n文件：files/audit.log");
+        abody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        abody.setTextColor(getColor(R.color.label_secondary));
+        abody.setLineSpacing(dp(3), 1f);
+        DossierDialog.build(this, "审计", "AUDIT", abody, "好", null)
+                .onNegative(null)
                 .show();
+    }
+
+
+    /** 档案板编号菜单：点行先关弹窗再回调。 */
+    private LinearLayout dossierMenu(String[] items,
+                                     final android.content.DialogInterface.OnClickListener l,
+                                     final DossierDialog[] ref) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(13), 0, dp(13));
+
+            TextView no = new TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(getColor(R.color.label_caption));
+            no.setPadding(0, 0, dp(12), 0);
+            row.addView(no);
+
+            TextView label = new TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(getColor(R.color.label_primary));
+            row.addView(label);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (ref[0] != null) ref[0].dismiss();
+                    l.onClick(null, idx);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+            }
+        }
+        return list;
     }
 
     private void askKey() {
