@@ -31,7 +31,10 @@ final class DossierDialog {
     private final FrameLayout veil;
     private final LinearLayout card;
     private final LinearLayout bodyBox;
+    private LinearLayout foot;
     private Runnable onPositive;
+    private Runnable onDismissCb;
+    private boolean cancelable = true;
     private Runnable onNegative;
 
     private DossierDialog(Activity a) {
@@ -42,7 +45,9 @@ final class DossierDialog {
         veil.setAlpha(0f);
         veil.setClickable(true);
         veil.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dismiss(); }
+            @Override public void onClick(View v) {
+                if (cancelable) dismiss();
+            }
         });
 
         card = new LinearLayout(a);
@@ -106,6 +111,7 @@ final class DossierDialog {
         if (negativeLabel != null) foot.addView(d.button(a, negativeLabel, false));
         if (positiveLabel != null) foot.addView(d.button(a, positiveLabel, true));
         if (foot.getChildCount() > 0) d.card.addView(foot);
+        d.foot = foot;
 
         FrameLayout.LayoutParams clp = new FrameLayout.LayoutParams(
                 (int) (a.getResources().getDisplayMetrics().widthPixels * 0.80f),
@@ -141,6 +147,26 @@ final class DossierDialog {
         return b;
     }
 
+    /** 第三个按钮（放在取消之前）。用于「连项目一起删 / 只删 APK / 取消」这类三段选择。 */
+    DossierDialog withNeutral(String label, final Runnable r) {
+        if (foot == null) return this;
+        TextView b = button(act, label, false);
+        b.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                dismiss();
+                if (r != null) r.run();
+            }
+        });
+        foot.addView(b, 0);
+        return this;
+    }
+
+    /** 关闭时回调（每次关闭都触发一次）。用于 CountDownLatch 这类"关掉就该继续"的流程。 */
+    /** false = 点遮罩不关闭（下载进度这类不能误关的弹窗）。 */
+    DossierDialog cancelable(boolean b) { this.cancelable = b; return this; }
+
+    DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
+
     DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
 
     DossierDialog onNegative(Runnable r) { this.onNegative = r; return this; }
@@ -157,6 +183,8 @@ final class DossierDialog {
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
 
+    boolean isShowing() { return veil.getParent() != null; }
+
     void dismiss() {
         if (veil.getParent() == null) return;
         // 关键：先让它不再吃触摸，再去淡出。
@@ -168,6 +196,11 @@ final class DossierDialog {
         card.setClickable(false);
         final ViewGroup parent = (ViewGroup) veil.getParent();
         if (parent != null) parent.removeView(veil);   // 立即摘除，不做淡出
+        Runnable cb = onDismissCb;
+        onDismissCb = null;                            // 只触发一次
+        if (cb != null) {
+            try { cb.run(); } catch (Throwable ignored) {}
+        }
     }
 
     private static int dp(Context c, float v) {

@@ -177,14 +177,7 @@ public class SettingsActivity extends Activity {
         input.setHint("npm 包名 或 https://…/market.json");
         input.setTextSize(13);
         input.setSingleLine(true);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("添加来源")
-                .setMessage("两种都行：\n"
-                        + "· npm 包名（如 @deepseek-ai/dsh-skill）：读取它的元数据与 README，\n"
-                        + "  转成技能——JS 实现在手机上没有运行时，只能迁移\"怎么用\"。\n"
-                        + "· Native 清单/目录 URL：按其声明的技能与 Python 工具安装，工具可直接用。")
-                .setView(input)
-                .setPositiveButton("导入", new DialogInterface.OnClickListener() {
+        final DialogInterface.OnClickListener pos = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         final String src = input.getText().toString().trim();
                         if (src.isEmpty()) return;
@@ -224,8 +217,17 @@ public class SettingsActivity extends Activity {
                             }
                         }).start();
                     }
+                };
+        DossierDialog.build(this, "添加来源", "IMPORT SOURCE",
+                formBody("两种都行：\n"
+                        + "· npm 包名（如 @deepseek-ai/dsh-skill）：读取它的元数据与 README，\n"
+                        + "  转成技能——JS 实现在手机上没有运行时，只能迁移\"怎么用\"。\n"
+                        + "· Native 清单/目录 URL：按其声明的技能与 Python 工具安装，工具可直接用。", input),
+                "取消", "导入")
+                .onPositive(new Runnable() {
+                    @Override public void run() { pos.onClick(null, 0); }
                 })
-                .setNegativeButton("取消", null)
+                .onNegative(null)
                 .show();
     }
 
@@ -235,17 +237,16 @@ public class SettingsActivity extends Activity {
         input.setHint("https://…/market.json（留空用内置目录）");
         input.setTextSize(13);
         input.setSingleLine(true);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("插件目录来源")
-                .setMessage("任何返回 Native 清单 JSON 的地址都能当目录。留空 = 用内置示例。")
-                .setView(input)
-                .setPositiveButton("保存并刷新", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "插件目录来源", "MARKET SOURCE",
+                formBody("任何返回 Native 清单 JSON 的地址都能当目录。留空 = 用内置示例。", input),
+                "取消", "保存并刷新")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         prefs.edit().putString("market_url", input.getText().toString().trim()).apply();
                         refreshMarket();
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -380,10 +381,7 @@ public class SettingsActivity extends Activity {
             }
         }
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(plugin.optString("name", id) + " 配置")
-                .setView(box)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+        final DialogInterface.OnClickListener pos = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int w) {
                         org.json.JSONObject out = new org.json.JSONObject();
                         for (int i = 0; i < keys.size(); i++) {
@@ -404,8 +402,13 @@ public class SettingsActivity extends Activity {
                         toast("已保存，新会话生效");
                         recreate();
                     }
+                };
+        DossierDialog.build(this, plugin.optString("name", id) + " 配置", "PLUGIN CONFIG",
+                box, "取消", "保存")
+                .onPositive(new Runnable() {
+                    @Override public void run() { pos.onClick(null, 0); }
                 })
-                .setNegativeButton("取消", null)
+                .onNegative(null)
                 .show();
     }
 
@@ -450,45 +453,49 @@ public class SettingsActivity extends Activity {
         }
         sb.append("\n来源：").append(Market.sourceLabel(this));
 
-        AlertDialog.Builder b = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(mp.optString("name", pid) + "  " + catVer)
-                .setMessage(sb.toString())
-                .setNegativeButton("关闭", null);
+        final String detailTitle = mp.optString("name", pid) + "  " + catVer;
+        final String detailBody = sb.toString();
         if (!installed || updatable) {
             final boolean desktop = Market.isDesktopEntry(mp);
-            b.setPositiveButton(updatable ? "更新" : (desktop ? "转换并安装（仅技能）" : "安装"),
-                    new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    if (desktop) {
-                        toast("正在从 npm 拉取并转换…");
-                        new Thread(new Runnable() {
-                            @Override public void run() {
-                                final String err = Market.convertDesktop(SettingsActivity.this, mp);
-                                runOnUiThread(new Runnable() {
+            DossierDialog.build(this, detailTitle, "PLUGIN DETAIL", msgBody(detailBody),
+                    "关闭", updatable ? "更新" : (desktop ? "转换并安装（仅技能）" : "安装"))
+                    .onNegative(null)
+                    .onPositive(new Runnable() {
+                        @Override public void run() {
+                            if (desktop) {
+                                toast("正在从 npm 拉取并转换…");
+                                new Thread(new Runnable() {
                                     @Override public void run() {
-                                        toast(err == null ? "已转换并安装（技能），新会话生效" : err);
-                                        recreate();
+                                        final String err = Market.convertDesktop(SettingsActivity.this, mp);
+                                        runOnUiThread(new Runnable() {
+                                            @Override public void run() {
+                                                toast(err == null ? "已转换并安装（技能），新会话生效" : err);
+                                                recreate();
+                                            }
+                                        });
                                     }
-                                });
+                                }).start();
+                            } else {
+                                Market.install(SettingsActivity.this, mp);
+                                toast("已安装，新会话生效");
+                                recreate();
                             }
-                        }).start();
-                    } else {
-                        Market.install(SettingsActivity.this, mp);
-                        toast("已安装，新会话生效");
-                        recreate();
-                    }
-                }
-            });
+                        }
+                    })
+                    .show();
         } else {
-            b.setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                @Override public void onClick(DialogInterface d, int w) {
-                    Market.uninstall(SettingsActivity.this, pid);
-                    toast("已卸载，新会话生效");
-                    recreate();
-                }
-            });
+            DossierDialog.build(this, detailTitle, "PLUGIN DETAIL", msgBody(detailBody),
+                    "关闭", "卸载")
+                    .onNegative(null)
+                    .onPositive(new Runnable() {
+                        @Override public void run() {
+                            Market.uninstall(SettingsActivity.this, pid);
+                            toast("已卸载，新会话生效");
+                            recreate();
+                        }
+                    })
+                    .show();
         }
-        b.show();
     }
 
 
@@ -599,40 +606,34 @@ public class SettingsActivity extends Activity {
 
         ScrollView sc = new ScrollView(this);
         sc.addView(box);
-        holder[0] = new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("编好的 App")
-                .setView(sc)
-                .setPositiveButton("关闭", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) { }
-                })
-                .create();
-        holder[0].show();
+        DossierDialog.build(this, "编好的 App", "BUILD OUTPUT", sc, "关闭", null)
+                .onNegative(null)
+                .show();
     }
 
     /** 删除前问一句：只删安装包，还是连项目一起删。 */
     private void confirmDeleteApk(final File apk, final AlertDialog listDialog) {
         final String name = Apks.projectName(apk);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("删除 " + name)
-                .setMessage("项目目录：" + apk.getParentFile().getAbsolutePath()
-                        + "\n\n只删安装包，还是连源码一起删？")
-                .setPositiveButton("连项目一起删", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "删除 " + name, "DELETE PROJECT",
+                msgBody("项目目录：" + apk.getParentFile().getAbsolutePath()
+                        + "\n\n只删安装包，还是连源码一起删？"), "取消", "连项目一起删")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         int n = Apks.deleteProject(apk);
                         toast("已删除项目 " + name + "（" + n + " 个文件）");
                         if (listDialog != null) listDialog.dismiss();
                         recreate();
                     }
                 })
-                .setNeutralButton("只删 APK", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                .withNeutral("只删 APK", new Runnable() {
+                    @Override public void run() {
                         boolean ok = apk.delete();
                         toast(ok ? ("已删除 " + apk.getName()) : "删除失败");
                         if (listDialog != null) listDialog.dismiss();
                         recreate();
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -677,27 +678,26 @@ public class SettingsActivity extends Activity {
         state.setPadding(0, (int) (8 * d), 0, 0);
         box.addView(state);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("Android shell（adb）")
-                .setView(box)
-                .setPositiveButton("连接", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
+        DossierDialog.build(this, "Android shell（adb）", "ADB OVER WIFI", box,
+                "关闭", "连接")
+                .onNegative(new Runnable() {
+                    @Override public void run() {
+                        AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
+                        recreate();
+                    }
+                })
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
                         toast(AdbCli.connect(SettingsActivity.this, host.getText().toString()));
                         recreate();
                     }
                 })
-                .setNeutralButton("配对", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
+                .withNeutral("配对", new Runnable() {
+                    @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
                         toast(AdbCli.pair(SettingsActivity.this, host.getText().toString().trim(),
                                 code.getText().toString().trim()));
-                    }
-                })
-                .setNegativeButton("关闭", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface dlg, int w) {
-                        AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
-                        recreate();
                     }
                 })
                 .show();
@@ -924,13 +924,14 @@ public class SettingsActivity extends Activity {
         final String cmd =
                 "adb shell settings put secure enabled_accessibility_services com.dshnative/com.dshnative.UiAgentService\n"
               + "adb shell settings put secure accessibility_enabled 1";
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("开启无障碍")
-                .setMessage("方法一：点「打开系统设置」→ 无障碍 → 已下载的服务 → DSH Native。\n"
+        DossierDialog.build(this, "开启无障碍", "ACCESSIBILITY",
+                msgBody("方法一：点「打开系统设置」→ 无障碍 → 已下载的服务 → DSH Native。\n"
                         + "华为可能要求按住音量上+下键 2 秒确认。\n\n"
-                        + "方法二（音量键坏了就用这个）：手机连电脑，跑这两条：\n\n" + cmd)
-                .setPositiveButton("复制 adb 命令", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                        + "方法二（音量键坏了就用这个）：手机连电脑，跑这两条：\n\n" + cmd),
+                "关闭", "复制 adb 命令")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         android.content.ClipboardManager cm = (android.content.ClipboardManager)
                                 getSystemService(CLIPBOARD_SERVICE);
                         if (cm != null) {
@@ -939,12 +940,11 @@ public class SettingsActivity extends Activity {
                         }
                     }
                 })
-                .setNeutralButton("打开系统设置", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+                .withNeutral("打开系统设置", new Runnable() {
+                    @Override public void run() {
                         Compat.openAccessibility(SettingsActivity.this);
                     }
                 })
-                .setNegativeButton("关闭", null)
                 .show();
     }
     @Override
@@ -1036,11 +1036,71 @@ public class SettingsActivity extends Activity {
         int pad = dp2(16);
         sv.setPadding(pad, pad, pad, pad);
         sv.addView(tv);
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("诊断信息")
-                .setView(sv)
-                .setPositiveButton("关闭", null)
+        DossierDialog.build(this, "诊断信息", "DIAGNOSTICS", sv, "关闭", null)
+                .onNegative(null)
                 .show();
+    }
+
+    /** 弹窗里那段灰色说明文字。 */
+    private android.widget.TextView msgBody(String text) {
+        android.widget.TextView v = new android.widget.TextView(this);
+        v.setText(text);
+        v.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        v.setTextColor(0xFF8A8A8E);
+        v.setLineSpacing(dp2(3), 1f);
+        return v;
+    }
+
+    /** 档案板编号菜单。 */
+    private android.widget.LinearLayout dlgMenu(String[] items,
+            final android.content.DialogInterface.OnClickListener l, final DossierDialog[] ref) {
+        android.widget.LinearLayout list = new android.widget.LinearLayout(this);
+        list.setOrientation(android.widget.LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            android.widget.LinearLayout row = new android.widget.LinearLayout(this);
+            row.setOrientation(android.widget.LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp2(13), 0, dp2(13));
+            android.widget.TextView no = new android.widget.TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(0xFFA9A9AD);
+            no.setPadding(0, 0, dp2(12), 0);
+            row.addView(no);
+            android.widget.TextView label = new android.widget.TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(0xFF1B1B1C);
+            row.addView(label);
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (ref[0] != null) ref[0].dismiss();
+                    l.onClick(null, idx);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new android.widget.LinearLayout.LayoutParams(
+                        android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                        Math.max(1, (int) (0.7f * getResources().getDisplayMetrics().density))));
+            }
+        }
+        return list;
+    }
+
+    /** 说明文字 + 输入控件。 */
+    private android.widget.LinearLayout formBody(String msg, View field) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        if (msg != null && !msg.isEmpty()) box.addView(msgBody(msg));
+        if (field != null) box.addView(field, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT,
+                android.widget.LinearLayout.LayoutParams.WRAP_CONTENT));
+        return box;
     }
 
     private int dp2(int v) {
@@ -1126,18 +1186,18 @@ public class SettingsActivity extends Activity {
             });
             nativeRow.setOnLongClickListener(new View.OnLongClickListener() {
                 @Override public boolean onLongClick(View v) {
-                    new AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                            .setTitle("卸载 " + np.optString("name", nid))
-                            .setMessage("会删除这个插件的清单与技能，不可恢复。")
-                            .setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                                @Override public void onClick(DialogInterface d, int w) {
-                                    Market.uninstall(SettingsActivity.this, nid);
-                                    toast("已卸载");
-                                    recreate();
-                                }
-                            })
-                            .setNegativeButton("取消", null)
-                            .show();
+                    DossierDialog dn = DossierDialog.build(SettingsActivity.this,
+                            "卸载 " + np.optString("name", nid), "UNINSTALL",
+                            msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
+                    dn.onNegative(null);
+                    dn.onPositive(new Runnable() {
+                        @Override public void run() {
+                            Market.uninstall(SettingsActivity.this, nid);
+                            toast("已卸载");
+                            recreate();
+                        }
+                    });
+                    dn.show();
                     return true;
                 }
             });
@@ -1157,18 +1217,18 @@ public class SettingsActivity extends Activity {
                         });
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {
-                        new AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                                .setTitle("卸载 " + p.name + " ?")
-                                .setMessage("插件文件会从 plugins/ 里删掉。")
-                                .setPositiveButton("卸载", new DialogInterface.OnClickListener() {
-                                    @Override public void onClick(DialogInterface d, int w) {
-                                        Plugin.uninstall(SettingsActivity.this, p.id);
-                                        toast("已卸载，开新会话生效");
-                                        build();
-                                    }
-                                })
-                                .setNegativeButton("取消", null)
-                                .show();
+                        DossierDialog dl = DossierDialog.build(SettingsActivity.this,
+                                "卸载 " + p.name + " ?", "UNINSTALL",
+                                msgBody("插件文件会从 plugins/ 里删掉。"), "取消", "卸载");
+                        dl.onNegative(null);
+                        dl.onPositive(new Runnable() {
+                            @Override public void run() {
+                                Plugin.uninstall(SettingsActivity.this, p.id);
+                                toast("已卸载，开新会话生效");
+                                build();
+                            }
+                        });
+                        dl.show();
                         return true;
                     }
                 });
@@ -1209,17 +1269,20 @@ public class SettingsActivity extends Activity {
                         };
                         String[] labels = new String[choices.length];
                         for (int i = 0; i < choices.length; i++) labels[i] = choices[i][0];
-                        new android.app.AlertDialog.Builder(SettingsActivity.this, R.style.DshDialog)
-                                .setTitle("Python 包索引")
-                                .setItems(labels, new android.content.DialogInterface.OnClickListener() {
-                                    @Override public void onClick(android.content.DialogInterface d, int which) {
-                                        getSharedPreferences("dshnative", MODE_PRIVATE).edit()
-                                                .putString("py_index", choices[which][1]).apply();
-                                        toast("已设为 " + choices[which][0]);
-                                        build();
-                                    }
-                                })
-                                .show();
+                        android.content.DialogInterface.OnClickListener pyl =
+                                new android.content.DialogInterface.OnClickListener() {
+                            @Override public void onClick(android.content.DialogInterface d, int which) {
+                                getSharedPreferences("dshnative", MODE_PRIVATE).edit()
+                                        .putString("py_index", choices[which][1]).apply();
+                                toast("已设为 " + choices[which][0]);
+                                build();
+                            }
+                        };
+                        final DossierDialog[] pyref = new DossierDialog[1];
+                        pyref[0] = DossierDialog.build(SettingsActivity.this, "Python 包索引", "PIP INDEX",
+                                dlgMenu(labels, pyl, pyref), "取消", null);
+                        pyref[0].onNegative(null);
+                        pyref[0].show();
                     }
                 });
 
@@ -1540,11 +1603,10 @@ public class SettingsActivity extends Activity {
         etUrl.setHint("http://host:port/mcp");
         box.addView(etName);
         box.addView(etUrl);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("添加 MCP server")
-                .setView(box)
-                .setPositiveButton("添加", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "添加 MCP server", "NEW MCP SERVER", box, "取消", "添加")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         String n = etName.getText().toString().trim();
                         String u = etUrl.getText().toString().trim();
                         if (n.isEmpty() || u.isEmpty()) { toast("名字和地址都要填"); return; }
@@ -1552,7 +1614,7 @@ public class SettingsActivity extends Activity {
                         build();
                     }
                 })
-                .setNegativeButton("取消", null).show();
+                .show();
     }
 
     private void askSchedule() {
@@ -1571,11 +1633,10 @@ public class SettingsActivity extends Activity {
         box.addView(etName);
         box.addView(etPrompt);
         box.addView(etMin);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("新建定时任务")
-                .setView(box)
-                .setPositiveButton("创建", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        DossierDialog.build(this, "新建定时任务", "NEW SCHEDULE", box, "取消", "创建")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         String n = etName.getText().toString().trim();
                         String p = etPrompt.getText().toString().trim();
                         int m;
@@ -1585,7 +1646,7 @@ public class SettingsActivity extends Activity {
                         build();
                     }
                 })
-                .setNegativeButton("取消", null).show();
+                .show();
     }
 
     private void toast(String s) {

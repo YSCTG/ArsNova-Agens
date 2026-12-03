@@ -57,6 +57,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private DossierDialog menuRef;
     private DossierDialog searchDlg;
+    private DossierDialog currentOverlay;
     private android.widget.FrameLayout rootFrame;
     private LinearLayout ctxTicks;
     private TextView headerTitle;
@@ -2933,9 +2934,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 "仅 app（不碰界面）",
                 "全部开放（含 root/ADB）"
         };
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("权限范围")
-                .setItems(items, new DialogInterface.OnClickListener() {
+        DialogInterface.OnClickListener tl = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         if (which == 0) { setRoot(false); toast("已切到完全权限（app + 无障碍）"); }
                         else if (which == 1) { toast("无障碍开关在系统设置里，这里只切 root"); }
@@ -2943,8 +2942,12 @@ public class MainActivity extends Activity implements Agent.Listener {
                         if (chipTier != null) chipTier.setText(tierLabel() + " ▾");
                         agent = null;
                     }
-                })
-                .show();
+                };
+        final DossierDialog[] tref = new DossierDialog[1];
+        tref[0] = DossierDialog.build(this, "权限范围", "ACCESS TIER",
+                dossierMenu(items, tl, tref), "取消", null);
+        tref[0].onNegative(null);
+        tref[0].show();
     }
 
     /** 把这一轮的统计记到会话上，切会话/重启后还能还原。传 -1 表示该项本轮没有数据。 */
@@ -3968,16 +3971,18 @@ public class MainActivity extends Activity implements Agent.Listener {
     /** 长按工作区：重命名 / 删除。 */
     private void workspaceMenu(final Workspaces.W w) {
         String[] items = {"重命名", "删除（会话保留在列表里）"};
-        new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(w.name)
-                .setItems(items, new android.content.DialogInterface.OnClickListener() {
+        android.content.DialogInterface.OnClickListener wl =
+                new android.content.DialogInterface.OnClickListener() {
                     @Override public void onClick(android.content.DialogInterface d, int which) {
                         if (which == 0) promptRenameWorkspace(w);
                         else confirmDeleteWorkspace(w);
                     }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+                };
+        final DossierDialog[] wref = new DossierDialog[1];
+        wref[0] = DossierDialog.build(this, w.name, "WORKSPACE",
+                dossierMenu(items, wl, wref), "取消", null);
+        wref[0].onNegative(null);
+        wref[0].show();
     }
 
     private void promptRenameWorkspace(final Workspaces.W w) {
@@ -4027,14 +4032,14 @@ public class MainActivity extends Activity implements Agent.Listener {
         showPanelDialog(panel);
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
             }
         });
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
                 String name = input.getText().toString().trim();
                 if (name.isEmpty()) { toast("名字不能为空"); return; }
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
                 Workspaces.rename(MainActivity.this, w.id, name);
                 if (chipWs != null) {
                     chipWs.setText(Workspaces.current(MainActivity.this).name + " ▾");
@@ -4070,15 +4075,9 @@ public class MainActivity extends Activity implements Agent.Listener {
      * 所以一律自绘：面板自己带标题、内容、按钮。
      */
     private void showPanelDialog(View panel) {
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setView(panel).create();
-        currentDialog = dlg;          // 按钮要用它来关闭；忘了这行就"点了不关"
-        dlg.show();
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.88f);
-            dlg.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        // 面板自己带标题/内容/按钮，这里只借覆盖层的外壳
+        currentOverlay = DossierDialog.build(this, "", "", panel, null, null);
+        currentOverlay.show();
     }
 
     /** 标题 + 说明 + [取消][确认] 的面板。 */
@@ -4125,12 +4124,12 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
             }
         });
         ok.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (currentDialog != null) currentDialog.dismiss();
+                if (currentOverlay != null) currentOverlay.dismiss();
                 onOk.run();
             }
         });
@@ -4215,14 +4214,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         buttons.addView(ok);
         panel.addView(buttons);
 
-        final android.app.AlertDialog dlg = new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                .setView(panel).create();
+        final DossierDialog dlg = DossierDialog.build(this, "", "", panel, null, null);
         dlg.show();
-        if (dlg.getWindow() != null) {
-            dlg.getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.9f);
-            dlg.getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        currentOverlay = dlg;
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { dlg.dismiss(); }
         });
@@ -4294,7 +4288,7 @@ public class MainActivity extends Activity implements Agent.Listener {
         buttons.addView(ok);
         panel.addView(buttons);
 
-        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
+        final DossierDialog[] holder = new DossierDialog[1];
 
         final Runnable render = new Runnable() {
             @Override public void run() {
@@ -4325,13 +4319,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         };
         render.run();
 
-        holder[0] = new android.app.AlertDialog.Builder(this, R.style.DshDialog).setView(panel).create();
+        holder[0] = DossierDialog.build(this, "", "", panel, null, null);
         holder[0].show();
-        if (holder[0].getWindow() != null) {
-            holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.92f);
-            holder[0].getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        currentOverlay = holder[0];
         cancel.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) { holder[0].dismiss(); }
         });
@@ -4520,11 +4510,59 @@ public class MainActivity extends Activity implements Agent.Listener {
 
     private void showAudit() {
         int n = Policy.Audit.count(getFilesDir());
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("审计")
-                .setMessage(n + " 条记录（append-only + hash 链）\n文件：files/audit.log")
-                .setPositiveButton("好", null)
+        TextView abody = new TextView(this);
+        abody.setText(n + " 条记录（append-only + hash 链）\n文件：files/audit.log");
+        abody.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        abody.setTextColor(getColor(R.color.label_secondary));
+        abody.setLineSpacing(dp(3), 1f);
+        DossierDialog.build(this, "审计", "AUDIT", abody, "好", null)
+                .onNegative(null)
                 .show();
+    }
+
+
+    /** 档案板编号菜单：点行先关弹窗再回调。 */
+    private LinearLayout dossierMenu(String[] items,
+                                     final android.content.DialogInterface.OnClickListener l,
+                                     final DossierDialog[] ref) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(13), 0, dp(13));
+
+            TextView no = new TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(getColor(R.color.label_caption));
+            no.setPadding(0, 0, dp(12), 0);
+            row.addView(no);
+
+            TextView label = new TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(getColor(R.color.label_primary));
+            row.addView(label);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (ref[0] != null) ref[0].dismiss();
+                    l.onClick(null, idx);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+            }
+        }
+        return list;
     }
 
     private void askKey() {
@@ -4559,22 +4597,20 @@ public class MainActivity extends Activity implements Agent.Listener {
         box.addView(howTo);
         box.addView(etBase);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("API key")
-                .setMessage("base URL 留空即用官方地址。")
-                .setView(box)
-                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        String k = etKey.getText().toString().trim();
-                        Secret.put(prefs, k);
-                        prefs.edit()
-                                .putString("base_url", etBase.getText().toString().trim())
-                                .apply();
-                        refreshMeta();
-                    }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        // 档案板覆盖层：细线输入 + 描边按钮，和其他弹窗同一套
+        final DossierDialog kdlg = DossierDialog.build(this, "API Key", "API KEY", box, "取消", "保存");
+        kdlg.onNegative(null);
+        kdlg.onPositive(new Runnable() {
+            @Override public void run() {
+                String k = etKey.getText().toString().trim();
+                Secret.put(prefs, k);
+                prefs.edit()
+                        .putString("base_url", etBase.getText().toString().trim())
+                        .apply();
+                refreshMeta();
+            }
+        });
+        kdlg.show();
     }
 
     // ---------------- Agent.Listener ----------------
@@ -4586,13 +4622,8 @@ public class MainActivity extends Activity implements Agent.Listener {
      * 这版按界面语言重画：进度条 + 每项一个状态圆点 + 完成项划掉、进行项用强调色。
      */
     private void showTodoSheet() {
-        AlertDialog d = TodoSheet.build(this, session == null ? "" : session.id);
-        if (d == null) {
-            toast("当前没有待办");
-            return;
-        }
-        currentDialog = d;
-        d.show();
+        // TodoSheet 现在自己 show（覆盖层），这里只负责调用
+        TodoSheet.build(this, session == null ? "" : session.id);
     }
 
     /** 把「生成进度」和「待办进度」合成一行，空着就整行隐藏。 */
@@ -4936,7 +4967,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                         @Override public void onClick(View v) {
                             if (!multi) {
                                 picked[0] = options[idx];
-                                if (currentDialog != null) currentDialog.dismiss();
+                                if (currentOverlay != null) currentOverlay.dismiss();
                                 latch.countDown();
                                 return;
                             }
@@ -4970,26 +5001,22 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 sb.append(options[i]);
                             }
                             picked[0] = sb.toString();
-                            if (currentDialog != null) currentDialog.dismiss();
+                            if (currentOverlay != null) currentOverlay.dismiss();
                             latch.countDown();
                         }
                     });
                     box.addView(ok);
                 }
 
-                currentDialog = new AlertDialog.Builder(MainActivity.this, R.style.DshDialog)
-                        .setView(box)
-                        .setNegativeButton(multi ? "取消" : "关闭", null)
-                        .setOnDismissListener(new android.content.DialogInterface.OnDismissListener() {
-                            @Override public void onDismiss(android.content.DialogInterface d) {
-                                latch.countDown();
-                            }
-                        })
-                        .create();
-                currentDialog.show();
-                try {
-                    currentDialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-                } catch (Exception ignored) {}
+                DossierDialog sd = DossierDialog.build(MainActivity.this,
+                        multi ? "请选择" : "请确认", multi ? "SELECT" : "CONFIRM",
+                        box, multi ? "取消" : "关闭", null);
+                sd.onNegative(null);
+                sd.onDismiss(new Runnable() {
+                    @Override public void run() { latch.countDown(); }
+                });
+                sd.show();
+                currentOverlay = sd;
             }
         });
 
@@ -5041,25 +5068,19 @@ public class MainActivity extends Activity implements Agent.Listener {
                 card.addView(sc, new LinearLayout.LayoutParams(0,
                         LinearLayout.LayoutParams.MATCH_PARENT, 1f));
 
-                currentDialog = new AlertDialog.Builder(MainActivity.this, R.style.DshDialog)
-                        .setView(box)
-                        .setPositiveButton("按计划执行", new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface d, int w) {
-                                ok[0] = true;
-                                latch.countDown();
-                            }
-                        })
-                        .setNegativeButton("再想想", null)
-                        .setOnDismissListener(new DialogInterface.OnDismissListener() {
-                            @Override public void onDismiss(DialogInterface d) {
-                                latch.countDown();
-                            }
-                        })
-                        .create();
-                currentDialog.show();
-                try {
-                    currentDialog.getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-                } catch (Exception ignored) {}
+                DossierDialog cd = DossierDialog.build(MainActivity.this, title, "PLAN",
+                        box, "再想想", "按计划执行");
+                cd.onPositive(new Runnable() {
+                    @Override public void run() {
+                        ok[0] = true;
+                    }
+                });
+                // 关掉（无论哪个按钮、还是点遮罩）就放行，和原来的 onDismiss 等价
+                cd.onDismiss(new Runnable() {
+                    @Override public void run() { latch.countDown(); }
+                });
+                cd.show();
+                currentOverlay = cd;
             }
         });
         try { latch.await(180, TimeUnit.SECONDS); } catch (InterruptedException ignored) {}

@@ -68,17 +68,16 @@ public final class UpdateFlow {
         box.addView(bar, blp);
         box.addView(pct);
 
-        final AlertDialog dlg = new AlertDialog.Builder(a, R.style.DshDialog)
-                .setTitle("更新 " + info.tag)
-                .setView(box)
-                .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        Updater.cancelRequested = true;
-                        toast(a, "已取消下载");
-                    }
-                })
-                .setCancelable(false)
-                .show();
+        final DossierDialog dlg = DossierDialog.build(a, "更新 " + info.tag, "UPDATING",
+                box, "取消", null);
+        dlg.cancelable(false);      // 下载中不许点遮罩误关
+        dlg.onNegative(new Runnable() {
+            @Override public void run() {
+                Updater.cancelRequested = true;
+                toast(a, "已取消下载");
+            }
+        });
+        dlg.show();
 
         new Thread(new Runnable() {
             @Override public void run() {
@@ -142,7 +141,7 @@ public final class UpdateFlow {
         }).start();
     }
 
-    private static void dismiss(AlertDialog d) {
+    private static void dismiss(DossierDialog d) {
         try { if (d != null && d.isShowing()) d.dismiss(); } catch (Throwable ignored) {}
     }
 }

@@ -302,9 +302,7 @@ public class FilesActivity extends Activity {
         items.add("复制路径");
         final String[] arr = items.toArray(new String[0]);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(f.getName())
-                .setItems(arr, new DialogInterface.OnClickListener() {
+        DialogInterface.OnClickListener li = new DialogInterface.OnClickListener() {
                     @Override public void onClick(DialogInterface d, int which) {
                         String what = arr[which];
                         if ("安装".equals(what)) {
@@ -323,9 +321,56 @@ public class FilesActivity extends Activity {
                             copyPath(f);
                         }
                     }
-                })
-                .setNegativeButton("取消", null)
-                .show();
+        };
+        final DossierDialog[] ref = new DossierDialog[1];
+        ref[0] = DossierDialog.build(this, f.getName(), "FILE ACTIONS",
+                dlgList(arr, li, ref), "取消", null);
+        ref[0].onNegative(null);
+        ref[0].show();
+    }
+
+
+    /** 档案板菜单：编号 + 名称 + 发丝线，点后关闭并回调。 */
+    private LinearLayout dlgList(String[] items, final android.content.DialogInterface.OnClickListener l,
+                                 final DossierDialog[] ref) {
+        LinearLayout list = new LinearLayout(this);
+        list.setOrientation(LinearLayout.VERTICAL);
+        for (int i = 0; i < items.length; i++) {
+            final int idx = i;
+            LinearLayout row = new LinearLayout(this);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(android.view.Gravity.CENTER_VERTICAL);
+            row.setPadding(0, dp(13), 0, dp(13));
+
+            android.widget.TextView no = new android.widget.TextView(this);
+            no.setText(String.format(java.util.Locale.US, "%02d", i + 1));
+            no.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            no.setTypeface(android.graphics.Typeface.MONOSPACE);
+            no.setTextColor(0xFFA9A9AD);
+            no.setPadding(0, 0, dp(12), 0);
+            row.addView(no);
+
+            android.widget.TextView label = new android.widget.TextView(this);
+            label.setText(items[i]);
+            label.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            label.setTextColor(0xFF1B1B1C);
+            row.addView(label);
+
+            row.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (ref[0] != null) ref[0].dismiss();
+                    l.onClick(null, idx);
+                }
+            });
+            list.addView(row);
+            if (i < items.length - 1) {
+                View hair = new View(this);
+                hair.setBackgroundColor(0x14000000);
+                list.addView(hair, new LinearLayout.LayoutParams(
+                        ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(0.7f))));
+            }
+        }
+        return list;
     }
 
     /** 交给系统：任何类型的文件都能试一次（APK 会走安装器）。 */
@@ -350,20 +395,21 @@ public class FilesActivity extends Activity {
         box.setPadding(dp(20), dp(6), dp(20), dp(0));
         box.addView(et);
 
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("重命名")
-                .setView(box)
-                .setPositiveButton("确定", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
-                        String name = et.getText().toString().trim();
-                        if (name.isEmpty() || name.contains("/")) { toast("名字不合法"); return; }
-                        File dst = new File(f.getParentFile(), name);
-                        if (dst.exists()) { toast("已经有同名文件"); return; }
-                        if (f.renameTo(dst)) { toast("已重命名"); open(current); }
-                        else toast("重命名失败（权限或跨分区）");
-                    }
+        DialogInterface.OnClickListener lis = new DialogInterface.OnClickListener() {
+            @Override public void onClick(DialogInterface d, int w) {
+                String name = et.getText().toString().trim();
+                if (name.isEmpty() || name.contains("/")) { toast("名字不合法"); return; }
+                File dst = new File(f.getParentFile(), name);
+                if (dst.exists()) { toast("已经有同名文件"); return; }
+                if (f.renameTo(dst)) { toast("已重命名"); open(current); }
+                else toast("重命名失败（权限或跨分区）");
+            }
+        };
+        DossierDialog.build(this, "重命名", "RENAME", box, "取消", "确定")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() { lis.onClick(null, 0); }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -372,16 +418,19 @@ public class FilesActivity extends Activity {
         String msg = f.isDirectory()
                 ? (count == 0 ? "空目录，可以直接删。" : "这个目录里还有 " + count + " 项，会一起删掉，不能恢复。")
                 : humanSize(f.length()) + "，删掉不能恢复。";
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle("删除 " + f.getName() + " ?")
-                .setMessage(msg)
-                .setPositiveButton("删除", new DialogInterface.OnClickListener() {
-                    @Override public void onClick(DialogInterface d, int w) {
+        TextView body = new TextView(this);
+        body.setText(msg);
+        body.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+        body.setTextColor(0xFF8A8A8E);
+        body.setLineSpacing(dp(3), 1f);
+        DossierDialog.build(this, "删除「" + f.getName() + "」", "DELETE", body, "取消", "删除")
+                .onNegative(null)
+                .onPositive(new Runnable() {
+                    @Override public void run() {
                         if (erase(f)) { toast("已删除"); open(current); }
                         else toast("删除失败（权限不足？）");
                     }
                 })
-                .setNegativeButton("取消", null)
                 .show();
     }
 
@@ -424,14 +473,10 @@ public class FilesActivity extends Activity {
             if (rendered != null) {
                 ScrollView wrap = new ScrollView(this);
                 wrap.addView(rendered);
-                new AlertDialog.Builder(this, R.style.DshDialog)
-                        .setTitle(f.getName())
-                        .setView(wrap)
-                        .setNegativeButton("关闭", null)
-                        .setNeutralButton("用其他应用打开", new DialogInterface.OnClickListener() {
-                            @Override public void onClick(DialogInterface d, int w) {
-                                openWith(f);
-                            }
+                DossierDialog.build(this, f.getName(), "PREVIEW", wrap, "关闭", "用其他应用打开")
+                        .onNegative(null)
+                        .onPositive(new Runnable() {
+                            @Override public void run() { openWith(f); }
                         })
                         .show();
                 return;
@@ -444,10 +489,8 @@ public class FilesActivity extends Activity {
             if (iv.getDrawable() == null) { toast("这张图打不开"); return; }
             ScrollView sv = new ScrollView(this);
             sv.addView(iv);
-            new AlertDialog.Builder(this, R.style.DshDialog)
-                    .setTitle(f.getName())
-                    .setView(sv)
-                    .setNegativeButton("关闭", null)
+            DossierDialog.build(this, f.getName(), "PREVIEW", sv, "关闭", null)
+                    .onNegative(null)
                     .show();
             return;
         }
@@ -475,10 +518,8 @@ public class FilesActivity extends Activity {
         tv.setPadding(dp(20), dp(10), dp(20), dp(10));
         ScrollView sv = new ScrollView(this);
         sv.addView(tv);
-        new AlertDialog.Builder(this, R.style.DshDialog)
-                .setTitle(f.getName())
-                .setView(sv)
-                .setNegativeButton("关闭", null)
+        DossierDialog.build(this, f.getName(), "PREVIEW", sv, "关闭", null)
+                .onNegative(null)
                 .show();
     }
 }
