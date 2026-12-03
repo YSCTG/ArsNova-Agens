@@ -3716,9 +3716,31 @@ public class MainActivity extends Activity implements Agent.Listener {
         }
     };
 
+
+    /** 侧栏行依次落下：每行 14ms，最多叠 12 行，再多就一起出现。 */
+    private void staggerDrawer() {
+        if (drawerBody == null) return;
+        drawerBody.postDelayed(new Runnable() {
+            @Override public void run() {
+                int n = Math.min(drawerBody.getChildCount(), 12);
+                for (int i = 0; i < n; i++) {
+                    View v = drawerBody.getChildAt(i);
+                    v.setAlpha(0f);
+                    v.setTranslationY(dp(10));
+                    v.animate().alpha(1f).translationY(0f)
+                            .setStartDelay(i * 14L)
+                            .setDuration(Skin.T_FADE)
+                            .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f))
+                            .start();
+                }
+            }
+        }, 20);
+    }
+
     private void refreshDrawer() {
         if (drawerBody == null) return;
         drawerBody.removeAllViews();
+        staggerDrawer();
 
         drawerBody.addView(newSessionButton());
 
