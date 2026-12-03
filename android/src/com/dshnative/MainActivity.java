@@ -3372,22 +3372,16 @@ public class MainActivity extends Activity implements Agent.Listener {
     private void exportSession(final Session s) {
         try {
             final java.io.File md = SessionExport.write(this, s);
-            new android.app.AlertDialog.Builder(this, R.style.DshDialog)
-                    .setTitle("已导出")
-                    .setMessage(md.getAbsolutePath())
-                    .setPositiveButton("分享", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
-                            String err = SessionExport.share(MainActivity.this, md);
-                            if (err != null) toast(err);
-                        }
-                    })
-                    .setNeutralButton("在文件里看", new android.content.DialogInterface.OnClickListener() {
-                        @Override public void onClick(android.content.DialogInterface d, int w) {
-                            startActivity(new android.content.Intent(MainActivity.this, FilesActivity.class));
-                        }
-                    })
-                    .setNegativeButton("关闭", null)
+            {
+            TextView path = new TextView(this);
+            path.setText(md.getAbsolutePath());
+            path.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10f);
+            path.setTypeface(android.graphics.Typeface.MONOSPACE);
+            path.setTextColor(getColor(R.color.label_secondary));
+            DossierDialog.build(this, "已导出", "EXPORTED", path, "知道了", null)
+                    .onNegative(null)
                     .show();
+        }
         } catch (Throwable t) {
             toast("导出失败：" + t.getMessage());
         }
