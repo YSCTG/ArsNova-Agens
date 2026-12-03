@@ -60,18 +60,29 @@ public final class ToolCard {
         LinearLayout card = new LinearLayout(a);
         card.setOrientation(LinearLayout.HORIZONTAL);
         card.setGravity(Gravity.CENTER_VERTICAL);
-        card.setPadding(0, dp(a, 4), dp(a, 6), dp(a, 4));
+        card.setPadding(0, dp(a, 3), dp(a, 6), dp(a, 3));
+
+        // 状态竖线：运行中橙、结束后墨 20%。读作"日志左侧的状态栏"。
+        android.view.View tick = new android.view.View(a);
+        tick.setBackgroundColor(done ? 0x33000000 : 0xFFE46F24);
+        LinearLayout.LayoutParams tickLp = new LinearLayout.LayoutParams(
+                Math.max(2, dp(a, 2)), dp(a, 16));
+        tickLp.rightMargin = dp(a, 10);
+        card.addView(tick, tickLp);
 
         TextView nm = new TextView(a);
         boolean hasDetail = detail != null && !detail.trim().isEmpty();
         nm.setText((done ? "› " : "▾ ") + label + (hasDetail ? " ·" : ""));
-        nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        nm.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        nm.setTypeface(android.graphics.Typeface.MONOSPACE);
+        nm.setLetterSpacing(0.04f);
         nm.setTextColor(colorFor(a, style, done));
         card.addView(nm);
 
         TextView dt = new TextView(a);
         dt.setText(detail == null ? "" : detail);
-        dt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        dt.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        dt.setTypeface(android.graphics.Typeface.MONOSPACE);
         dt.setTextColor(a.getColor(R.color.label_tertiary));
         dt.setSingleLine(true);
         dt.setEllipsize(android.text.TextUtils.TruncateAt.MIDDLE);

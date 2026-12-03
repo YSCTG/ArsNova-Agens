@@ -1530,6 +1530,23 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
+
+        // 助手回复：橙色起始线 + 等宽落款，读作"档案条目"
+        LinearLayout cap = new LinearLayout(this);
+        cap.setOrientation(LinearLayout.HORIZONTAL);
+        cap.setGravity(Gravity.CENTER_VERTICAL);
+        cap.setPadding(0, 0, 0, dp(6));
+
+        View capRule = new View(this);
+        capRule.setBackgroundColor(Skin.ACCENT);
+        cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(2)), dp(12)));
+
+        TextView capText = Skin.mono(this, "DSH · OUTPUT");
+        capText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        capText.setPadding(dp(8), 0, 0, 0);
+        cap.addView(capText);
+        box.addView(cap);
+
         box.addView(assistantView);
         assistantBox = box;
         addView(box);
