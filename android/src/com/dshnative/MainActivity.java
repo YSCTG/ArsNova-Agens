@@ -55,7 +55,8 @@ public class MainActivity extends Activity implements Agent.Listener {
     private EditText input;
     private TextView sendBtn;
 
-    private android.app.Dialog menuDlg;
+    private DossierDialog menuRef;
+    private DossierDialog searchDlg;
     private android.widget.FrameLayout rootFrame;
     private LinearLayout ctxTicks;
     private TextView headerTitle;
@@ -3034,21 +3035,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 .setView(box)
                 .setNegativeButton("关闭", null)
                 .create();
-        holder[0].show();
-        // 系统默认对话框是白底，和深色界面割裂
-        try {
-            holder[0].getWindow().setBackgroundDrawableResource(R.drawable.bg_sheet);
-        } catch (Exception ignored) {}
-        // 华为的 AlertDialog 按钮不吃 alertDialogTheme 的 colorAccent，直接改一次
-        try {
-            android.widget.Button b = holder[0].getButton(AlertDialog.BUTTON_NEGATIVE);
-            if (b != null) {
-                b.setTextColor(getColor(R.color.accent));
-                b.setTypeface(android.graphics.Typeface.MONOSPACE);
-                b.setLetterSpacing(0.14f);
-                b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            }
-        } catch (Throwable ignored) {}
+
     }
 
     private void setRoot(boolean r) {
@@ -3357,7 +3344,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    menuDlg.dismiss();
+                    if (menuRef != null) menuRef.dismiss();
                     if (act == 0) togglePin(s);
                     else if (act == 1) exportSession(s);
                     else confirmDeleteSession(s);
@@ -3378,7 +3365,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 "SESSION ACTIONS", list, "取消", null);
         dlg.onNegative(null);
         dlg.show();
-        menuDlg = dlg.raw();
+        menuRef = dlg;
     }
 
     /** 导出成 Markdown，落盘后给出路径与分享入口。 */
@@ -3430,59 +3417,18 @@ public class MainActivity extends Activity implements Agent.Listener {
 
         final LinearLayout results = new LinearLayout(this);
         results.setOrientation(LinearLayout.VERTICAL);
-        ScrollView sc = new ScrollView(this);
+        final ScrollView sc = new ScrollView(this);
         sc.addView(results);
+        sc.setVisibility(View.GONE);   // 没有结果就不占高度，避免卡片里一大片空白
         box.addView(sc, new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, dp(360)));
 
-        // 平台 AlertDialog 的按钮在 EMUI 上改不动颜色，这里自建：标题区 + 内容 + 描边关闭
-        final android.app.Dialog dlg = new android.app.Dialog(this,
-                android.R.style.Theme_DeviceDefault_NoActionBar);
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(getColor(R.color.bg_base));
-        page.setPadding(dp(22), dp(28), dp(22), dp(18));
-
-        TextView tZh = new TextView(this);
-        tZh.setText("搜索会话");
-        tZh.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        tZh.setLetterSpacing(0.1f);
-        tZh.setTextColor(getColor(R.color.label_primary));
-        page.addView(tZh);
-
-        TextView tEn = new TextView(this);
-        tEn.setText("SEARCH SESSIONS");
-        tEn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
-        tEn.setTypeface(android.graphics.Typeface.MONOSPACE);
-        tEn.setLetterSpacing(0.26f);
-        tEn.setTextColor(getColor(R.color.label_caption));
-        tEn.setPadding(0, dp(4), 0, dp(10));
-        page.addView(tEn);
-
-        page.addView(box, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
-
-        TextView close = new TextView(this);
-        close.setText("关闭  CLOSE");
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        close.setTypeface(android.graphics.Typeface.MONOSPACE);
-        close.setLetterSpacing(0.16f);
-        close.setTextColor(getColor(R.color.label_primary));
-        close.setPadding(dp(16), dp(10), dp(16), dp(10));
-        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-        gd.setColor(0x00000000);
-        gd.setStroke(dp(1), getColor(R.color.label_primary));
-        close.setBackground(gd);
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { dlg.dismiss(); }
-        });
-        LinearLayout foot = new LinearLayout(this);
-        foot.setGravity(Gravity.END);
-        foot.setPadding(0, dp(10), 0, 0);
-        foot.addView(close);
-        page.addView(foot);
-
-        dlg.setContentView(page);
+        // 统一走 DossierDialog 覆盖层：同抬头、同描边按钮、同进出场
+        final DossierDialog sdlg = DossierDialog.build(this, "搜索会话", "SEARCH SESSIONS",
+                box, "关闭", null);
+        sdlg.onNegative(null);
+        sdlg.show();
+        searchDlg = sdlg;
 
         input.addTextChangedListener(new android.text.TextWatcher() {
             @Override public void beforeTextChanged(CharSequence cs, int a, int b, int c) {}
@@ -3497,6 +3443,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                 final java.util.List<SessionSearch.Hit> hits =
                         SessionSearch.find(MainActivity.this, q, 40);
                 status.setText(hits.isEmpty() ? "没找到" : ("找到 " + hits.size() + " 处"));
+                sc.setVisibility(hits.isEmpty() ? View.GONE : View.VISIBLE);
                 for (final SessionSearch.Hit h : hits) {
                     LinearLayout row = new LinearLayout(MainActivity.this);
                     row.setOrientation(LinearLayout.VERTICAL);
@@ -3529,7 +3476,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 
                     row.setOnClickListener(new View.OnClickListener() {
                         @Override public void onClick(View v) {
-                            dlg.dismiss();
+                            sdlg.dismiss();
                             loadSession(h.session.id);
                         }
                     });
@@ -3543,7 +3490,7 @@ public class MainActivity extends Activity implements Agent.Listener {
             }
         });
 
-        dlg.show();
+        sdlg.show();
         input.requestFocus();
     }
 
@@ -3913,28 +3860,22 @@ public class MainActivity extends Activity implements Agent.Listener {
     private void showWorkspaceSheet() {
         final List<Workspaces.W> all = Workspaces.all(this);
         final String cur = Workspaces.currentId(this);
+        final DossierDialog[] dref = new DossierDialog[1];
 
         LinearLayout panel = new LinearLayout(this);
         panel.setOrientation(LinearLayout.VERTICAL);
-        panel.setBackgroundResource(R.drawable.bg_sheet);
-        panel.setPadding(dp(6), dp(12), dp(6), dp(10));
+        panel.setBackground(null);   // 外层 DossierDialog 已经是纸面，别再叠一层白
+        panel.setPadding(0, dp(4), 0, dp(4));
 
-        TextView title = new TextView(this);
-        title.setText("工作区");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        title.setTextColor(getColor(R.color.label_primary));
-        title.setPadding(dp(14), dp(6), dp(14), dp(10));
-        panel.addView(title);
-
-        final android.app.AlertDialog[] holder = new android.app.AlertDialog[1];
 
         for (final Workspaces.W w : all) {
             boolean active = w.id.equals(cur);
             LinearLayout row = new LinearLayout(this);
             row.setOrientation(LinearLayout.HORIZONTAL);
             row.setGravity(android.view.Gravity.CENTER_VERTICAL);
-            row.setPadding(dp(14), dp(10), dp(14), dp(10));
-            if (active) row.setBackgroundResource(R.drawable.bg_card);
+            row.setPadding(dp(2), dp(12), dp(2), dp(12));
+            if (active) row.setBackground(null);
+            row.setBackgroundColor(active ? 0x14E46F24 : 0x00000000);
 
             TextView dot = new TextView(this);
             dot.setText(active ? "●" : "○");
@@ -3961,14 +3902,14 @@ public class MainActivity extends Activity implements Agent.Listener {
 
             row.setOnClickListener(new View.OnClickListener() {
                 @Override public void onClick(View v) {
-                    if (holder[0] != null) holder[0].dismiss();
+                    if (dref[0] != null) dref[0].dismiss();
                     switchWorkspace(w.id);
                 }
             });
             if (!Workspaces.FULL_ID.equals(w.id)) {
                 row.setOnLongClickListener(new View.OnLongClickListener() {
                     @Override public boolean onLongClick(View v) {
-                        if (holder[0] != null) holder[0].dismiss();
+                        if (dref[0] != null) dref[0].dismiss();
                         workspaceMenu(w);
                         return true;
                     }
@@ -3992,35 +3933,18 @@ public class MainActivity extends Activity implements Agent.Listener {
         add.setPadding(dp(14), dp(14), dp(14), dp(14));
         add.setOnClickListener(new View.OnClickListener() {
             @Override public void onClick(View v) {
-                if (holder[0] != null) holder[0].dismiss();
+                if (dref[0] != null) dref[0].dismiss();
                 promptNewWorkspace();
             }
         });
         panel.addView(add);
 
         // 自己画「关闭」，不用系统的按钮条——那条是白底，跟深色面板打架
-        TextView close = new TextView(this);
-        close.setText("关闭");
-        close.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        close.setTextColor(getColor(R.color.label_caption));
-        close.setGravity(android.view.Gravity.CENTER);
-        close.setPadding(dp(14), dp(10), dp(14), dp(12));
-        close.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (holder[0] != null) holder[0].dismiss();
-            }
-        });
-        panel.addView(close);
 
-        DossierDialog.build(this, "", "", panel, "关闭", null)
-                .onNegative(null)
-                .show();
-        if (holder[0].getWindow() != null) {
-            // 透明窗口背景：圆角由 bg_sheet 自己负责，否则四角会露出白底
-            holder[0].getWindow().setBackgroundDrawableResource(android.R.color.transparent);
-            int w = (int) (getResources().getDisplayMetrics().widthPixels * 0.86f);
-            holder[0].getWindow().setLayout(w, ViewGroup.LayoutParams.WRAP_CONTENT);
-        }
+        // 面板自带「关闭」，这里不再重复一个底部按钮
+        dref[0] = DossierDialog.build(this, "工作区", "WORKSPACE", panel, "关闭", null);
+        dref[0].onNegative(null);
+        dref[0].show();
     }
 
     /** 长按工作区：重命名 / 删除。 */

@@ -34,6 +34,7 @@
         <item name="android:colorBackground">@color/bg_base</item>
         <item name="android:textColorPrimary">@color/label_primary</item>
         <item name="android:textColorSecondary">@color/label_tertiary</item>
+        <item name="android:buttonBarButtonStyle">@style/DshDlgButton</item>
         <item name="android:buttonBarPositiveButtonStyle">@style/DshDlgButton</item>
         <item name="android:buttonBarNegativeButtonStyle">@style/DshDlgButton</item>
         <item name="android:buttonBarNeutralButtonStyle">@style/DshDlgButton</item>
