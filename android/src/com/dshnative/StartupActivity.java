@@ -224,8 +224,7 @@ public class StartupActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
-                        startActivity(new Intent(StartupActivity.this, SetupActivity.class)
-                                .putExtra("dossier", true));
+                        startActivity(new Intent(StartupActivity.this, DossierActivity.class));
                     } catch (Throwable t) {
                         android.util.Log.w("DSHSTART", "打不开环境页: " + t);
                     }

@@ -232,18 +232,17 @@ final class DossierSetup {
         powered.setLayoutParams(pLp);
         foot.addView(powered);
 
-        TextView btn = text(c, missing > 0 ? "还差 " + missing + " 项" : "继续  CONTINUE",
-                10.5f, missing > 0 ? MUTED : INK, true);
+        // 永远可点：不逼用户把七项全开，缺的项以后可以随时回来补
+        TextView btn = text(c, missing == 0 ? "继续  CONTINUE" : "已准备完毕  DONE",
+                10.5f, INK, true);
         btn.setPadding(dp(c, 16), dp(c, 9), dp(c, 16), dp(c, 9));
         android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
         gd.setColor(0x00000000);
-        gd.setStroke(dp(c, 1), missing > 0 ? HAIR : INK);
+        gd.setStroke(dp(c, 1), INK);
         btn.setBackground(gd);
-        if (missing == 0) {
-            btn.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { if (onDone != null) onDone.run(); }
-            });
-        }
+        btn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { if (onDone != null) onDone.run(); }
+        });
         foot.addView(btn);
 
         right.addView(foot);
