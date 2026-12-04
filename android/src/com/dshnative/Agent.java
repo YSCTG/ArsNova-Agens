@@ -84,6 +84,41 @@ public final class Agent {
     private final Listener listener;
     private final JSONArray messages = new JSONArray();
     private final JSONArray tools = new JSONArray();
+
+    /** 当前活动的 Agent：设置页改开关后要靠它立刻重建工具清单。 */
+    private static volatile Agent ACTIVE;
+
+    private static final java.util.List<Runnable> TOOL_WATCHERS =
+            new java.util.concurrent.CopyOnWriteArrayList<>();
+
+    /** 工具清单变化时通知界面（比如重绘"当前可用工具"）。 */
+    static void addToolWatcher(Runnable r) { TOOL_WATCHERS.add(r); }
+    static void removeToolWatcher(Runnable r) { TOOL_WATCHERS.remove(r); }
+
+    /**
+     * 重建工具清单：清空后按当前开关重新填。
+     *
+     * 之前只在构造时建一次，于是设置页的开关"点了没反应"——
+     * 实际要等下一次新会话才生效。现在改开关就重建，当场生效。
+     */
+    void rebuildTools() {
+        synchronized (tools) {
+            while (tools.length() > 0) tools.remove(0);
+            buildTools();
+            buildPluginTools();
+            buildMcpTools();
+        }
+        for (Runnable r : TOOL_WATCHERS) {
+            try { r.run(); } catch (Throwable ignored) {}
+        }
+        android.util.Log.i("DSH Native", "tools rebuilt: " + tools.length());
+    }
+
+    /** 设置页调用：有活动会话就当场重建。 */
+    static void rebuildActiveTools() {
+        Agent a = ACTIVE;
+        if (a != null) a.rebuildTools();
+    }
     /**
      * 待喂给模型的画面（截图 / 视频帧都可能）。
      * 以前只存一张截图路径，连续取两张时前一张会被覆盖——顺带修掉。
@@ -169,6 +204,7 @@ public final class Agent {
             addMessage(sysMessage());
         }
         repairHistory();
+        ACTIVE = this;
         buildTools();
         buildPluginTools();
         Mcp.setAppContext(ctx.getApplicationContext());
