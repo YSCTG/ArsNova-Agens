@@ -142,7 +142,12 @@ final class DocxRich {
             } else if (b.has("list")) {
                 sb.append(list(b.optJSONObject("list"), styles));
             } else if (b.has("image")) {
-                sb.append(image(b.optJSONObject("image"), media, baseDir));
+                JSONObject img = b.optJSONObject("image");
+                sb.append(image(img, media, baseDir));
+                String cap = img == null ? "" : img.optString("caption", "");
+                if (!cap.isEmpty()) sb.append(caption(cap));
+            } else if (b.has("images")) {
+                sb.append(imageGrid(b.optJSONObject("images"), media, baseDir));
             } else if (b.optBoolean("divider", false)) {
                 sb.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" "
                         + "w:space=\"1\" w:color=\"D8D8D8\"/></w:pBdr>"
@@ -306,6 +311,12 @@ final class DocxRich {
             cy = (int) Math.round((double) cx * pxH / pxW);
 
             int id = media.picId++;
+
+            // 边框：给图片外框描一条细线，压在彩色背景上时才不像贴图
+            String borderHex = hexOf(img.optString("border", ""));
+            String borderXml = borderHex.isEmpty() ? ""
+                    : "<a:ln w=\"12700\"><a:solidFill><a:srgbClr val=\"" + borderHex
+                      + "\"/></a:solidFill></a:ln>";
             String align = img.optString("align", "center");
             String jc = "left".equals(align) ? "left" : ("right".equals(align) ? "right" : "center");
 
@@ -325,11 +336,106 @@ final class DocxRich {
                     + "<a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
                     + "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/>"
                     + "<a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
-                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>"
+                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>" + borderXml + "</pic:spPr>"
                     + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>";
         } catch (Throwable t) {
             return "<w:p><w:r><w:t>（图片插入失败：" + esc(t.getMessage()) + "）</w:t></w:r></w:p>";
         }
+    }
+
+
+    /** 图片题注：居中小字，灰色。 */
+    private static String caption(String text) {
+        return "<w:p><w:pPr><w:jc w:val=\"center\"/><w:spacing w:before=\"2\" w:after=\"10\"/></w:pPr>"
+                + "<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A8A8E\"/></w:rPr>"
+                + "<w:t xml:space=\"preserve\">" + esc(text) + "</w:t></w:r></w:p>";
+    }
+
+    /**
+     * 并排图片：用一个无边框表格摆，每格一张图。
+     * 表格比"多个 inline 图片挤在一段"稳——宽度按列均分，不会因为图高不同而错位。
+     */
+    private static String imageGrid(JSONObject grid, Media media, File baseDir) {
+        if (grid == null) return "";
+        JSONArray items = grid.optJSONArray("items");
+        if (items == null && grid.has("paths")) {
+            items = new JSONArray();
+            JSONArray paths = grid.optJSONArray("paths");
+            for (int i = 0; paths != null && i < paths.length(); i++) {
+                JSONObject o = new JSONObject();
+                try { o.put("path", paths.optString(i)); } catch (Exception ignored) {}
+                items.put(o);
+            }
+        }
+        if (items == null || items.length() == 0) return "";
+        int cols = Math.max(1, Math.min(4, grid.optInt("cols", Math.min(2, items.length()))));
+        int totalW = (A4_W - 2268);
+        int cellW = totalW / cols;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("<w:tbl><w:tblPr><w:tblW w:w=\"").append(totalW).append("\" w:type=\"dxa\"/>")
+          .append("<w:tblBorders>")
+          .append("<w:top w:val=\"none\"/><w:left w:val=\"none\"/><w:bottom w:val=\"none\"/>")
+          .append("<w:right w:val=\"none\"/><w:insideH w:val=\"none\"/><w:insideV w:val=\"none\"/>")
+          .append("</w:tblBorders><w:tblCellMar>")
+          .append("<w:top w:w=\"40\" w:type=\"dxa\"/><w:left w:w=\"110\" w:type=\"dxa\"/>")
+          .append("<w:bottom w:w=\"40\" w:type=\"dxa\"/><w:right w:w=\"110\" w:type=\"dxa\"/>")
+          .append("</w:tblCellMar></w:tblPr><w:tblGrid>");
+        for (int c = 0; c < cols; c++) sb.append("<w:gridCol w:w=\"").append(cellW).append("\"/>");
+        sb.append("</w:tblGrid>");
+
+        for (int i = 0; i < items.length(); i += cols) {
+            sb.append("<w:tr>");
+            for (int c = 0; c < cols; c++) {
+                sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(cellW)
+                  .append("\" w:type=\"dxa\"/></w:tcPr>");
+                int idx = i + c;
+                if (idx < items.length()) {
+                    JSONObject im = items.optJSONObject(idx);
+                    if (im != null) {
+                        JSONObject copy = new JSONObject();
+                        try {
+                            java.util.Iterator<String> it = im.keys();
+                            while (it.hasNext()) {
+                                String k = it.next();
+                                copy.put(k, im.get(k));
+                            }
+                            // 默认按单元格宽度算：不给宽度时图会按原始像素铺开，
+                            // 并排时必然超出一半页宽，把两栏挤在一起。
+                            if (!copy.has("width")) {
+                                double cellCm = (double) cellW / 567.0;
+                                copy.put("width", Math.max(2.0, cellCm - 0.4));
+                            }
+                        } catch (Exception ignored) {}
+                        sb.append(image(copy, media, baseDir));
+                    }
+                } else {
+                    sb.append("<w:p/>");
+                }
+                sb.append("</w:tc>");
+            }
+            sb.append("</w:tr>");
+            // 题注行：图片下面一行小字
+            JSONArray caps = grid.optJSONArray("captions");
+            if (caps != null) {
+                sb.append("<w:tr>");
+                for (int c = 0; c < cols; c++) {
+                    int idx = i + c;
+                    sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(cellW)
+                      .append("\" w:type=\"dxa\"/></w:tcPr>");
+                    String cap = idx < caps.length() ? caps.optString(idx, "") : "";
+                    sb.append("<w:p><w:pPr><w:jc w:val=\"center\"/>")
+                      .append("<w:spacing w:before=\"0\" w:after=\"60\"/></w:pPr>")
+                      .append("<w:r><w:rPr><w:sz w:val=\"16\"/><w:color w:val=\"8A8A8E\"/></w:rPr>")
+                      .append("<w:t xml:space=\"preserve\">").append(esc(cap)).append("</w:t></w:r></w:p>")
+                      .append("</w:tc>");
+                }
+                sb.append("</w:tr>");
+            }
+        }
+        sb.append("</w:tbl>");
+        sb.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"120\"/></w:pPr></w:p>");
+        return sb.toString();
     }
 
     // ===================== 表格 =====================

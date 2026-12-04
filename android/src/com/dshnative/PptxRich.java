@@ -52,6 +52,7 @@ final class PptxRich {
             long W = wide ? EMU_W_169 : EMU_W_43;
             long H = wide ? EMU_H_169 : EMU_H_43;
 
+            JSONObject master = spec.optJSONObject("master");
             JSONArray slides = spec.optJSONArray("slides");
             if (slides == null || slides.length() == 0) return "错误：slides 不能为空";
 
@@ -61,7 +62,8 @@ final class PptxRich {
             for (int i = 0; i < slides.length(); i++) {
                 JSONObject s = slides.optJSONObject(i);
                 if (s == null) s = new JSONObject();
-                slideXml.add(slide(s, i + 1, slides.length(), W, H, bg, ink, accent, muted, media, charts, out.getParentFile()));
+                slideXml.add(slide(s, i + 1, slides.length(), W, H, bg, ink, accent, muted,
+                        media, charts, master, out.getParentFile()));
             }
 
             try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
@@ -91,7 +93,7 @@ final class PptxRich {
 
     private static String slide(JSONObject s, int page, int total, long W, long H,
                                 String bg, String ink, String accent, String muted,
-                                Media media, Charts charts, File baseDir) {
+                                Media media, Charts charts, JSONObject master, File baseDir) {
         String layout = s.optString("layout", "bullets");
         StringBuilder sp = new StringBuilder();
 
@@ -211,9 +213,27 @@ final class PptxRich {
             sp.append(textBox("body", pad, top, W - 2 * pad, H - top - H / 6 - 200000, body.toString()));
         }
 
-        // 页码
-        sp.append(text("num", W - pad - 900000, H - 520000, 900000, 300000, 1100,
-                muted, false, true, page + " / " + total, 0, 0));
+        // 母版元素：页脚文字 + 页码 + logo，所有页统一
+        String foot = master == null ? "" : master.optString("footer", "");
+        boolean hasLogo = master != null && master.has("logo");
+        // 有 logo 时页脚文字右移，否则两者会叠在一起
+        long footX = hasLogo ? pad + 1100000 : pad;
+        if (!foot.isEmpty()) {
+            sp.append(text("foot", footX, H - 520000, W / 2, 300000, 1100, muted, false, false, foot, 0, 0));
+        }
+        boolean showNum = master == null || master.optBoolean("pageNumber", true);
+        if (showNum) {
+            sp.append(text("num", W - pad - 900000, H - 520000, 900000, 300000, 1100,
+                    muted, false, true, page + " / " + total, 0, 0));
+        }
+        if (master != null && master.has("logo")) {
+            JSONObject logo = new JSONObject();
+            try {
+                logo.put("path", master.optString("logo", ""));
+                logo.put("width", 0);
+            } catch (Exception ignored) {}
+            sp.append(logoPic(logo, media, baseDir, pad, H - 600000, 1000000, 260000, page));
+        }
 
         return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                 + "<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
@@ -401,6 +421,33 @@ final class PptxRich {
             if (v.length() == 6) return v.toUpperCase(java.util.Locale.US);
         }
         return "23262B";
+    }
+
+
+    /** 母版 logo：贴着左下角，按给定高度等比缩小。 */
+    private static String logoPic(JSONObject img, Media media, File baseDir,
+                                  long x, long y, long maxW, long maxH, int slideNo) {
+        try {
+            Media.Entry e = media.add(new File(img.optString("path", "")), baseDir);
+            e.slide = slideNo;
+            android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+            opt.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(e.bytes, 0, e.bytes.length, opt);
+            int pxW = Math.max(1, opt.outWidth);
+            int pxH = Math.max(1, opt.outHeight);
+            double scale = Math.min((double) maxW / pxW, (double) maxH / pxH);
+            long cx = Math.round(pxW * scale);
+            long cy = Math.round(pxH * scale);
+            return "<p:pic><p:nvPicPr><p:cNvPr id=\"" + id() + "\" name=\"logo\"/>"
+                    + "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>"
+                    + "<p:blipFill><a:blip r:embed=\"" + e.rid + "\"/>"
+                    + "<a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+                    + "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + (y + (maxH - cy) / 2) + "\"/>"
+                    + "<a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
+                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
     // ===================== 包结构 =====================
