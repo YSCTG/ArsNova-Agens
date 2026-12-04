@@ -1678,25 +1678,13 @@ public final class Agent {
                 File outF = new File(outRel);
                 if (!outF.isAbsolute()) outF = new File(Ws.active(ctx), outRel);
                 listener.onTool("office_pdf", outF.getName());
-                // 先走矢量 PDF（文字可选、按内容分页）；失败再退回旧的位图路径
-                // 先走真引擎（LibreOffice LOK）：和电脑版同一套排版；
-                // 引擎不可用才退回自己的排版器 / 位图路径。
+                // 只走真引擎：和电脑版同一套 LibreOffice 排版。
+                // 引擎不可用时直接报错，不再输出自己拼的近似 PDF。
                 String err = LokEngine.toPdf(ctx, srcF, outF);
-                String via = "内置 LibreOffice 引擎";
-                if (err != null) {
-                    err = OfficePrint.toPdf(srcF, outF);
-                    via = "内置排版器";
-                }
-                boolean vector = err == null;
-                if (!vector) {
-                    err = OfficePdf.convert(srcF, outF);
-                    via = "位图渲染";
-                }
-                if (err != null) return "转 PDF 失败：" + err;
+                if (err != null) return "转 PDF 失败：" + err + "（引擎未就绪，可重开一次 App 再试）";
                 long size = outF.length();
                 return "已生成 " + outRel + "（" + (size / 1024) + " KB）。"
-                        + (vector ? "矢量 PDF：文字可选可搜，表格按内容分页。"
-                                  : "（排版引擎不可用，退回位图 PDF）");
+                        + "矢量 PDF：文字可选可搜，表格按内容分页。";
             }
             if ("video_scan".equals(name)) {
                 String rel = a.optString("path", "").trim();
@@ -2150,7 +2138,17 @@ public final class Agent {
                 int max = a.optInt("max_chars", 6000);
                 if (max < 500) max = 500;
                 if (max > 30000) max = 30000;
-                return OfficeRead.summary(new java.io.File(p0), max);
+                java.io.File rf = new java.io.File(p0);
+            // 先用引擎读（和电脑版同一套解析：域、编号、合并单元格都由它摊平）；
+            // xlsx 仍走结构化读取，因为引擎的文本导出只有第一张表。
+            boolean calc = p0.toLowerCase().endsWith(".xlsx") || p0.toLowerCase().endsWith(".xls");
+            if (!calc) {
+                String engine = LokEngine.extractText(ctx, rf);
+                if (engine != null && !engine.trim().isEmpty()) {
+                    return engine.length() > max ? engine.substring(0, max) + "\n…（已截断）" : engine;
+                }
+            }
+            return OfficeRead.summary(rf, max);
             }
             return "错误：没有这个工具：" + name;
         } catch (Exception e) {
