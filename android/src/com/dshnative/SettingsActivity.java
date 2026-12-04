@@ -1377,6 +1377,18 @@ public class SettingsActivity extends Activity {
                     @Override public void onClick(View v) { Compat.openNotifications(SettingsActivity.this); }
                 });
         divider(envCard);
+        boolean canApps = EnvSetup.canListApps(this);
+        envRow(envCard, canApps, "读取已安装应用目录",
+                canApps ? ("已可读取（" + EnvSetup.visibleApps(this) + " 个应用）")
+                        : "系统限制，只能看到少数应用",
+                new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        try {
+                            startActivity(EnvSetup.intentFor(SettingsActivity.this, EnvSetup.APPS));
+                        } catch (Exception e) { toast("打不开应用详情：" + e.getMessage()); }
+                    }
+                });
+        divider(envCard);
         envRow(envCard, Screen.ready(), "截屏授权",
                 Screen.ready() ? "已授权（重启 App 后要重新授权）" : "未授权：agent 不能看屏幕",
                 new View.OnClickListener() {

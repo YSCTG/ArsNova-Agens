@@ -20,12 +20,31 @@ final class EnvSetup {
     static final int SCREEN = 4;
     static final int INSTALL = 5;
     static final int OVERLAY = 6;
+    static final int APPS = 7;
+
+    /** 能看到的已安装应用数量。加 QUERY_ALL_PACKAGES 之前这个数字只有个位数。 */
+    static int visibleApps(Context c) {
+        try {
+            return c.getPackageManager().getInstalledPackages(0).size();
+        } catch (Throwable t) {
+            return 0;
+        }
+    }
+
+    /** 目录读得到没有：20 个包是个宽松阈值，正常手机装几百个 app。 */
+    static boolean canListApps(Context c) {
+        return visibleApps(c) >= 20;
+    }
 
     private EnvSetup() {}
 
     static Intent intentFor(Context c, int action) {
         Intent i;
         switch (action) {
+            case APPS:
+                // 这个权限是安装时授予的，没有可申请的页面；跳到应用详情让用户核对
+                return new Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        Uri.parse("package:" + c.getPackageName()));
             case A11Y:
                 return new Intent(Settings.ACTION_ACCESSIBILITY_SETTINGS);
             case FILES:

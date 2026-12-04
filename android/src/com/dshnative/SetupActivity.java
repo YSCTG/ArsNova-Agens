@@ -207,6 +207,9 @@ public class SetupActivity extends Activity {
         catch (Throwable t) { overlay = false; }
         items.add(new DossierSetup.Item("后台弹窗（悬浮窗）", "OVERLAY",
                 "后台任务能直接弹确认框", overlay, EnvSetup.OVERLAY));
+        items.add(new DossierSetup.Item("读取已安装应用目录", "APP LIST",
+                "能看到本机装了哪些应用",
+                EnvSetup.canListApps(this), EnvSetup.APPS));
 
         return DossierSetup.build(this, items, new boolean[0], null, new Runnable() {
             @Override public void run() { finish(); }
@@ -244,6 +247,7 @@ public class SetupActivity extends Activity {
                     + Ws.hasAllFiles(this) + "|"
                     + KeepAlive.ignoringBatteryOptimizations(this) + "|"
                     + android.provider.Settings.canDrawOverlays(this) + "|"
+                    + EnvSetup.canListApps(this) + "|"
                     + (getPackageManager().canRequestPackageInstalls()) + "|"
                     + Screen.ready();
         } catch (Throwable t) {
