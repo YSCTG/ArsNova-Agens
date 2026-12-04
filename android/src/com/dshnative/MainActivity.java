@@ -348,6 +348,32 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 }
                             }
 
+                            // 富表格：列宽 / 数字格式 / 冻结 / 斑马纹 / 合并 / 说明
+                            java.io.File rx = new java.io.File(dir, "rich.xlsx");
+                            String xSpec = "{\"xlsx\":{\"sheets\":[{\"name\":\"季度数据\","
+                                    + "\"freeze\":true,\"header\":true,\"zebra\":true,"
+                                    + "\"columns\":["
+                                    + "{\"title\":\"项目\",\"width\":18,\"align\":\"left\"},"
+                                    + "{\"title\":\"数量\",\"width\":12,\"numFmt\":\"#,##0\",\"align\":\"right\"},"
+                                    + "{\"title\":\"占比\",\"width\":10,\"numFmt\":\"0%\",\"align\":\"right\"}],"
+                                    + "\"rows\":[[\"文档\",128,0.42],[\"表格\",96,0.31],[\"演示\",54,0.18],"
+                                    + "[\"合计\",278,\"=SUM(C2:C4)\"],"
+                                    + "[\"平均\",\"=AVERAGE(B2:B4)\",\"=AVERAGE(C2:C4)\"]],"
+                                    + "\"merges\":[\"A7:C7\"],"
+                                    + "\"note\":\"数据来自 2026 Q4 复盘 · 自动生成\"}]}}";
+                            long t10 = System.currentTimeMillis();
+                            String xerr = Office.write(MainActivity.this, "xlsx", rx.getAbsolutePath(), xSpec);
+                            writeTestLog("xlsx-rich=" + (System.currentTimeMillis() - t10) + "ms err=" + xerr
+                                    + " size=" + (rx.exists() ? rx.length() : -1));
+                            if (rx.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(rx);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-rich.xlsx")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
                             long t6 = System.currentTimeMillis();
                             String err6 = LokEngine.renderPage(MainActivity.this, docx, 2, png2, 900);
                             writeTestLog("render=" + (System.currentTimeMillis() - t6) + "ms err=" + err6

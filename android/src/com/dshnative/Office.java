@@ -269,6 +269,13 @@ public final class Office {
     // ---------------- xlsx ----------------
 
     private static String xlsx(File out, JSONObject spec) throws Exception {
+        // 富表格规格：spec.xlsx（列宽、数字格式、冻结、斑马纹、合并、说明）
+        JSONObject rich = spec.optJSONObject("xlsx");
+        if (rich != null) {
+            String err = XlsxRich.write(out, rich);
+            if (err != null) return "错误：" + err;
+            return "已生成 xlsx：" + out.getAbsolutePath() + "（" + (out.length() / 1024) + " KB）";
+        }
         JSONArray sheets = spec.optJSONArray("sheets");
         if (sheets == null || sheets.length() == 0) return "错误：xlsx 需要至少一个 sheet";
 
