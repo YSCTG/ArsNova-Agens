@@ -90,7 +90,8 @@ final class ToolCatalog {
                             + "                 h1:{size:16,bold:true,color:'#E46F24',before:16,after:8}, body:{size:11,line:1.55}},\n"
                             + "         blocks:[{style:'title',text:'标题'},\n"
                             + "                 {p:{runs:[{t:'金额 '},{t:'12800',bold:true,color:'#E46F24'}]},align:'both',after:10},\n"
-                            + "                 {table:{widths:[0.4,0.3,0.3],header:true,rows:[['项目','数量','占比']]}},\n"
+                            + "                 {table:{widths:[0.4,0.3,0.3],header:true,zebra:true,aligns:['left','right','right'],\n"
+                            + "                         rows:[['项目','数量','占比']]}},   // 表头跨页自动重复\n"
                             + "                 {divider:true}, {pagebreak:true}]}\n"
                             + "        单位：size 是 pt，before/after 是 pt，line 是倍数，margin 是 cm。\n"
                             + "xlsx: spec={sheets:[{name, header:true, widths:[12,20], rows:[[\"表头\",\"值\"],[1,2]]}]}\n"
@@ -98,6 +99,8 @@ final class ToolCatalog {
                             + "        columns:[{title:'项目',width:18,align:'left'},{title:'占比',width:10,numFmt:'0%'}],\n"
                             + "        rows:[[\"文档\",0.42]], merges:['A7:C7'], note:'数据来源'}]}\n"
                             + "        numFmt 支持 0 / #,##0 / 0% / 0.00；字符串以 = 开头当公式。\n"
+                            + "        原生图表：chart:{type:'bar|line|pie',title:'',cats:['A','B'],series:[{name:'',vals:[1,2]}],\n"
+                            + "                        col:0,row:12,cols:7,rows:20}（放在表格下方，随数据变）\n"
                             + "  （数字写成数字、公式以 = 开头）\n"
                             + "pptx: spec={style:'report|editorial|swiss|magazine|minimal', slides:[{title, bullets:[\"第一条\",\"第二条\"],\n"
                             + "        image:'out/chart.png'（可选，放右侧）}]}  —— 顶部色带 + 主题色标题 + 页码\n"                            + "      富幻灯片用 spec.pptx：{size:'16:9', theme:{bg,ink,accent,muted},\n"
@@ -487,7 +490,7 @@ final class ToolCatalog {
 
                 a.add("fs.write", tool("office_template",
                         "用现成的 docx 当模板，替换里面的 ${占位符} 后另存。"
-                                + "版面、字体、页眉页脚全部沿用模板——手机上做出电脑版效果的正确方式。",
+                                + "版面、字体、页眉页脚全部沿用模板；values 填占位符，append 可按 DocxRich 规格追加正文块。",
                         schema(props(new String[]{"template", "out", "values"},
                                 new String[]{"string", "string", "object"},
                                 new String[]{"模板 docx 路径", "输出 docx 路径",

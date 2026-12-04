@@ -81,6 +81,12 @@ final class DocxRich {
     private static final int A4_W = 11906;
     private static final int A4_H = 16838;
 
+    /** 只生成正文块（不含 sectPr），给"模板 + 追加内容"用。 */
+    static String blocks(JSONObject doc, File baseDir) {
+        Media media = new Media();
+        return body(doc, doc.optJSONObject("styles"), media, baseDir);
+    }
+
     /** 渲染一份 docx。成功返回 null。 */
     static String write(File out, JSONObject doc, File baseDir) {
         try {
@@ -333,8 +339,14 @@ final class DocxRich {
         JSONArray rows = t.optJSONArray("rows");
         if (rows == null || rows.length() == 0) return "";
         JSONArray widths = t.optJSONArray("widths");
+        JSONArray aligns = t.optJSONArray("aligns");
         boolean header = t.optBoolean("header", true);
+        boolean zebra = t.optBoolean("zebra", false);
+        int size = t.optInt("size", 10);
         String headerFill = hexOf(t.optString("headerFill", "#F2F3F5"));
+        if (headerFill.isEmpty()) headerFill = "F2F3F5";
+        String zebraFill = hexOf(t.optString("zebraFill", "#FAFAFB"));
+        if (zebraFill.isEmpty()) zebraFill = "FAFAFB";
         String borderColor = hexOf(t.optString("border", "#BFC4C9"));
         if (borderColor.isEmpty()) borderColor = "BFC4C9";
 
@@ -374,26 +386,37 @@ final class DocxRich {
             JSONArray r = rows.optJSONArray(i);
             if (r == null) continue;
             boolean isHead = header && i == 0;
+            // 隔行浅底：跳过表头后按数据行序算，表头不参与斑马纹
+            boolean zebraRow = zebra && !isHead && ((i - (header ? 1 : 0)) % 2 == 1);
             sb.append("<w:tr>");
+            // 表头跨页重复：tblHeader 让阅读器在新页自动重画表头
             if (isHead) sb.append("<w:trPr><w:tblHeader/></w:trPr>");
             for (int c = 0; c < cols; c++) {
                 String v = c < r.length() ? r.optString(c, "") : "";
                 sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(colW[c]).append("\" w:type=\"dxa\"/>");
-                if (isHead) sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"")
-                                 .append(headerFill).append("\"/>");
+                if (isHead) {
+                    sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"")
+                      .append(headerFill).append("\"/>");
+                } else if (zebraRow) {
+                    sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"")
+                      .append(zebraFill).append("\"/>");
+                }
                 sb.append("</w:tcPr>");
-                // 单元格里一个段落：表头加粗
-                StringBuilder cellRuns = new StringBuilder();
+
                 JSONObject rf = new JSONObject();
-                try { rf.put("bold", isHead); } catch (Exception ignored) {}
-                cellRuns.append(run(v, rf, null));
-                sb.append("<w:p><w:pPr><w:spacing w:before=\"20\" w:after=\"20\" w:line=\"240\" ")
-                  .append("w:lineRule=\"auto\"/></w:pPr>").append(cellRuns).append("</w:p></w:tc>");
+                try {
+                    rf.put("bold", isHead);
+                    rf.put("size", size);
+                } catch (Exception ignored) {}
+                String colAlign = (aligns != null && c < aligns.length()) ? aligns.optString(c, "") : "";
+                sb.append("<w:p><w:pPr>")
+                  .append(colAlign.isEmpty() ? "" : "<w:jc w:val=\"" + jc(colAlign) + "\"/>")
+                  .append("<w:spacing w:before=\"1\" w:after=\"1\" w:line=\"264\" w:lineRule=\"auto\"/>")
+                  .append("</w:pPr>").append(run(v, rf, null)).append("</w:p></w:tc>");
             }
             sb.append("</w:tr>");
         }
         sb.append("</w:tbl>");
-        // 表格后面补一个空段落，避免和下一段粘在一起
         sb.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"120\"/></w:pPr></w:p>");
         return sb.toString();
     }

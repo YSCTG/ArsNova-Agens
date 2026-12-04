@@ -1683,8 +1683,14 @@ public final class Agent {
                     }
                 }
                 listener.onTool("office_template", tpl.getName() + " → " + dst.getName());
+                // 可选：追加一段结构化正文（同一套 DocxRich 规格），模板管版式、结构管内容
+                String appendBlocks = null;
+                org.json.JSONObject append = a.optJSONObject("append");
+                if (append != null) {
+                    appendBlocks = DocxRich.blocks(append, Ws.active(ctx));
+                }
                 try {
-                    OfficeTemplate.Result r = OfficeTemplate.fill(tpl, map, dst);
+                    OfficeTemplate.Result r = OfficeTemplate.fill(tpl, map, dst, appendBlocks);
                     StringBuilder msg = new StringBuilder("已生成 " + dst.getName()
                             + "（替换 " + r.replaced + " 处）");
                     if (r.missing > 0) {
