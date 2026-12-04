@@ -119,6 +119,7 @@ final class ToolCatalog {
                             + "                {layout:'two',title,bullets:[...],image:'out/a.png'},\n"
                             + "                {layout:'table',title,table:{widths:[..],rows:[[..]]}},\n"
                             + "                {layout:'chart',title,chart:{type:'bar',cats:[..],series:[{name,vals}]}}]}\n"
+                            + "        每页可加 notes:'演讲者备注'、transition:'fade|push|wipe|zoom|split'。\n"
                             + "pdf:  排好版的 A4。**要好看就用 blocks，不要只用 lines**：\n"
                             + "      spec={style:'report|editorial|swiss|magazine|minimal', cover:{title, subtitle, meta},\n"
                             + "            theme:{accent, ink, muted}（可选，覆盖预设的个别颜色）,\n"
