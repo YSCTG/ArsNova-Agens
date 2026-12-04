@@ -56,6 +56,12 @@ final class PptxRich {
             JSONArray slides = spec.optJSONArray("slides");
             if (slides == null || slides.length() == 0) return "错误：slides 不能为空";
 
+            boolean anyNotes = false;
+            for (int i = 0; i < slides.length(); i++) {
+                JSONObject s0 = slides.optJSONObject(i);
+                if (s0 != null && !s0.optString("notes", "").isEmpty()) { anyNotes = true; break; }
+            }
+
             Media media = new Media();
             Charts charts = new Charts();
             List<String> slideXml = new ArrayList<>();
@@ -69,16 +75,27 @@ final class PptxRich {
             try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
                 put(z, "[Content_Types].xml", contentTypes(slides.length(), media, charts));
                 put(z, "_rels/.rels", relsRoot());
-                put(z, "ppt/presentation.xml", presentation(W, H, slides.length()));
-                put(z, "ppt/_rels/presentation.xml.rels", presentationRels(slides.length()));
+                put(z, "ppt/presentation.xml", presentation(W, H, slides.length(), anyNotes));
+                put(z, "ppt/_rels/presentation.xml.rels", presentationRels(slides.length(), anyNotes));
+                put(z, "ppt/theme/theme1.xml", themeXml(ink, bg, accent));
                 put(z, "ppt/slideMasters/slideMaster1.xml", master(bg));
                 put(z, "ppt/slideMasters/_rels/slideMaster1.xml.rels", masterRels());
                 put(z, "ppt/slideLayouts/slideLayout1.xml", layout());
                 put(z, "ppt/slideLayouts/_rels/slideLayout1.xml.rels", layoutRels());
-                put(z, "ppt/theme/theme1.xml", themeXml(ink, bg, accent));
+                if (anyNotes) {
+                    put(z, "ppt/notesMasters/notesMaster1.xml", notesMasterXml());
+                    put(z, "ppt/notesMasters/_rels/notesMaster1.xml.rels", notesMasterRels());
+                }
                 for (int i = 0; i < slideXml.size(); i++) {
                     put(z, "ppt/slides/slide" + (i + 1) + ".xml", slideXml.get(i));
-                    put(z, "ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", slideRels(media, charts, i + 1));
+                    JSONObject s0 = slides.optJSONObject(i);
+                    String note = s0 == null ? "" : s0.optString("notes", "");
+                    put(z, "ppt/slides/_rels/slide" + (i + 1) + ".xml.rels",
+                            slideRels(media, charts, i + 1, !note.isEmpty()));
+                    if (!note.isEmpty()) {
+                        put(z, "ppt/notesSlides/notesSlide" + (i + 1) + ".xml", notesSlideXml(note));
+                        put(z, "ppt/notesSlides/_rels/notesSlide" + (i + 1) + ".xml.rels", notesSlideRels());
+                    }
                 }
                 for (Media.Entry e : media.entries) putBytes(z, "ppt/media/" + e.name, e.bytes);
                 for (Charts.Entry c : charts.entries) put(z, "ppt/charts/" + c.name, c.xml);
@@ -244,7 +261,9 @@ final class PptxRich {
                 + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
                 + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
                 + sp
-                + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
+                + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr>"
+                + transition(s.optString("transition", ""))
+                + "</p:sld>";
     }
 
     /** 纯色矩形。 */
@@ -450,9 +469,76 @@ final class PptxRich {
         }
     }
 
+
+    /** 切换效果：fade / push / wipe / zoom。没有就什么都不写。 */
+    private static String transition(String kind) {
+        if (kind == null || kind.isEmpty()) return "";
+        String body;
+        switch (kind) {
+            case "push": body = "<p:push dir=\"l\"/>"; break;
+            case "wipe": body = "<p:wipe dir=\"l\"/>"; break;
+            case "zoom": body = "<p:zoom/>"; break;
+            case "split": body = "<p:split orient=\"horz\" dir=\"out\"/>"; break;
+            default: body = "<p:fade/>"; break;
+        }
+        return "<p:transition spd=\"med\">" + body + "</p:transition>";
+    }
+
+    /** 演讲者备注：notesSlide 里放一段正文。 */
+    private static String notesSlideXml(String text) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:notes xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+                + "<p:cSld><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
+                + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+                + "<p:sp><p:nvSpPr><p:cNvPr id=\"2\" name=\"Slide Image Placeholder 1\"/>"
+                + "<p:cNvSpPr><a:spLocks noGrp=\"1\" noRot=\"1\" noChangeAspect=\"1\"/></p:cNvSpPr>"
+                + "<p:nvPr><p:ph type=\"sldImg\"/></p:nvPr></p:nvSpPr><p:spPr/></p:sp>"
+                + "<p:sp><p:nvSpPr><p:cNvPr id=\"3\" name=\"Notes Placeholder 2\"/>"
+                + "<p:cNvSpPr><a:spLocks noGrp=\"1\"/></p:cNvSpPr>"
+                + "<p:nvPr><p:ph type=\"body\" idx=\"1\"/></p:nvPr></p:nvSpPr><p:spPr/>"
+                + "<p:txBody><a:bodyPr/><a:lstStyle/><a:p><a:r><a:rPr lang=\"zh-CN\" dirty=\"0\"/>"
+                + "<a:t>" + esc(text) + "</a:t></a:r></a:p></p:txBody></p:sp>"
+                + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:notes>";
+    }
+
+    private static String notesMasterXml() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:notesMaster xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+                + "<p:cSld><p:bg><p:bgRef idx=\"1001\"><a:schemeClr val=\"bg1\"/></p:bgRef></p:bg>"
+                + "<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
+                + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+                + "</p:spTree></p:cSld>"
+                + "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\""
+                + " accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\""
+                + " accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>"
+                + "<p:notesStyle><a:lvl1pPr marL=\"0\" algn=\"l\"><a:defRPr sz=\"1200\"/></a:lvl1pPr></p:notesStyle>"
+                + "</p:notesMaster>";
+    }
+
     // ===================== 包结构 =====================
 
-    private static String presentation(long W, long H, int slideCount) {
+
+    private static String notesMasterRels() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String notesSlideRels() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster\" Target=\"../notesMasters/notesMaster1.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String presentation(long W, long H, int slideCount, boolean notes) {
         StringBuilder ids = new StringBuilder();
         for (int i = 0; i < slideCount; i++) {
             ids.append("<p:sldId id=\"").append(256 + i).append("\" r:id=\"rIdS").append(i + 1).append("\"/>");
@@ -462,13 +548,14 @@ final class PptxRich {
                 + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
                 + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
                 + "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rIdM1\"/></p:sldMasterIdLst>"
+                + (notes ? "<p:notesMasterIdLst><p:notesMasterId r:id=\"rIdNM1\"/></p:notesMasterIdLst>" : "")
                 + "<p:sldIdLst>" + ids + "</p:sldIdLst>"
                 + "<p:sldSz cx=\"" + W + "\" cy=\"" + H + "\" type=\"screen16x9\"/>"
                 + "<p:notesSz cx=\"6858000\" cy=\"9144000\"/>"
                 + "</p:presentation>";
     }
 
-    private static String presentationRels(int slideCount) {
+    private static String presentationRels(int slideCount, boolean notes) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
@@ -478,6 +565,9 @@ final class PptxRich {
             sb.append("<Relationship Id=\"rIdS").append(i + 1)
               .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide")
               .append(i + 1).append(".xml\"/>");
+        }
+        if (notes) {
+            sb.append("<Relationship Id=\"rIdNM1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesMaster\" Target=\"notesMasters/notesMaster1.xml\"/>");
         }
         sb.append("</Relationships>");
         return sb.toString();
@@ -586,6 +676,11 @@ final class PptxRich {
             sb.append("<Default Extension=\"").append(e.ext)
               .append("\" ContentType=\"image/").append(e.ext).append("\"/>");
         }
+        sb.append("<Override PartName=\"/ppt/notesMasters/notesMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesMaster+xml\"/>");
+        for (int i = 0; i < slideCount; i++) {
+            sb.append("<Override PartName=\"/ppt/notesSlides/notesSlide").append(i + 1)
+              .append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.notesSlide+xml\"/>");
+        }
         for (Charts.Entry c : charts.entries) {
             sb.append("<Override PartName=\"/ppt/charts/").append(c.name)
               .append("\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
@@ -601,11 +696,15 @@ final class PptxRich {
                 + "</Relationships>";
     }
 
-    private static String slideRels(Media media, Charts charts, int slideNo) {
+    private static String slideRels(Media media, Charts charts, int slideNo, boolean hasNotes) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
           .append("<Relationship Id=\"rIdL1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>");
+        if (hasNotes) {
+            sb.append("<Relationship Id=\"rIdNotes\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/notesSlide\" Target=\"../notesSlides/notesSlide")
+              .append(slideNo).append(".xml\"/>");
+        }
         for (Media.Entry e : media.entries) {
             if (e.slide == slideNo) {
                 sb.append("<Relationship Id=\"").append(e.rid)
