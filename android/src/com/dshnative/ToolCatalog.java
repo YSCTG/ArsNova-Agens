@@ -103,6 +103,8 @@ final class ToolCatalog {
                             + "        columns:[{title:'项目',width:18,align:'left'},{title:'占比',width:10,numFmt:'0%'}],\n"
                             + "        rows:[[\"文档\",0.42]], merges:['A7:C7'], note:'数据来源'}]}\n"
                             + "        numFmt 支持 0 / #,##0 / 0% / 0.00；字符串以 = 开头当公式。\n"
+                            + "        filter:true 自动筛选；condFmt:[{type:'colorScale|dataBar|cellIs',ref,colors/color/operator/formula}];\n"
+                            + "        validation:[{ref:'D2:D9',list:['高','中','低']}] 生成下拉框。\n"
                             + "        原生图表：chart:{type:'bar|line|pie|scatter|combo',title:'',cats:['A','B'],\n"
                             + "                        series:[{name:'',vals:[1,2]}], stacking:'stacked'（可选）,\n"
                             + "                        scatter 用 x/y 两组数，combo 里 {as:'bar'|'line'} 决定主轴柱/副轴线,\n"
