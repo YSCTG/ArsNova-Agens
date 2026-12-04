@@ -191,6 +191,12 @@ final class XlsxRich {
         }
         sb.append("</sheetData>");
 
+        // 自动筛选：放在 sheetData 与 mergeCells 之间（schema 顺序）
+        if (sh.optBoolean("filter", false) && colCount > 0 && rows != null && rows.length() > 0) {
+            int lastRow = (header ? 1 : 0) + rows.length();
+            sb.append("<autoFilter ref=\"A1:").append(colName(colCount)).append(lastRow).append("\"/>");
+        }
+
         // 合并单元格：显式写的 + 说明行自动铺满整行
         JSONArray merges = sh.optJSONArray("merges");
         java.util.List<String> mergeList = new java.util.ArrayList<>();
@@ -205,6 +211,18 @@ final class XlsxRich {
             sb.append("<mergeCells count=\"").append(mergeList.size()).append("\">");
             for (String m : mergeList) sb.append("<mergeCell ref=\"").append(esc(m)).append("\"/>");
             sb.append("</mergeCells>");
+        }
+
+        // 条件格式（合并单元格之后、数据验证之前）
+        JSONArray condFmt = sh.optJSONArray("condFmt");
+        if (condFmt != null && condFmt.length() > 0) {
+            sb.append(conditionalFormatting(condFmt));
+        }
+
+        // 数据验证（下拉列表）
+        JSONArray validations = sh.optJSONArray("validation");
+        if (validations != null && validations.length() > 0) {
+            sb.append(dataValidations(validations));
         }
 
         if (sh.optJSONObject("chart") != null) {
@@ -331,7 +349,14 @@ final class XlsxRich {
                 + xf(166, 0, 3, 1, 0, false)                  // 12 整数斑马
                 + xf(0, 0, 0, 1, 0, false)                    // 13 右对齐
                 + xf(0, 0, 3, 1, 0, false)                    // 14 右对齐斑马
-                + "</cellXfs></styleSheet>";
+                + "</cellXfs>"
+                + "<dxfs count=\"2\">"
+                + "<dxf><font><color rgb=\"FF1E7B34\"/></font>"
+                + "<fill><patternFill><bgColor rgb=\"FFC6EFCE\"/></patternFill></fill></dxf>"
+                + "<dxf><font><color rgb=\"FF9C0006\"/></font>"
+                + "<fill><patternFill><bgColor rgb=\"FFFFC7CE\"/></patternFill></fill></dxf>"
+                + "</dxfs>"
+                + "</styleSheet>";
     }
 
     /** 一条 cellXf；horiz 非空时写对齐。 */
@@ -347,6 +372,87 @@ final class XlsxRich {
         sb.append(">");
         if (center) sb.append("<alignment horizontal=\"center\" vertical=\"center\" wrapText=\"1\"/>");
         sb.append("</xf>");
+        return sb.toString();
+    }
+
+
+    /**
+     * 条件格式：色阶、数据条、单元格规则。
+     *
+     * 都是"读的时候按值算颜色"，不是把颜色烤进单元格——
+     * 改数据颜色会跟着变，这正是它比手涂底色有用的地方。
+     */
+    private static String conditionalFormatting(JSONArray list) {
+        StringBuilder sb = new StringBuilder();
+        int priority = 1;
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject cf = list.optJSONObject(i);
+            if (cf == null) continue;
+            String ref = cf.optString("ref", "");
+            if (ref.isEmpty()) continue;
+            String type = cf.optString("type", "colorScale");
+
+            if ("dataBar".equals(type)) {
+                String color = hexOf(cf.optString("color", "#638EC6"));
+                if (color.isEmpty()) color = "638EC6";
+                sb.append("<conditionalFormatting sqref=\"").append(ref).append("\">")
+                  .append("<cfRule type=\"dataBar\" priority=\"").append(priority++).append("\">")
+                  .append("<dataBar><cfvo type=\"min\"/><cfvo type=\"max\"/>")
+                  .append("<color rgb=\"FF").append(color).append("\"/></dataBar>")
+                  .append("</cfRule></conditionalFormatting>");
+            } else if ("cellIs".equals(type)) {
+                String op = cf.optString("operator", "greaterThan");
+                String formula = cf.optString("formula", "0");
+                String style = "good".equals(cf.optString("style", "bad")) ? "0" : "1";
+                sb.append("<conditionalFormatting sqref=\"").append(ref).append("\">")
+                  .append("<cfRule type=\"cellIs\" dxfId=\"").append(style)
+                  .append("\" priority=\"").append(priority++).append("\" operator=\"").append(op).append("\">")
+                  .append("<formula>").append(esc(formula)).append("</formula>")
+                  .append("</cfRule></conditionalFormatting>");
+            } else {
+                JSONArray colors = cf.optJSONArray("colors");
+                sb.append("<conditionalFormatting sqref=\"").append(ref).append("\">")
+                  .append("<cfRule type=\"colorScale\" priority=\"").append(priority++).append("\">")
+                  .append("<colorScale>");
+                if (colors == null || colors.length() < 2) {
+                    sb.append("<cfvo type=\"min\"/><cfvo type=\"max\"/>")
+                      .append("<color rgb=\"FFFF5B5B\"/><color rgb=\"FF63BE7B\"/>");
+                } else if (colors.length() == 2) {
+                    sb.append("<cfvo type=\"min\"/><cfvo type=\"max\"/>")
+                      .append("<color rgb=\"FF").append(hexOf(colors.optString(0))).append("\"/>")
+                      .append("<color rgb=\"FF").append(hexOf(colors.optString(1))).append("\"/>");
+                } else {
+                    sb.append("<cfvo type=\"min\"/><cfvo type=\"percentile\" val=\"50\"/><cfvo type=\"max\"/>")
+                      .append("<color rgb=\"FF").append(hexOf(colors.optString(0))).append("\"/>")
+                      .append("<color rgb=\"FF").append(hexOf(colors.optString(1))).append("\"/>")
+                      .append("<color rgb=\"FF").append(hexOf(colors.optString(2))).append("\"/>");
+                }
+                sb.append("</colorScale></cfRule></conditionalFormatting>");
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 数据验证：list 类型就是下拉框。 */
+    private static String dataValidations(JSONArray list) {
+        StringBuilder sb = new StringBuilder("<dataValidations count=\"" + list.length() + "\">");
+        for (int i = 0; i < list.length(); i++) {
+            JSONObject v = list.optJSONObject(i);
+            if (v == null) continue;
+            String ref = v.optString("ref", "");
+            if (ref.isEmpty()) continue;
+            JSONArray items = v.optJSONArray("list");
+            if (items == null) continue;
+            StringBuilder joined = new StringBuilder();
+            for (int k = 0; k < items.length(); k++) {
+                if (k > 0) joined.append(",");
+                joined.append(items.optString(k));
+            }
+            sb.append("<dataValidation type=\"list\" allowBlank=\"1\" showDropDown=\"0\" sqref=\"").append(ref).append("\">")
+              .append("<formula1>\"").append(esc(joined.toString())).append("\"</formula1>")
+              .append("</dataValidation>");
+        }
+        sb.append("</dataValidations>");
         return sb.toString();
     }
 
@@ -453,6 +559,16 @@ final class XlsxRich {
         z.putNextEntry(new ZipEntry(name));
         z.write(content.getBytes("UTF-8"));
         z.closeEntry();
+    }
+
+
+    private static String hexOf(String color) {
+        if (color == null) return "";
+        String c = color.trim();
+        if (c.startsWith("#")) c = c.substring(1);
+        if (c.length() == 8) c = c.substring(2);
+        if (c.length() != 6) return "";
+        return c.toUpperCase(java.util.Locale.US);
     }
 
     private static String esc(String s) {
