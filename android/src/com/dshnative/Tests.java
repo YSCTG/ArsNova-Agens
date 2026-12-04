@@ -619,7 +619,7 @@ public final class Tests {
             }
 
             File pdf = new File(c.getCacheDir(), "pdf-test.pdf");
-            String err = OfficePdf.convert(docx, pdf);
+            String err = LokEngine.toPdf(c, docx, pdf);
             total++; if (err != null) fails.add("docx→pdf 失败：" + err);
 
             if (pdf.isFile() && pdf.length() > 8) {

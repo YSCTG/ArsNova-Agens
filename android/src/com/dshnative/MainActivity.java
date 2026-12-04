@@ -224,10 +224,6 @@ public class MainActivity extends Activity implements Agent.Listener {
                             String err = LokEngine.toPdf(MainActivity.this, docx, pdf);
                             boolean real = err == null;
                             writeTestLog("LOK: " + (real ? "ok" : err));
-                            if (!real) {
-                                android.util.Log.w("DSHPDF", "LOK 失败：" + err + "，退回内置排版");
-                                err = OfficePrint.toPdf(docx, pdf);
-                            }
                             long ms = System.currentTimeMillis() - t0;
                             android.util.Log.i("DSHPDF", "engine=" + (real ? "LOK" : "builtin"));
                             writeTestLog("engine=" + (real ? "LOK" : "builtin") + " err=" + err + " ms=" + ms);
@@ -248,7 +244,13 @@ public class MainActivity extends Activity implements Agent.Listener {
                             String err3 = LokEngine.toPdf(MainActivity.this, xlsx, xpdf);
                             writeTestLog("xlsx=" + (System.currentTimeMillis() - t2) + "ms err=" + err3
                                     + " size=" + (xpdf.exists() ? xpdf.length() : -1));
-                            Runtime rt = Runtime.getRuntime();
+
+                            long t4 = System.currentTimeMillis();
+                            String readTxt = LokEngine.extractText(MainActivity.this, docx);
+                            writeTestLog("read docx=" + (System.currentTimeMillis() - t4) + "ms chars="
+                                    + (readTxt == null ? -1 : readTxt.length()));
+
+Runtime rt = Runtime.getRuntime();
                             writeTestLog("mem used=" + ((rt.totalMemory() - rt.freeMemory()) / 1048576)
                                     + "MB max=" + (rt.maxMemory() / 1048576) + "MB");
                             android.util.Log.i("DSHPDF", "pdf err=" + err + " ms=" + ms

@@ -174,6 +174,7 @@ final class LokEngine {
         copyTree(ctx, "unpack", dataDir, copied);
         copyTree(ctx, "share", new File(dataDir, "share"), copied);
         copyTree(ctx, "program", new File(dataDir, "program"), copied);
+        patchFontConfig(dataDir);
         try (java.io.FileOutputStream fo = new java.io.FileOutputStream(stamp)) {
             fo.write(String.valueOf(want).getBytes("UTF-8"));
         }
@@ -196,6 +197,74 @@ final class LokEngine {
         destDir.mkdirs();
         for (String child : children) {
             copyTree(ctx, assetPath + "/" + child, new File(destDir, child), counter);
+        }
+    }
+
+
+    /**
+     * 修 fontconfig 配置：
+     *   1) 缓存目录原本写死成 Viewer 的包名，改到我们自己的 dataDir；
+     *   2) 字体回退里补上设备自带的中文字体（Noto CJK / HarmonyOS Sans），
+     *      否则中文文档会退到 Droid Sans Fallback，字重和行高都和电脑版差一截。
+     */
+    private static void patchFontConfig(File dataDir) {
+        File conf = new File(dataDir, "unpack/etc/fonts/fonts.conf");
+        if (!conf.isFile()) return;
+        try {
+            String s = new String(java.nio.file.Files.readAllBytes(conf.toPath()), "UTF-8");
+            s = s.replace("/data/data/org.documentfoundation.libreoffice/fontconfig",
+                    dataDir.getAbsolutePath() + "/fontconfig");
+            if (!s.contains("Noto Sans CJK SC")) {
+                s = s.replace("<family>Droid Sans Fallback</family>",
+                        "<family>Droid Sans Fallback</family>"
+                        + "<family>Noto Sans CJK SC</family>"
+                        + "<family>HarmonyOS Sans SC</family>");
+                s = s.replace("<family>Droid Serif</family>",
+                        "<family>Droid Serif</family>"
+                        + "<family>Noto Serif CJK SC</family>");
+            }
+            java.nio.file.Files.write(conf.toPath(), s.getBytes("UTF-8"));
+            android.util.Log.i("DSHLOK", "fonts.conf patched");
+        } catch (Throwable t) {
+            android.util.Log.w("DSHLOK", "patchFontConfig failed", t);
+        }
+    }
+
+    /**
+     * 用引擎把文档读成纯文本（docx→txt，xlsx→csv）。
+     * 比我们自己解析 document.xml 更准：引擎会把域、编号、合并单元格都摊平。
+     */
+    /**
+     * 用引擎把文档读成文本：全选 → 取选中文本（LOK 的 getTextSelection）。
+     *
+     * 比 saveAs("txt") 稳：导出滤镜会走一遍 save，遇到域/宏会卡；取选区是一次内存操作。
+     */
+    static String extractText(Context ctx, File src) {
+        ensureInit(ctx);
+        if (initError != null) return null;
+        synchronized (LOCK) {
+            Object doc = null;
+            try {
+                Object office = office();
+                doc = office.getClass().getMethod("documentLoad", String.class)
+                        .invoke(office, src.getAbsolutePath());
+                if (doc == null) return null;
+                Object docObj = doc;
+
+                docObj.getClass().getMethod("postUnoCommand", String.class, String.class, boolean.class)
+                        .invoke(docObj, ".uno:SelectAll", "", false);
+                Object text = docObj.getClass().getMethod("getTextSelection", String.class)
+                        .invoke(docObj, new Object[]{null});
+                if (text == null) return null;
+                String t = text.toString();
+                return t.isEmpty() ? null : t;
+            } catch (Throwable t) {
+                android.util.Log.w("DSHLOK", "extractText failed: " + t);
+                return null;
+            } finally {
+                try { if (doc != null) doc.getClass().getMethod("destroy").invoke(doc); }
+                catch (Throwable ignored) {}
+            }
         }
     }
 
