@@ -62,7 +62,7 @@ final class XlsxRich {
                         .append(i + 1).append(".xml\"/>");
                 }
 
-                put(z, "[Content_Types].xml", contentTypes(sheets.length()));
+                put(z, "[Content_Types].xml", contentTypes(sheets.length(), sheets));
                 put(z, "_rels/.rels",
                         "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                         + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
@@ -82,8 +82,16 @@ final class XlsxRich {
                 put(z, "xl/styles.xml", stylesXml());
 
                 for (int i = 0; i < sheets.length(); i++) {
-                    put(z, "xl/worksheets/sheet" + (i + 1) + ".xml",
-                            sheetXml(sheets.optJSONObject(i)));
+                    JSONObject sh = sheets.optJSONObject(i);
+                    put(z, "xl/worksheets/sheet" + (i + 1) + ".xml", sheetXml(sh));
+                    JSONObject chart = sh == null ? null : sh.optJSONObject("chart");
+                    if (chart != null) {
+                        int n = i + 1;
+                        put(z, "xl/worksheets/_rels/sheet" + n + ".xml.rels", sheetRels(n));
+                        put(z, "xl/drawings/drawing" + n + ".xml", drawingXml(n, chart));
+                        put(z, "xl/drawings/_rels/drawing" + n + ".xml.rels", drawingRels(n));
+                        put(z, "xl/charts/chart" + n + ".xml", chartXml(chart));
+                    }
                 }
             }
             return null;
@@ -107,7 +115,8 @@ final class XlsxRich {
         StringBuilder sb = new StringBuilder(4096);
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<worksheet xmlns=\"http://schemas.openxmlformats.org/spreadsheetml/2006/main\"")
-          .append(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">");
+          .append(" xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">")
+          .append("<sheetPr><pageSetUpPr fitToPage=\"1\"/></sheetPr>");
 
         // 冻结首行：视图与窗格
         sb.append("<sheetViews><sheetView workbookViewId=\"0\">");
@@ -198,6 +207,12 @@ final class XlsxRich {
             sb.append("</mergeCells>");
         }
 
+        if (sh.optJSONObject("chart") != null) {
+            sb.append("<drawing r:id=\"rIdD1\"/>");
+        }
+        // A4 纵向 + 按一页宽缩放：表格和图表不会被切到两页
+        sb.append("<pageMargins left=\"0.5\" right=\"0.5\" top=\"0.6\" bottom=\"0.6\" header=\"0.3\" footer=\"0.3\"/>")
+          .append("<pageSetup paperSize=\"9\" orientation=\"portrait\" fitToWidth=\"1\" fitToHeight=\"0\"/>");
         sb.append("</worksheet>");
         return sb.toString();
     }
@@ -351,6 +366,153 @@ final class XlsxRich {
         }
         sb.append("</Types>");
         return sb.toString();
+    }
+
+    private static String contentTypes(int sheetCount, JSONArray sheets) {
+        StringBuilder sb = new StringBuilder(contentTypes(sheetCount));
+        StringBuilder extra = new StringBuilder();
+        for (int i = 0; i < sheets.length(); i++) {
+            JSONObject sh = sheets.optJSONObject(i);
+            if (sh == null || sh.optJSONObject("chart") == null) continue;
+            int n = i + 1;
+            extra.append("<Override PartName=\"/xl/drawings/drawing").append(n)
+                 .append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawing+xml\"/>")
+                 .append("<Override PartName=\"/xl/charts/chart").append(n)
+                 .append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
+        }
+        int at = sb.lastIndexOf("</Types>");
+        return sb.substring(0, at) + extra + "</Types>";
+    }
+
+    // ===================== 图表 =====================
+
+    private static String sheetRels(int n) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rIdD1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/drawing\" Target=\"../drawings/drawing" + n + ".xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String drawingRels(int n) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rIdC1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart\" Target=\"../charts/chart" + n + ".xml\"/>"
+                + "</Relationships>";
+    }
+
+    /** 把图表锚在表格右侧：from 列由 anchor 决定，宽度按列数估。 */
+    private static String drawingXml(int n, JSONObject chart) {
+        // 默认放在表格下方：右侧锚定容易超出打印区域，被页边距裁掉半个图
+        int fromCol = chart.optInt("col", 0);
+        int fromRow = chart.optInt("row", 12);
+        int cols = chart.optInt("cols", 7);
+        int rows = chart.optInt("rows", 20);
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<xdr:wsDr xmlns:xdr=\"http://schemas.openxmlformats.org/drawingml/2006/spreadsheetDrawing\""
+                + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+                + "<xdr:twoCellAnchor>"
+                + "<xdr:from><xdr:col>" + fromCol + "</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>" + fromRow + "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:from>"
+                + "<xdr:to><xdr:col>" + (fromCol + cols) + "</xdr:col><xdr:colOff>0</xdr:colOff>"
+                + "<xdr:row>" + (fromRow + rows) + "</xdr:row><xdr:rowOff>0</xdr:rowOff></xdr:to>"
+                + "<xdr:graphicFrame macro=\"\">"
+                + "<xdr:nvGraphicFramePr><xdr:cNvPr id=\"2\" name=\"Chart " + n + "\"/>"
+                + "<xdr:cNvGraphicFramePr/></xdr:nvGraphicFramePr>"
+                + "<xdr:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/></xdr:xfrm>"
+                + "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                + "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\" r:id=\"rIdC1\"/>"
+                + "</a:graphicData></a:graphic></xdr:graphicFrame><xdr:clientData/>"
+                + "</xdr:twoCellAnchor></xdr:wsDr>";
+    }
+
+    /** 柱状 / 折线 / 饼图，数据以字面量缓存写入，不引用单元格范围。 */
+    private static String chartXml(JSONObject chart) {
+        String type = chart.optString("type", "bar");
+        String title = chart.optString("title", "");
+        String accent = chart.optString("color", "#E46F24");
+        if (accent.startsWith("#")) accent = accent.substring(1);
+        JSONArray cats = chart.optJSONArray("cats");
+        JSONArray series = chart.optJSONArray("series");
+        int n = cats == null ? 0 : cats.length();
+
+        StringBuilder catLit = new StringBuilder("<c:cat><c:strLit><c:ptCount val=\"" + n + "\"/>");
+        for (int i = 0; i < n; i++) {
+            catLit.append("<c:pt idx=\"").append(i).append("\"><c:v>")
+                  .append(esc(cats.optString(i))).append("</c:v></c:pt>");
+        }
+        catLit.append("</c:strLit></c:cat>");
+
+        StringBuilder serXml = new StringBuilder();
+        if (series != null) {
+            for (int si = 0; si < series.length(); si++) {
+                JSONObject s = series.optJSONObject(si);
+                if (s == null) continue;
+                JSONArray vals = s.optJSONArray("vals");
+                StringBuilder numLit = new StringBuilder("<c:val><c:numLit><c:ptCount val=\""
+                        + (vals == null ? 0 : vals.length()) + "\"/>");
+                if (vals != null) {
+                    for (int i = 0; i < vals.length(); i++) {
+                        numLit.append("<c:pt idx=\"").append(i).append("\"><c:v>")
+                              .append(vals.optDouble(i, 0)).append("</c:v></c:pt>");
+                    }
+                }
+                numLit.append("</c:numLit></c:val>");
+                String hex = accent;
+                String sCol = s.optString("color", "");
+                if (!sCol.isEmpty()) {
+                    hex = sCol.startsWith("#") ? sCol.substring(1) : sCol;
+                }
+                serXml.append("<c:ser><c:idx val=\"").append(si).append("\"/><c:order val=\"")
+                      .append(si).append("\"/>")
+                      .append("<c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val=\"1\"/>")
+                      .append("<c:pt idx=\"0\"><c:v>").append(esc(s.optString("name", "系列")))
+                      .append("</c:v></c:pt></c:strCache></c:strRef></c:tx>")
+                      .append("<c:spPr><a:solidFill><a:srgbClr val=\"").append(hex)
+                      .append("\"/></a:solidFill></c:spPr>")
+                      .append(catLit)
+                      .append(numLit)
+                      .append("</c:ser>");
+            }
+        }
+
+        String plot;
+        if ("pie".equals(type)) {
+            plot = "<c:pieChart><c:varyColors val=\"1\"/>" + serXml + "</c:pieChart>";
+        } else if ("line".equals(type)) {
+            plot = "<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>" + serXml
+                    + "<c:marker val=\"1\"/><c:axId val=\"111111\"/><c:axId val=\"222222\"/></c:lineChart>";
+        } else {
+            plot = "<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
+                    + "<c:varyColors val=\"0\"/>" + serXml
+                    + "<c:gapWidth val=\"60\"/><c:axId val=\"111111\"/><c:axId val=\"222222\"/>"
+                    + "</c:barChart>";
+        }
+
+        String axes = "pie".equals(type) ? "" :
+                "<c:catAx><c:axId val=\"111111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>"
+                + "<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"222222\"/>"
+                + "<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"900\"/></a:pPr><a:endParaRPr/></a:p></c:txPr></c:catAx>"
+                + "<c:valAx><c:axId val=\"222222\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>"
+                + "<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/>"
+                + "<c:crossAx val=\"111111\"/>"
+                + "<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"900\"/></a:pPr><a:endParaRPr/></a:p></c:txPr></c:valAx>";
+
+        String titleXml = title.isEmpty() ? "<c:autoTitleDeleted val=\"1\"/>"
+                : "<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r>"
+                + "<a:rPr lang=\"zh-CN\" sz=\"1200\" b=\"1\"/>"
+                + "<a:t>" + esc(title) + "</a:t></a:r></a:p></c:rich></c:tx>"
+                + "<c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>";
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
+                + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                + "<c:roundedCorners val=\"0\"/><c:chart>" + titleXml
+                + "<c:plotArea><c:layout/>" + plot + axes + "</c:plotArea>"
+                + ("pie".equals(type) ? "<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>" : "")
+                + "<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/>"
+                + "</c:chart></c:chartSpace>";
     }
 
     // ===================== 小工具 =====================

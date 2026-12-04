@@ -36,6 +36,18 @@ final class OfficeTemplate {
      * @param outFile 输出 docx
      */
     static Result fill(File template, Map<String, String> values, File outFile) throws Exception {
+        return fill(template, values, outFile, null);
+    }
+
+    /**
+     * 填充 + 追加。
+     *
+     * appendDoc 非空时，把 DocxRich 生成的正文块插到模板 sectPr 之前——
+     * 于是"品牌版式来自模板、正文来自结构化内容"可以在同一份文件里成立。
+     * 图片不参与追加（追加内容只进 document.xml，不带 media 部件）。
+     */
+    static Result fill(File template, Map<String, String> values, File outFile,
+                       String appendBlocks) throws Exception {
         Result result = new Result();
         try (ZipFile zip = new ZipFile(template);
              ZipOutputStream out = new ZipOutputStream(new FileOutputStream(outFile))) {
@@ -55,6 +67,10 @@ final class OfficeTemplate {
                 if (textPart) {
                     String xml = new String(data, "UTF-8");
                     String replaced = replaceInRuns(xml, values, result);
+                    if (appendBlocks != null && !appendBlocks.isEmpty()
+                            && "word/document.xml".equals(name)) {
+                        replaced = appendToBody(replaced, appendBlocks);
+                    }
                     data = replaced.getBytes("UTF-8");
                 }
                 ZipEntry ne = new ZipEntry(name);
@@ -107,6 +123,16 @@ final class OfficeTemplate {
             i = close;
         }
         return sb.toString();
+    }
+
+
+    /** 把正文块插到最后一个 sectPr 之前（sectPr 必须留在 body 末尾）。 */
+    private static String appendToBody(String xml, String blocks) {
+        int sect = xml.lastIndexOf("<w:sectPr");
+        if (sect > 0) return xml.substring(0, sect) + blocks + xml.substring(sect);
+        int bodyEnd = xml.lastIndexOf("</w:body>");
+        if (bodyEnd > 0) return xml.substring(0, bodyEnd) + blocks + xml.substring(bodyEnd);
+        return xml;
     }
 
     private static String escape(String s) {

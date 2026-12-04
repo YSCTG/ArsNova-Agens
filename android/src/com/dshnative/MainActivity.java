@@ -360,7 +360,11 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "[\"合计\",278,\"=SUM(C2:C4)\"],"
                                     + "[\"平均\",\"=AVERAGE(B2:B4)\",\"=AVERAGE(C2:C4)\"]],"
                                     + "\"merges\":[\"A7:C7\"],"
-                                    + "\"note\":\"数据来自 2026 Q4 复盘 · 自动生成\"}]}}";
+                                    + "\"note\":\"数据来自 2026 Q4 复盘 · 自动生成\","
+                                    + "\"chart\":{\"type\":\"bar\",\"title\":\"各类型数量\","
+                                    + "\"cats\":[\"文档\",\"表格\",\"演示\"],"
+                                    + "\"series\":[{\"name\":\"数量\",\"vals\":[128,96,54]}],"
+                                    + "\"col\":5,\"row\":1,\"cols\":8,\"rows\":18}}]}}";
                             long t10 = System.currentTimeMillis();
                             String xerr = Office.write(MainActivity.this, "xlsx", rx.getAbsolutePath(), xSpec);
                             writeTestLog("xlsx-rich=" + (System.currentTimeMillis() - t10) + "ms err=" + xerr
