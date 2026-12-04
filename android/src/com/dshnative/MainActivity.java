@@ -374,6 +374,36 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 }
                             }
 
+                            // 富幻灯片：主题色 + 三种版式 + 图片 + 页码
+                            java.io.File rp = new java.io.File(dir, "rich.pptx");
+                            String pSpec = "{\"pptx\":{\"size\":\"16:9\","
+                                    + "\"theme\":{\"bg\":\"#0F1115\",\"ink\":\"#FFFFFF\","
+                                    + "\"accent\":\"#E46F24\",\"muted\":\"#9AA0A6\"},"
+                                    + "\"slides\":["
+                                    + "{\"layout\":\"title\",\"kicker\":\"DSH NATIVE\","
+                                    + "\"title\":\"季度复盘\",\"subtitle\":\"2026 Q4 · 内部\"},"
+                                    + "{\"layout\":\"bullets\",\"title\":\"完成的三件事\","
+                                    + "\"bullets\":[{\"t\":\"接入 LibreOffice 引擎\"},"
+                                    + "{\"t\":\"富文本写作：不依赖模板\"},"
+                                    + "{\"t\":\"docx / xlsx / pptx 三件套\"},"
+                                    + "{\"t\":\"本地渲染验证闭环\",\"lvl\":1}]},"
+                                    + "{\"layout\":\"image\",\"title\":\"渲染验证\","
+                                    + "\"image\":{\"path\":\"/sdcard/Download/logo.png\"},"
+                                    + "\"caption\":\"手机生成 → 电脑渲染 → 逐项比对\"}"
+                                    + "]}}";
+                            long t11 = System.currentTimeMillis();
+                            String perr = Office.write(MainActivity.this, "pptx", rp.getAbsolutePath(), pSpec);
+                            writeTestLog("pptx-rich=" + (System.currentTimeMillis() - t11) + "ms err=" + perr
+                                    + " size=" + (rp.exists() ? rp.length() : -1));
+                            if (rp.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(rp);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-rich.pptx")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
                             long t6 = System.currentTimeMillis();
                             String err6 = LokEngine.renderPage(MainActivity.this, docx, 2, png2, 900);
                             writeTestLog("render=" + (System.currentTimeMillis() - t6) + "ms err=" + err6

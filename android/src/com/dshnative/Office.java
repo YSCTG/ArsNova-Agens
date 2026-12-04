@@ -571,6 +571,13 @@ public final class Office {
     // ---------------- pptx ----------------
 
     private static String pptx(Context ctx, File out, JSONObject spec) throws Exception {
+        // 富幻灯片规格：spec.pptx（主题色、版式、要点层级、图片、页码）
+        JSONObject richSpec = spec.optJSONObject("pptx");
+        if (richSpec != null) {
+            String err = PptxRich.write(out, richSpec);
+            if (err != null) return "错误：" + err;
+            return "已生成 pptx：" + out.getAbsolutePath() + "（" + (out.length() / 1024) + " KB）";
+        }
         JSONArray slides = spec.optJSONArray("slides");
         if (slides == null || slides.length() == 0) return "错误：pptx 需要至少一张 slide";
         Design d = Design.of(spec);
