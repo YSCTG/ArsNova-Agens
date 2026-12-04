@@ -120,6 +120,32 @@ if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 # ---- 5. package ----
 Write-Host "[6/7] package"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
+# aapt2 在 Windows 上会把 assets 子目录写成 "assets\\dir\\file"（反斜杠），
+# 运行时 AssetManager 找不到。这里把条目名统一改成正斜杠。
+$zipFix = [System.IO.Compression.ZipFile]::Open($unaligned, [System.IO.Compression.ZipArchiveMode]::Update)
+$bad = @()
+foreach ($e in $zipFix.Entries) {
+    if ($e.FullName.Contains('\')) { $bad += $e.FullName }
+}
+foreach ($name in $bad) {
+    $e = $zipFix.GetEntry($name)
+    if ($e -eq $null) { continue }
+    $newName = $name.Replace('\', '/')
+    $stream = $e.Open()
+    $ms = New-Object System.IO.MemoryStream
+    $stream.CopyTo($ms)
+    $stream.Dispose()
+    $e.Delete()
+    $ne = $zipFix.CreateEntry($newName)
+    $ns = $ne.Open()
+    $ms.Position = 0
+    $ms.CopyTo($ns)
+    $ns.Dispose()
+    $ms.Dispose()
+}
+$zipFix.Dispose()
+if ($bad.Count -gt 0) { Write-Host "   fixed $($bad.Count) asset paths" }
+
 $zip = [System.IO.Compression.ZipFile]::Open($unaligned, [System.IO.Compression.ZipArchiveMode]::Update)
 foreach ($dex in (Get-ChildItem $Dex -Filter "classes*.dex")) {
     $e = $zip.GetEntry($dex.Name); if ($e) { $e.Delete() }

@@ -470,8 +470,7 @@ final class ToolCatalog {
                                new String[]{})));
 
                 a.add("fs.read", tool("office_pdf",
-                        "把 docx / xlsx 转成 PDF（图片式：能打印、能发给人，但选不了字）。"
-                                + "不用 LibreOffice，靠内置渲染器画图再拼页。",
+   "内置 LibreOffice 引擎（与电脑版同一套排版）导出矢量 PDF：文字可选可搜、表格按内容分页。",
                         schema(props(new String[]{"path", "out"},
                                      new String[]{"string", "string"},
                                      new String[]{"docx / xlsx 路径",
