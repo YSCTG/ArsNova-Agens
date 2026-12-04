@@ -39,34 +39,79 @@ import java.util.zip.ZipOutputStream;
  */
 final class DocxRich {
 
+
+    static final int EMU_PER_CM = 360000;
+
+    /** 图片部件收集器。 */
+    static final class Media {
+        static final class Entry {
+            String name;
+            byte[] bytes;
+            String rid;
+            String ext;
+        }
+        final java.util.List<Entry> entries = new java.util.ArrayList<>();
+        int picId = 1;
+
+        Entry add(File f, File baseDir) throws Exception {
+            File src = f.isAbsolute() ? f : new File(baseDir, f.getPath());
+            if (!src.isFile()) throw new IllegalStateException("找不到图片：" + src);
+            String name = src.getName();
+            String ext = "png";
+            int dot = name.lastIndexOf('.');
+            if (dot > 0) ext = name.substring(dot + 1).toLowerCase(java.util.Locale.US);
+            Entry e = new Entry();
+            e.ext = ext;
+            e.name = "image" + (entries.size() + 1) + "." + ext;
+            e.rid = "rIdImg" + (entries.size() + 1);
+            try (java.io.InputStream in = new java.io.FileInputStream(src)) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                e.bytes = bo.toByteArray();
+            }
+            entries.add(e);
+            return e;
+        }
+    }
+
     private DocxRich() {}
 
     private static final int A4_W = 11906;
     private static final int A4_H = 16838;
 
     /** 渲染一份 docx。成功返回 null。 */
-    static String write(File out, JSONObject doc) {
+    static String write(File out, JSONObject doc, File baseDir) {
         try {
             JSONObject page = doc.optJSONObject("page");
+            Media media = new Media();
             JSONObject styles = doc.optJSONObject("styles");
             boolean hasHeader = !doc.optString("header", "").isEmpty();
             boolean hasFooter = doc.optJSONObject("footer") != null;
-            String body = body(doc, styles, hasHeader, hasFooter);
+            String body = body(doc, styles, media, baseDir);
 
             String documentXml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                     + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
-                    + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                    + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                    + " xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
+                    + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                    + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
                     + "<w:body>" + body
                     + sectPr(page, hasHeader, hasFooter)
                     + "</w:body></w:document>";
 
             try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
-                put(z, "[Content_Types].xml", contentTypes(hasHeader, hasFooter));
+                put(z, "[Content_Types].xml", contentTypes(hasHeader, hasFooter, media));
                 put(z, "_rels/.rels", relsRoot());
                 put(z, "word/document.xml", documentXml);
                 put(z, "word/styles.xml", stylesXml(styles));
-                String docRels = docRels(hasHeader, hasFooter);
-                if (docRels != null) put(z, "word/_rels/document.xml.rels", docRels);
+                String docRels = docRels(hasHeader, hasFooter, media);
+                put(z, "word/_rels/document.xml.rels", docRels);
+                put(z, "word/numbering.xml", numberingXml());
+                for (int i = 0; i < media.entries.size(); i++) {
+                    putBytes(z, "word/media/" + media.entries.get(i).name, media.entries.get(i).bytes);
+                }
                 if (hasHeader) put(z, "word/header1.xml", headerXml(doc.optString("header", "")));
                 if (hasFooter) put(z, "word/footer1.xml", footerXml(doc.optJSONObject("footer")));
             }
@@ -78,7 +123,7 @@ final class DocxRich {
 
     // ===================== 正文 =====================
 
-    private static String body(JSONObject doc, JSONObject styles, boolean hasHeader, boolean hasFooter) {
+    private static String body(JSONObject doc, JSONObject styles, Media media, File baseDir) {
         StringBuilder sb = new StringBuilder(4096);
         JSONArray blocks = doc.optJSONArray("blocks");
         if (blocks == null) return sb.toString();
@@ -88,6 +133,10 @@ final class DocxRich {
 
             if (b.has("table")) {
                 sb.append(table(b.optJSONObject("table")));
+            } else if (b.has("list")) {
+                sb.append(list(b.optJSONObject("list"), styles));
+            } else if (b.has("image")) {
+                sb.append(image(b.optJSONObject("image"), media, baseDir));
             } else if (b.optBoolean("divider", false)) {
                 sb.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" "
                         + "w:space=\"1\" w:color=\"D8D8D8\"/></w:pBdr>"
@@ -107,6 +156,10 @@ final class DocxRich {
 
     /** 段落：要么 runs，要么纯 text；样式来自 blocks[i].style 或 styles 表。 */
     private static String paragraph(JSONObject b, JSONObject styles) {
+        return paragraph(b, styles, -1);
+    }
+
+    private static String paragraph(JSONObject b, JSONObject styles, int numId) {
         JSONObject p = b.optJSONObject("p");
         JSONObject src = p == null ? b : p;
         String styleName = src.optString("style", "");
@@ -114,6 +167,9 @@ final class DocxRich {
 
         StringBuilder pPr = new StringBuilder("<w:pPr>");
         if (st != null && st.has("id")) pPr.append("<w:pStyle w:val=\"").append(st.optString("id")).append("\"/>");
+        if (numId >= 0) {
+            pPr.append("<w:numPr><w:ilvl w:val=\"0\"/><w:numId w:val=\"").append(numId).append("\"/></w:numPr>");
+        }
         String align = src.optString("align", st == null ? "" : st.optString("align", ""));
         if (!align.isEmpty()) pPr.append("<w:jc w:val=\"").append(jc(align)).append("\"/>");
 
@@ -177,6 +233,97 @@ final class DocxRich {
 
         String safe = esc(text).replace("\n", "</w:t></w:r><w:r><w:br/></w:r><w:r><w:t xml:space=\"preserve\">");
         return "<w:r>" + rPr + "<w:t xml:space=\"preserve\">" + safe + "</w:t></w:r>";
+    }
+
+
+    /** 编号定义：numId 1 = 圆点，numId 2 = 阿拉伯数字。 */
+    private static String numberingXml() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<w:numbering xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">"
+                + "<w:abstractNum w:abstractNumId=\"0\"><w:multiLevelType w:val=\"singleLevel\"/>"
+                + "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"bullet\"/>"
+                + "<w:lvlText w:val=\"•\"/><w:lvlJc w:val=\"left\"/>"
+                + "<w:pPr><w:ind w:left=\"420\" w:hanging=\"240\"/></w:pPr></w:lvl></w:abstractNum>"
+                + "<w:abstractNum w:abstractNumId=\"1\"><w:multiLevelType w:val=\"singleLevel\"/>"
+                + "<w:lvl w:ilvl=\"0\"><w:start w:val=\"1\"/><w:numFmt w:val=\"decimal\"/>"
+                + "<w:lvlText w:val=\"%1.\"/><w:lvlJc w:val=\"left\"/>"
+                + "<w:pPr><w:ind w:left=\"420\" w:hanging=\"240\"/></w:pPr></w:lvl></w:abstractNum>"
+                + "<w:num w:numId=\"1\"><w:abstractNumId w:val=\"0\"/></w:num>"
+                + "<w:num w:numId=\"2\"><w:abstractNumId w:val=\"1\"/></w:num>"
+                + "</w:numbering>";
+    }
+
+    /** 列表：每项一个带 numPr 的段落。 */
+    private static String list(JSONObject l, JSONObject styles) {
+        if (l == null) return "";
+        boolean numbered = "number".equals(l.optString("type", "bullet"));
+        int numId = numbered ? 2 : 1;
+        JSONArray items = l.optJSONArray("items");
+        StringBuilder sb = new StringBuilder();
+        if (items == null) return "";
+        for (int i = 0; i < items.length(); i++) {
+            Object o = items.opt(i);
+            JSONObject b = new JSONObject();
+            try {
+                if (o instanceof JSONObject) {
+                    b.put("p", o);
+                    b.put("style", l.optString("style", "body"));
+                } else {
+                    b.put("text", String.valueOf(o));
+                    b.put("style", l.optString("style", "body"));
+                }
+            } catch (Exception ignored) {}
+            sb.append(paragraph(b, styles, numId));
+        }
+        return sb.toString();
+    }
+
+    /** 内联图片：按宽度百分比/厘米摆放，宽高保持一致比例。 */
+    private static String image(JSONObject img, Media media, File baseDir) {
+        if (img == null) return "";
+        try {
+            Media.Entry e = media.add(new File(img.optString("path", "")), baseDir);
+
+            android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+            opt.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(e.bytes, 0, e.bytes.length, opt);
+            int pxW = Math.max(1, opt.outWidth);
+            int pxH = Math.max(1, opt.outHeight);
+
+            double widthCm = img.optDouble("width", 0);
+            int cx, cy;
+            if (widthCm > 0) {
+                cx = (int) Math.round(widthCm * EMU_PER_CM);
+            } else {
+                cx = pxW * 9525;   // 96dpi
+            }
+            cy = (int) Math.round((double) cx * pxH / pxW);
+
+            int id = media.picId++;
+            String align = img.optString("align", "center");
+            String jc = "left".equals(align) ? "left" : ("right".equals(align) ? "right" : "center");
+
+            return "<w:p><w:pPr><w:jc w:val=\"" + jc + "\"/>"
+                    + "<w:spacing w:before=\"" + pt2twip(img.optInt("before", 6))
+                    + "\" w:after=\"" + pt2twip(img.optInt("after", 10)) + "\"/></w:pPr>"
+                    + "<w:r><w:drawing><wp:inline xmlns:wp=\"http://schemas.openxmlformats.org/drawingml/2006/wordprocessingDrawing\""
+                    + " distT=\"0\" distB=\"0\" distL=\"0\" distR=\"0\">"
+                    + "<wp:extent cx=\"" + cx + "\" cy=\"" + cy + "\"/>"
+                    + "<wp:docPr id=\"" + id + "\" name=\"Picture " + id + "\"/>"
+                    + "<a:graphic xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\">"
+                    + "<a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+                    + "<pic:pic xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
+                    + "<pic:nvPicPr><pic:cNvPr id=\"" + id + "\" name=\"" + esc(e.name) + "\"/>"
+                    + "<pic:cNvPicPr/></pic:nvPicPr>"
+                    + "<pic:blipFill><a:blip r:embed=\"" + e.rid + "\"/>"
+                    + "<a:stretch><a:fillRect/></a:stretch></pic:blipFill>"
+                    + "<pic:spPr><a:xfrm><a:off x=\"0\" y=\"0\"/>"
+                    + "<a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
+                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></pic:spPr>"
+                    + "</pic:pic></a:graphicData></a:graphic></wp:inline></w:drawing></w:r></w:p>";
+        } catch (Throwable t) {
+            return "<w:p><w:r><w:t>（图片插入失败：" + esc(t.getMessage()) + "）</w:t></w:r></w:p>";
+        }
     }
 
     // ===================== 表格 =====================
@@ -406,16 +553,21 @@ final class DocxRich {
 
     // ===================== 包结构 =====================
 
-    private static String contentTypes(boolean header, boolean footer) {
+    private static String contentTypes(boolean header, boolean footer, Media media) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
           .append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
           .append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
           .append("<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>")
-          .append("<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>");
+          .append("<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>")
+          .append("<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>");
         if (header) sb.append("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
         if (footer) sb.append("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
+        for (Media.Entry e : media.entries) {
+            sb.append("<Default Extension=\"").append(e.ext)
+              .append("\" ContentType=\"image/").append(e.ext).append("\"/>");
+        }
         sb.append("</Types>");
         return sb.toString();
     }
@@ -427,14 +579,19 @@ final class DocxRich {
                 + "</Relationships>";
     }
 
-    private static String docRels(boolean header, boolean footer) {
-        if (!header && !footer) return null;
+    private static String docRels(boolean header, boolean footer, Media media) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
-          .append("<Relationship Id=\"rIdS1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>");
+          .append("<Relationship Id=\"rIdS1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>")
+          .append("<Relationship Id=\"rIdN1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/numbering\" Target=\"numbering.xml\"/>");
         if (header) sb.append("<Relationship Id=\"rIdH1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
         if (footer) sb.append("<Relationship Id=\"rIdF1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
+        for (Media.Entry e : media.entries) {
+            sb.append("<Relationship Id=\"").append(e.rid)
+              .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/")
+              .append(e.name).append("\"/>");
+        }
         sb.append("</Relationships>");
         return sb.toString();
     }
@@ -442,8 +599,12 @@ final class DocxRich {
     // ===================== 小工具 =====================
 
     private static void put(ZipOutputStream z, String name, String content) throws Exception {
+        putBytes(z, name, content.getBytes("UTF-8"));
+    }
+
+    private static void putBytes(ZipOutputStream z, String name, byte[] data) throws Exception {
         z.putNextEntry(new ZipEntry(name));
-        z.write(content.getBytes("UTF-8"));
+        z.write(data);
         z.closeEntry();
     }
 
