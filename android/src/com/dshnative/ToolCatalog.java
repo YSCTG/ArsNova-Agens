@@ -71,7 +71,7 @@ final class ToolCatalog {
                                      new String[]{"路径", "要被替换的原文", "替换成什么"}),
                                new String[]{"path", "old", "new"})));
 
-            if (Plugin.isOn(a.ctx, "builtin.office")) a.add("fs.write", tool("office_preview",
+            a.add("fs.write", tool("office_preview",
                     "把刚生成的 pdf / html 渲染成图，**直接把图给你看**，用来检查排版效果。\n"
                             + "不要为了看效果去起本地服务器（http.server 这类命令永不返回，会把任务挂死）。\n"
                             + "pdf 渲染指定页（默认第 1 页）；html 整页截图。渲染完这张图会在下一轮作为图片给你。\n"
@@ -81,7 +81,7 @@ final class ToolCatalog {
                                  new String[]{"pdf / html / pptx 的路径", "PDF 页码，1 起，默认 1",
                                               "多页对照：\"1-3\" / \"1,3,5\" / \"all\"，给这个就忽略 page"}),
                            new String[]{"path"})));
-            if (Plugin.isOn(a.ctx, "builtin.office")) a.add("fs.write", tool("office_write",
+            a.add("fs.write", tool("office_write",
                     "生成文档与媒体文件：docx / xlsx / pptx / pdf / wav / m4a / mp4。纯本地生成，不需要联网，不用 ffmpeg。\n"
                             + "docx: spec={title, blocks:[{type:'h1|h2|p|bullet',text} | {type:'table',rows:[[..],[..]]}]}\n"
                             + "      想要真正的版面控制（和电脑版一样），用富文本结构 spec.doc：\n"
