@@ -315,6 +315,10 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "[\"项目\",\"数量\",\"占比\"],[\"文档\",\"128\",\"42%\"],"
                                     + "[\"表格\",\"96\",\"31%\"]]}},"
                                     + "{\"divider\":true},"
+                                    + "{\"list\":{\"type\":\"number\",\"items\":[\"第一条：接入引擎\","
+                                    + "{\"runs\":[{\"t\":\"第二条：\"},{\"t\":\"富文本写作\",\"bold\":true}]}]}},"
+                                    + "{\"list\":{\"type\":\"bullet\",\"items\":[\"圆点一\",\"圆点二\"]}},"
+                                    + "{\"image\":{\"path\":\"/sdcard/Download/logo.png\",\"width\":7,\"after\":10}},"
                                     + "{\"style\":\"body\",\"text\":\"以上数据由内置引擎渲染验证。\"}"
                                     + "]}}";
                             long t9 = System.currentTimeMillis();
