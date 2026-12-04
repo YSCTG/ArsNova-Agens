@@ -102,6 +102,95 @@ final class LokEngine {
         return OFFICE;
     }
 
+
+    /**
+     * 用引擎把某一页渲染成 PNG（预览图用）。
+     *
+     * 和旧路径的区别：旧的是自己用 Canvas 画标题正文表格；这里是真的排版引擎按
+     * 页面渲染，模型看到的就是最终 PDF 的样子。
+     *
+     * paintTile 的坐标系是 twip：先把页面按目标像素宽度设好 clientZoom，
+     * 再整页画到一块 ByteBuffer 里，最后拷进 Bitmap。
+     */
+    static String renderPage(Context ctx, File src, int page, File out, int targetWidth) {
+        ensureInit(ctx);
+        if (initError != null) return "引擎不可用：" + initError;
+        synchronized (LOCK) {
+            Object doc = null;
+            try {
+                Object office = office();
+                doc = office.getClass().getMethod("documentLoad", String.class)
+                        .invoke(office, src.getAbsolutePath());
+                if (doc == null) return "打不开文档";
+
+                doc.getClass().getMethod("initializeForRendering").invoke(doc);
+
+                int parts = (Integer) doc.getClass().getMethod("getParts").invoke(doc);
+                int part = Math.max(0, Math.min(page - 1, parts - 1));
+                if (parts > 1) {
+                    doc.getClass().getMethod("setPart", int.class).invoke(doc, part);
+                }
+
+                // 「一页」的边界来自 getPartPageRectangles：
+                // 形如 "0 0 11906 16838\n11906 0 23812 16838"，每行一页，单位 twip。
+                long px0 = 0, py0 = 0, pw = 0, ph = 0;
+                try {
+                    String rects = (String) doc.getClass().getMethod("getPartPageRectangles").invoke(doc);
+                    if (rects != null && !rects.trim().isEmpty()) {
+                        String[] lines = rects.trim().split("\\s*\\n\\s*");
+                        String[] r = lines[Math.max(0, Math.min(page - 1, lines.length - 1))].trim().split("\\s+");
+                        if (r.length >= 4) {
+                            px0 = Long.parseLong(r[0]);
+                            py0 = Long.parseLong(r[1]);
+                            pw = Long.parseLong(r[2]) - px0;
+                            ph = Long.parseLong(r[3]) - py0;
+                        }
+                    }
+                } catch (Throwable ignored) {}
+
+                long docW = pw;
+                long docH = ph;
+                if (docW <= 0 || docH <= 0) {
+                    docW = (Long) doc.getClass().getMethod("getDocumentWidth").invoke(doc);
+                    docH = (Long) doc.getClass().getMethod("getDocumentHeight").invoke(doc);
+                }
+                if (docW <= 0 || docH <= 0) return "页面尺寸异常";
+
+                int w = Math.max(200, Math.min(2000, targetWidth));
+                int h = (int) Math.max(200, Math.min(4000, Math.round((double) w * docH / docW)));
+
+                // 缩放必须两套单位配套：像素 / twip。
+                // 「整页」= 一个瓦片覆盖 (docW, docH) 个 twip，输出 (w, h) 像素。
+                int tw = (int) docW;
+                int th = (int) docH;
+                doc.getClass().getMethod("setClientZoom", int.class, int.class, int.class, int.class)
+                        .invoke(doc, w, h, tw, th);
+
+                java.nio.ByteBuffer buf = java.nio.ByteBuffer.allocateDirect(w * h * 4);
+                doc.getClass().getMethod("paintTile",
+                                java.nio.ByteBuffer.class, int.class, int.class,
+                                int.class, int.class, int.class, int.class)
+                        .invoke(doc, buf, w, h, (int) px0, (int) py0, tw, th);
+
+                android.graphics.Bitmap bmp = android.graphics.Bitmap.createBitmap(
+                        w, h, android.graphics.Bitmap.Config.ARGB_8888);
+                buf.rewind();
+                bmp.copyPixelsFromBuffer(buf);
+                try (java.io.FileOutputStream fo = new java.io.FileOutputStream(out)) {
+                    bmp.compress(android.graphics.Bitmap.CompressFormat.PNG, 92, fo);
+                }
+                bmp.recycle();
+                return null;
+            } catch (Throwable t) {
+                Throwable c = t.getCause() == null ? t : t.getCause();
+                return c.getClass().getSimpleName() + ": " + c.getMessage();
+            } finally {
+                try { if (doc != null) doc.getClass().getMethod("destroy").invoke(doc); }
+                catch (Throwable ignored) {}
+            }
+        }
+    }
+
     // ===================== 初始化 =====================
 
     /** 引擎引导需要 Activity（它要 AssetManager 和应用路径）。 */
