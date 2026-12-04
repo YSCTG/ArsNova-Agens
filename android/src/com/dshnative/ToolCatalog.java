@@ -96,6 +96,8 @@ final class ToolCatalog {
                             + "                 {images:{cols:2,items:[{path:'a.png'},{path:'b.png'}],captions:['左','右']}},\n"
                             + "                 {divider:true}, {pagebreak:true}]}\n"
                             + "        单位：size 是 pt，before/after 是 pt，line 是倍数，margin 是 cm。\n"
+                            + "        columns:2 分栏；headerFirst:{text} 首页用另一个页眉；\n"
+                            + "        runs 里 {t:'官网',link:'https://…'} 是超链接，{t:'注',footnote:'说明'} 是脚注。\n"
                             + "xlsx: spec={sheets:[{name, header:true, widths:[12,20], rows:[[\"表头\",\"值\"],[1,2]]}]}\n"
                             + "      富表格用 spec.xlsx：{sheets:[{name, freeze:true, zebra:true,\n"
                             + "        columns:[{title:'项目',width:18,align:'left'},{title:'占比',width:10,numFmt:'0%'}],\n"

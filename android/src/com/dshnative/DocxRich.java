@@ -42,6 +42,30 @@ final class DocxRich {
 
     static final int EMU_PER_CM = 360000;
 
+    /** 超链接与脚注：都要额外的部件或关系，收集后统一写。 */
+    static final class Extras {
+        static final class Link {
+            String rid;
+            String url;
+        }
+        final java.util.List<Link> links = new java.util.ArrayList<>();
+        final java.util.List<String> footnotes = new java.util.ArrayList<>();
+        int footnoteSeq = 0;
+
+        String addLink(String url) {
+            for (Link l : links) if (l.url.equals(url)) return l.rid;
+            Link l = new Link();
+            l.url = url;
+            l.rid = "rIdL" + (links.size() + 1);
+            links.add(l);
+            return l.rid;
+        }
+        int addFootnote(String text) {
+            footnotes.add(text);
+            return ++footnoteSeq;
+        }
+    }
+
     /** 图片部件收集器。 */
     static final class Media {
         static final class Entry {
@@ -84,7 +108,7 @@ final class DocxRich {
     /** 只生成正文块（不含 sectPr），给"模板 + 追加内容"用。 */
     static String blocks(JSONObject doc, File baseDir) {
         Media media = new Media();
-        return body(doc, doc.optJSONObject("styles"), media, baseDir);
+        return body(doc, doc.optJSONObject("styles"), media, new Extras(), baseDir);
     }
 
     /** 渲染一份 docx。成功返回 null。 */
@@ -92,10 +116,11 @@ final class DocxRich {
         try {
             JSONObject page = doc.optJSONObject("page");
             Media media = new Media();
+            Extras extras = new Extras();
             JSONObject styles = doc.optJSONObject("styles");
             boolean hasHeader = !doc.optString("header", "").isEmpty();
             boolean hasFooter = doc.optJSONObject("footer") != null;
-            String body = body(doc, styles, media, baseDir);
+            String body = body(doc, styles, media, extras, baseDir);
 
             String documentXml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
                     + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
@@ -104,7 +129,9 @@ final class DocxRich {
                     + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
                     + " xmlns:pic=\"http://schemas.openxmlformats.org/drawingml/2006/picture\">"
                     + "<w:body>" + body
-                    + sectPr(page, hasHeader, hasFooter)
+                    + sectPr(page, hasHeader, hasFooter,
+                             doc.optJSONObject("headerFirst") != null,
+                             doc.optInt("columns", 1))
                     + "</w:body></w:document>";
 
             try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
@@ -112,13 +139,16 @@ final class DocxRich {
                 put(z, "_rels/.rels", relsRoot());
                 put(z, "word/document.xml", documentXml);
                 put(z, "word/styles.xml", stylesXml(styles));
-                String docRels = docRels(hasHeader, hasFooter, media);
+                String docRels = docRels(hasHeader, hasFooter, media, extras, doc);
                 put(z, "word/_rels/document.xml.rels", docRels);
                 put(z, "word/numbering.xml", numberingXml());
                 for (int i = 0; i < media.entries.size(); i++) {
                     putBytes(z, "word/media/" + media.entries.get(i).name, media.entries.get(i).bytes);
                 }
                 if (hasHeader) put(z, "word/header1.xml", headerXml(doc.optString("header", "")));
+                JSONObject hdr = doc.optJSONObject("headerFirst");
+                if (hdr != null) put(z, "word/header2.xml", headerXml(hdr.optString("text", "")));
+                if (!extras.footnotes.isEmpty()) put(z, "word/footnotes.xml", footnotesXml(extras));
                 if (hasFooter) put(z, "word/footer1.xml", footerXml(doc.optJSONObject("footer")));
             }
             return null;
@@ -129,7 +159,7 @@ final class DocxRich {
 
     // ===================== 正文 =====================
 
-    private static String body(JSONObject doc, JSONObject styles, Media media, File baseDir) {
+    private static String body(JSONObject doc, JSONObject styles, Media media, Extras extras, File baseDir) {
         StringBuilder sb = new StringBuilder(4096);
         JSONArray blocks = doc.optJSONArray("blocks");
         if (blocks == null) return sb.toString();
@@ -140,7 +170,7 @@ final class DocxRich {
             if (b.has("table")) {
                 sb.append(table(b.optJSONObject("table")));
             } else if (b.has("list")) {
-                sb.append(list(b.optJSONObject("list"), styles));
+                sb.append(list(b.optJSONObject("list"), styles, extras));
             } else if (b.has("image")) {
                 JSONObject img = b.optJSONObject("image");
                 sb.append(image(img, media, baseDir));
@@ -155,11 +185,11 @@ final class DocxRich {
             } else if (b.optBoolean("pagebreak", false)) {
                 sb.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
             } else if (b.has("p")) {
-                sb.append(paragraph(b, styles));
+                sb.append(paragraph(b, styles, -1, extras));
             } else {
                 // {"style":"h1","text":"..."} 或 {"text":"..."}
                 String style = b.optString("style", "body");
-                sb.append(paragraph(b, styles));
+                sb.append(paragraph(b, styles, -1, extras));
             }
         }
         return sb.toString();
@@ -167,10 +197,10 @@ final class DocxRich {
 
     /** 段落：要么 runs，要么纯 text；样式来自 blocks[i].style 或 styles 表。 */
     private static String paragraph(JSONObject b, JSONObject styles) {
-        return paragraph(b, styles, -1);
+        return paragraph(b, styles, -1, null);
     }
 
-    private static String paragraph(JSONObject b, JSONObject styles, int numId) {
+    private static String paragraph(JSONObject b, JSONObject styles, int numId, Extras extras) {
         JSONObject p = b.optJSONObject("p");
         JSONObject src = p == null ? b : p;
         String styleName = src.optString("style", "");
@@ -210,12 +240,36 @@ final class DocxRich {
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject r = arr.optJSONObject(i);
                 if (r == null) continue;
-                runs.append(run(r.optString("t", ""), r, st));
+                runs.append(runExt(r, st, extras));
             }
         } else {
-            runs.append(run(src.optString("text", ""), src, st));
+            runs.append(runExt(src, st, extras));
         }
         return "<w:p>" + pPr + runs + "</w:p>";
+    }
+
+/** 带超链接/脚注的 run。 */
+    private static String runExt(JSONObject r, JSONObject st, Extras extras) {
+        // 纯文本块用的是 "text"，runs 里用的是 "t"——两种都要认
+        String text = r.has("t") ? r.optString("t", "") : r.optString("text", "");
+        String link = r.optString("link", "");
+        String note = r.optString("footnote", "");
+        if (!note.isEmpty() && extras != null) {
+            int id = extras.addFootnote(note);
+            return run(text, r, st)
+                    + "<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr>"
+                    + "<w:footnoteReference w:id=\"" + id + "\"/></w:r>";
+        }
+        if (!link.isEmpty() && extras != null) {
+            String rid = extras.addLink(link);
+            String inner = run(text, r, st);
+            if (r.optString("color", "").isEmpty()) {
+                inner = inner.replace("<w:rPr>",
+                        "<w:rPr><w:color w:val=\"2F6FBF\"/><w:u w:val=\"single\"/>");
+            }
+            return "<w:hyperlink r:id=\"" + rid + "\">" + inner + "</w:hyperlink>";
+        }
+        return run(text, r, st);
     }
 
     /** 一段文字：rPr 优先取 run 自己的，其次段落样式的。 */
@@ -265,7 +319,7 @@ final class DocxRich {
     }
 
     /** 列表：每项一个带 numPr 的段落。 */
-    private static String list(JSONObject l, JSONObject styles) {
+    private static String list(JSONObject l, JSONObject styles, Extras extras) {
         if (l == null) return "";
         boolean numbered = "number".equals(l.optString("type", "bullet"));
         int numId = numbered ? 2 : 1;
@@ -284,7 +338,7 @@ final class DocxRich {
                     b.put("style", l.optString("style", "body"));
                 }
             } catch (Exception ignored) {}
-            sb.append(paragraph(b, styles, numId));
+            sb.append(paragraph(b, styles, numId, extras));
         }
         return sb.toString();
     }
@@ -530,6 +584,11 @@ final class DocxRich {
     // ===================== 页面 / 页眉页脚 =====================
 
     private static String sectPr(JSONObject page, boolean hasHeader, boolean hasFooter) {
+        return sectPr(page, hasHeader, hasFooter, false, 0);
+    }
+
+    private static String sectPr(JSONObject page, boolean hasHeader, boolean hasFooter,
+                                 boolean titlePage, int columns) {
         int w = A4_W, h = A4_H;
         int margin = (int) Math.round(2.0 * 567);   // 2cm ≈ 1134 twip
         if (page != null) {
@@ -548,13 +607,18 @@ final class DocxRich {
                 if (m.length() >= 4) left = (int) Math.round(m.optDouble(3, 2) * 567);
             }
         }
+        // 顺序不能错：Word 按 schema 校验，titlePg 必须在 pgSz/pgMar/cols 之后，
+        // 否则整段 sectPr 会被忽略——页眉页脚和分栏一起消失，看起来像"没生效"。
         return "<w:sectPr>"
                 + (hasHeader ? "<w:headerReference w:type=\"default\" r:id=\"rIdH1\"/>" : "")
+                + (titlePage ? "<w:headerReference w:type=\"first\" r:id=\"rIdH2\"/>" : "")
                 + (hasFooter ? "<w:footerReference w:type=\"default\" r:id=\"rIdF1\"/>" : "")
                 + "<w:pgSz w:w=\"" + w + "\" w:h=\"" + h + "\"/>"
                 + "<w:pgMar w:top=\"" + top + "\" w:right=\"" + right
                 + "\" w:bottom=\"" + bottom + "\" w:left=\"" + left
                 + "\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/>"
+                + (columns > 1 ? "<w:cols w:num=\"" + columns + "\" w:space=\"425\"/>" : "")
+                + (titlePage ? "<w:titlePg/>" : "")
                 + "</w:sectPr>";
     }
 
@@ -594,6 +658,31 @@ final class DocxRich {
                 + "<w:" + root + " xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
                 + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
                 + inner + "</w:" + root + ">";
+    }
+
+
+    /** 脚注部件：两条分隔符（id -1 / 0）是规范要求，不能省。 */
+    private static String footnotesXml(Extras extras) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<w:footnotes xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">")
+          .append("<w:footnote w:type=\"separator\" w:id=\"-1\"><w:p><w:pPr>")
+          .append("<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr>")
+          .append("<w:r><w:separator/></w:r></w:p></w:footnote>")
+          .append("<w:footnote w:type=\"continuationSeparator\" w:id=\"0\"><w:p><w:pPr>")
+          .append("<w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr>")
+          .append("<w:r><w:continuationSeparator/></w:r></w:p></w:footnote>");
+        for (int i = 0; i < extras.footnotes.size(); i++) {
+            sb.append("<w:footnote w:id=\"").append(i + 1).append("\"><w:p>")
+              .append("<w:pPr><w:spacing w:after=\"0\" w:line=\"240\" w:lineRule=\"auto\"/></w:pPr>")
+              .append("<w:r><w:rPr><w:vertAlign w:val=\"superscript\"/></w:rPr>")
+              .append("<w:footnoteRef/></w:r>")
+              .append("<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"4A4A4E\"/></w:rPr>")
+              .append("<w:t xml:space=\"preserve\"> ").append(esc(extras.footnotes.get(i)))
+              .append("</w:t></w:r></w:p></w:footnote>");
+        }
+        sb.append("</w:footnotes>");
+        return sb.toString();
     }
 
     // ===================== 样式表 =====================
@@ -692,6 +781,7 @@ final class DocxRich {
           .append("<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>")
           .append("<Override PartName=\"/word/numbering.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.numbering+xml\"/>");
         if (header) sb.append("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
+        sb.append("<Override PartName=\"/word/footnotes.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footnotes+xml\"/>");
         if (footer) sb.append("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
         for (Media.Entry e : media.entries) {
             sb.append("<Default Extension=\"").append(e.ext)
@@ -708,7 +798,7 @@ final class DocxRich {
                 + "</Relationships>";
     }
 
-    private static String docRels(boolean header, boolean footer, Media media) {
+    private static String docRels(boolean header, boolean footer, Media media, Extras extras, JSONObject doc) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
@@ -720,6 +810,19 @@ final class DocxRich {
             sb.append("<Relationship Id=\"").append(e.rid)
               .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"media/")
               .append(e.name).append("\"/>");
+        }
+        if (extras != null) {
+            for (Extras.Link l : extras.links) {
+                sb.append("<Relationship Id=\"").append(l.rid)
+                  .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/hyperlink\" Target=\"")
+                  .append(esc(l.url)).append("\" TargetMode=\"External\"/>");
+            }
+            if (!extras.footnotes.isEmpty()) {
+                sb.append("<Relationship Id=\"rIdFn\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footnotes\" Target=\"footnotes.xml\"/>");
+            }
+        }
+        if (doc != null && doc.optJSONObject("headerFirst") != null) {
+            sb.append("<Relationship Id=\"rIdH2\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header2.xml\"/>");
         }
         sb.append("</Relationships>");
         return sb.toString();

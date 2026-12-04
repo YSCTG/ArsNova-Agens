@@ -323,6 +323,9 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "{\"images\":{\"cols\":2,\"items\":["
                                     + "{\"path\":\"/sdcard/Download/logo.png\"},{\"path\":\"/sdcard/Download/logo.png\"}],"
                                     + "\"captions\":[\"图 2a 并排左\",\"图 2b 并排右\"]}},"
+                                    + "{\"p\":{\"runs\":[{\"t\":\"官网\",\"link\":\"https://github.com/YSCTG/dsh-native\"},"
+                                    + "{\"t\":\"（点得开）\"},"
+                                    + "{\"t\":\"脚注说明\",\"footnote\":\"脚注：引擎渲染验证于 2026-12-04\"}]}},"
                                     + "{\"style\":\"body\",\"text\":\"以上数据由内置引擎渲染验证。\"}"
                                     + "]}}";
                             long t9 = System.currentTimeMillis();
@@ -454,6 +457,35 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 try (java.io.FileInputStream in = new java.io.FileInputStream(cxf);
                                      java.io.FileOutputStream fo = new java.io.FileOutputStream(
                                              "/sdcard/Download/pdftest-charts.xlsx")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
+                            // 分栏 + 首页不同页眉
+                            java.io.File two = new java.io.File(dir, "twocol.docx");
+                            String twoSpec = "{\"doc\":{\"columns\":2,"
+                                    + "\"header\":\"正文页页眉\","
+                                    + "\"headerFirst\":{\"text\":\"封面页页眉\"},"
+                                    + "\"footer\":{\"pageNumber\":true},"
+                                    + "\"styles\":{\"h1\":{\"size\":15,\"bold\":true,\"color\":\"#E46F24\",\"before\":10,\"after\":6},"
+                                    + "\"body\":{\"size\":10,\"line\":1.5,\"after\":6}},"
+                                    + "\"blocks\":[{\"style\":\"h1\",\"text\":\"分栏排版\"},"
+                                    + "{\"style\":\"body\",\"text\":\"这一段用来验证两栏正文：文字会自动从右栏顶部接续，"
+                                    + "行距、段距、缩进都由样式控制。\"},"
+                                    + "{\"style\":\"body\",\"text\":\"第二段继续填满左栏，再看右栏的接续是否自然。\"},"
+                                    + "{\"style\":\"body\",\"text\":\"第三段。\"}]}}";
+                            long t13 = System.currentTimeMillis();
+                            String twerr = Office.write(MainActivity.this, "docx", two.getAbsolutePath(), twoSpec);
+                            writeTestLog("twocol=" + (System.currentTimeMillis() - t13) + "ms err=" + twerr
+                                    + " size=" + (two.exists() ? two.length() : -1));
+                            if (two.exists()) {
+                                java.io.File tpdf2 = new java.io.File(dir, "twocol.pdf");
+                                String e13 = LokEngine.toPdf(MainActivity.this, two, tpdf2);
+                                writeTestLog("twocol pdf err=" + e13 + " size=" + (tpdf2.exists() ? tpdf2.length() : -1));
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(tpdf2);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-twocol.pdf")) {
                                     byte[] b = new byte[8192]; int n;
                                     while ((n = in.read(b)) > 0) fo.write(b, 0, n);
                                 }
