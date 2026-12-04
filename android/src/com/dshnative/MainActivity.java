@@ -393,7 +393,18 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "{\"t\":\"本地渲染验证闭环\",\"lvl\":1}]},"
                                     + "{\"layout\":\"image\",\"title\":\"渲染验证\","
                                     + "\"image\":{\"path\":\"/sdcard/Download/logo.png\"},"
-                                    + "\"caption\":\"手机生成 → 电脑渲染 → 逐项比对\"}"
+                                    + "\"caption\":\"手机生成 → 电脑渲染 → 逐项比对\"},"
+                                    + "{\"layout\":\"two\",\"title\":\"双栏：左文右图\","
+                                    + "\"bullets\":[\"样式写进 OOXML\",\"不依赖任何库\",{\"t\":\"细节见备注\",\"lvl\":1}],"
+                                    + "\"image\":{\"path\":\"/sdcard/Download/logo.png\"}},"
+                                    + "{\"layout\":\"table\",\"title\":\"表格页\","
+                                    + "\"table\":{\"widths\":[0.4,0.3,0.3],\"rows\":["
+                                    + "[\"项目\",\"数量\",\"占比\"],[\"文档\",\"128\",\"42%\"],"
+                                    + "[\"表格\",\"96\",\"31%\"],[\"演示\",\"54\",\"18%\"]]}},"
+                                    + "{\"layout\":\"chart\",\"title\":\"图表页\","
+                                    + "\"chart\":{\"type\":\"bar\",\"title\":\"各类型数量\","
+                                    + "\"cats\":[\"文档\",\"表格\",\"演示\"],"
+                                    + "\"series\":[{\"name\":\"数量\",\"vals\":[128,96,54]}]}}"
                                     + "]}}";
                             long t11 = System.currentTimeMillis();
                             String perr = Office.write(MainActivity.this, "pptx", rp.getAbsolutePath(), pSpec);
@@ -403,6 +414,40 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 try (java.io.FileInputStream in = new java.io.FileInputStream(rp);
                                      java.io.FileOutputStream fo = new java.io.FileOutputStream(
                                              "/sdcard/Download/pdftest-rich.pptx")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
+                            // 图表类型：堆叠柱 / 散点 / 组合（柱+线双轴）
+                            java.io.File cxf = new java.io.File(dir, "charts.xlsx");
+                            String cxSpec = "{\"xlsx\":{\"sheets\":["
+                                    + "{\"name\":\"堆叠\",\"columns\":[{\"title\":\"季度\",\"width\":12},"
+                                    + "{\"title\":\"文档\",\"width\":10},{\"title\":\"表格\",\"width\":10}],"
+                                    + "\"rows\":[[\"Q1\",40,20],[\"Q2\",55,30],[\"Q3\",70,45]],"
+                                    + "\"chart\":{\"type\":\"bar\",\"stacking\":\"stacked\",\"title\":\"堆叠\","
+                                    + "\"cats\":[\"Q1\",\"Q2\",\"Q3\"],\"series\":["
+                                    + "{\"name\":\"文档\",\"vals\":[40,55,70]},{\"name\":\"表格\",\"vals\":[20,30,45]}]}},"
+                                    + "{\"name\":\"散点\",\"columns\":[{\"title\":\"x\",\"width\":10},{\"title\":\"y\",\"width\":10}],"
+                                    + "\"rows\":[[1,3],[2,6],[3,7],[4,11]],"
+                                    + "\"chart\":{\"type\":\"scatter\",\"title\":\"散点\",\"series\":["
+                                    + "{\"name\":\"样本\",\"x\":[1,2,3,4],\"y\":[3,6,7,11]}]}},"
+                                    + "{\"name\":\"组合\",\"columns\":[{\"title\":\"月份\",\"width\":10},"
+                                    + "{\"title\":\"数量\",\"width\":10},{\"title\":\"占比\",\"width\":10}],"
+                                    + "\"rows\":[[\"1月\",120,0.3],[\"2月\",150,0.38],[\"3月\",190,0.48]],"
+                                    + "\"chart\":{\"type\":\"combo\",\"title\":\"数量与占比\","
+                                    + "\"cats\":[\"1月\",\"2月\",\"3月\"],\"series\":["
+                                    + "{\"name\":\"数量\",\"vals\":[120,150,190],\"as\":\"bar\"},"
+                                    + "{\"name\":\"占比\",\"vals\":[0.3,0.38,0.48],\"as\":\"line\"}]}}"
+                                    + "]}}";
+                            long t12 = System.currentTimeMillis();
+                            String cxerr = Office.write(MainActivity.this, "xlsx", cxf.getAbsolutePath(), cxSpec);
+                            writeTestLog("charts=" + (System.currentTimeMillis() - t12) + "ms err=" + cxerr
+                                    + " size=" + (cxf.exists() ? cxf.length() : -1));
+                            if (cxf.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(cxf);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-charts.xlsx")) {
                                     byte[] b = new byte[8192]; int n;
                                     while ((n = in.read(b)) > 0) fo.write(b, 0, n);
                                 }

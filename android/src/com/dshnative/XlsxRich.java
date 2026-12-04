@@ -426,93 +426,9 @@ final class XlsxRich {
                 + "</xdr:twoCellAnchor></xdr:wsDr>";
     }
 
-    /** 柱状 / 折线 / 饼图，数据以字面量缓存写入，不引用单元格范围。 */
+    /** 图表交给共用的生成器（xlsx 与 pptx 同一份实现）。 */
     private static String chartXml(JSONObject chart) {
-        String type = chart.optString("type", "bar");
-        String title = chart.optString("title", "");
-        String accent = chart.optString("color", "#E46F24");
-        if (accent.startsWith("#")) accent = accent.substring(1);
-        JSONArray cats = chart.optJSONArray("cats");
-        JSONArray series = chart.optJSONArray("series");
-        int n = cats == null ? 0 : cats.length();
-
-        StringBuilder catLit = new StringBuilder("<c:cat><c:strLit><c:ptCount val=\"" + n + "\"/>");
-        for (int i = 0; i < n; i++) {
-            catLit.append("<c:pt idx=\"").append(i).append("\"><c:v>")
-                  .append(esc(cats.optString(i))).append("</c:v></c:pt>");
-        }
-        catLit.append("</c:strLit></c:cat>");
-
-        StringBuilder serXml = new StringBuilder();
-        if (series != null) {
-            for (int si = 0; si < series.length(); si++) {
-                JSONObject s = series.optJSONObject(si);
-                if (s == null) continue;
-                JSONArray vals = s.optJSONArray("vals");
-                StringBuilder numLit = new StringBuilder("<c:val><c:numLit><c:ptCount val=\""
-                        + (vals == null ? 0 : vals.length()) + "\"/>");
-                if (vals != null) {
-                    for (int i = 0; i < vals.length(); i++) {
-                        numLit.append("<c:pt idx=\"").append(i).append("\"><c:v>")
-                              .append(vals.optDouble(i, 0)).append("</c:v></c:pt>");
-                    }
-                }
-                numLit.append("</c:numLit></c:val>");
-                String hex = accent;
-                String sCol = s.optString("color", "");
-                if (!sCol.isEmpty()) {
-                    hex = sCol.startsWith("#") ? sCol.substring(1) : sCol;
-                }
-                serXml.append("<c:ser><c:idx val=\"").append(si).append("\"/><c:order val=\"")
-                      .append(si).append("\"/>")
-                      .append("<c:tx><c:strRef><c:f>Sheet1!$B$1</c:f><c:strCache><c:ptCount val=\"1\"/>")
-                      .append("<c:pt idx=\"0\"><c:v>").append(esc(s.optString("name", "系列")))
-                      .append("</c:v></c:pt></c:strCache></c:strRef></c:tx>")
-                      .append("<c:spPr><a:solidFill><a:srgbClr val=\"").append(hex)
-                      .append("\"/></a:solidFill></c:spPr>")
-                      .append(catLit)
-                      .append(numLit)
-                      .append("</c:ser>");
-            }
-        }
-
-        String plot;
-        if ("pie".equals(type)) {
-            plot = "<c:pieChart><c:varyColors val=\"1\"/>" + serXml + "</c:pieChart>";
-        } else if ("line".equals(type)) {
-            plot = "<c:lineChart><c:grouping val=\"standard\"/><c:varyColors val=\"0\"/>" + serXml
-                    + "<c:marker val=\"1\"/><c:axId val=\"111111\"/><c:axId val=\"222222\"/></c:lineChart>";
-        } else {
-            plot = "<c:barChart><c:barDir val=\"col\"/><c:grouping val=\"clustered\"/>"
-                    + "<c:varyColors val=\"0\"/>" + serXml
-                    + "<c:gapWidth val=\"60\"/><c:axId val=\"111111\"/><c:axId val=\"222222\"/>"
-                    + "</c:barChart>";
-        }
-
-        String axes = "pie".equals(type) ? "" :
-                "<c:catAx><c:axId val=\"111111\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>"
-                + "<c:delete val=\"0\"/><c:axPos val=\"b\"/><c:crossAx val=\"222222\"/>"
-                + "<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"900\"/></a:pPr><a:endParaRPr/></a:p></c:txPr></c:catAx>"
-                + "<c:valAx><c:axId val=\"222222\"/><c:scaling><c:orientation val=\"minMax\"/></c:scaling>"
-                + "<c:delete val=\"0\"/><c:axPos val=\"l\"/><c:majorGridlines/>"
-                + "<c:crossAx val=\"111111\"/>"
-                + "<c:txPr><a:bodyPr/><a:lstStyle/><a:p><a:pPr><a:defRPr sz=\"900\"/></a:pPr><a:endParaRPr/></a:p></c:txPr></c:valAx>";
-
-        String titleXml = title.isEmpty() ? "<c:autoTitleDeleted val=\"1\"/>"
-                : "<c:title><c:tx><c:rich><a:bodyPr/><a:lstStyle/><a:p><a:r>"
-                + "<a:rPr lang=\"zh-CN\" sz=\"1200\" b=\"1\"/>"
-                + "<a:t>" + esc(title) + "</a:t></a:r></a:p></c:rich></c:tx>"
-                + "<c:overlay val=\"0\"/></c:title><c:autoTitleDeleted val=\"0\"/>";
-
-        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
-                + "<c:chartSpace xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
-                + " xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
-                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
-                + "<c:roundedCorners val=\"0\"/><c:chart>" + titleXml
-                + "<c:plotArea><c:layout/>" + plot + axes + "</c:plotArea>"
-                + ("pie".equals(type) ? "<c:legend><c:legendPos val=\"r\"/><c:overlay val=\"0\"/></c:legend>" : "")
-                + "<c:plotVisOnly val=\"1\"/><c:dispBlanksAs val=\"gap\"/>"
-                + "</c:chart></c:chartSpace>";
+        return ChartXml.chartSpace(chart);
     }
 
     // ===================== 小工具 =====================
