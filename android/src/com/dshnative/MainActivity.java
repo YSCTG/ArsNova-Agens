@@ -318,7 +318,11 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "{\"list\":{\"type\":\"number\",\"items\":[\"第一条：接入引擎\","
                                     + "{\"runs\":[{\"t\":\"第二条：\"},{\"t\":\"富文本写作\",\"bold\":true}]}]}},"
                                     + "{\"list\":{\"type\":\"bullet\",\"items\":[\"圆点一\",\"圆点二\"]}},"
-                                    + "{\"image\":{\"path\":\"/sdcard/Download/logo.png\",\"width\":7,\"after\":10}},"
+                                    + "{\"image\":{\"path\":\"/sdcard/Download/logo.png\",\"width\":7,"
+                                    + "\"border\":\"#D8D8D8\",\"after\":4,\"caption\":\"图 1 单张图（7cm，带描边）\"}},"
+                                    + "{\"images\":{\"cols\":2,\"items\":["
+                                    + "{\"path\":\"/sdcard/Download/logo.png\"},{\"path\":\"/sdcard/Download/logo.png\"}],"
+                                    + "\"captions\":[\"图 2a 并排左\",\"图 2b 并排右\"]}},"
                                     + "{\"style\":\"body\",\"text\":\"以上数据由内置引擎渲染验证。\"}"
                                     + "]}}";
                             long t9 = System.currentTimeMillis();
@@ -383,6 +387,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                             String pSpec = "{\"pptx\":{\"size\":\"16:9\","
                                     + "\"theme\":{\"bg\":\"#0F1115\",\"ink\":\"#FFFFFF\","
                                     + "\"accent\":\"#E46F24\",\"muted\":\"#9AA0A6\"},"
+                                    + "\"master\":{\"footer\":\"DSH Native · 2026 Q4\","
+                                    + "\"logo\":\"/sdcard/Download/logo.png\"},"
                                     + "\"slides\":["
                                     + "{\"layout\":\"title\",\"kicker\":\"DSH NATIVE\","
                                     + "\"title\":\"季度复盘\",\"subtitle\":\"2026 Q4 · 内部\"},"
