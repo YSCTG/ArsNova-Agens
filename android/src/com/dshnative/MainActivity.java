@@ -245,6 +245,17 @@ public class MainActivity extends Activity implements Agent.Listener {
                             writeTestLog("xlsx=" + (System.currentTimeMillis() - t2) + "ms err=" + err3
                                     + " size=" + (xpdf.exists() ? xpdf.length() : -1));
 
+                            // 顺便验证 pptx：引擎应该同样能读能转
+                            java.io.File pptx = new java.io.File(dir, "deck.pptx");
+                            Office.write(MainActivity.this, "pptx", pptx.getAbsolutePath(),
+                                    "{\"slides\":[{\"title\":\"封面\",\"bullets\":[\"第一条\"]},"
+                                    + "{\"title\":\"第二页\",\"bullets\":[\"a\",\"b\"]}]}");
+                            java.io.File ppdf = new java.io.File(dir, "deck.pdf");
+                            long t5 = System.currentTimeMillis();
+                            String err5 = LokEngine.toPdf(MainActivity.this, pptx, ppdf);
+                            writeTestLog("pptx=" + (System.currentTimeMillis() - t5) + "ms err=" + err5
+                                    + " size=" + (ppdf.exists() ? ppdf.length() : -1));
+
                             long t4 = System.currentTimeMillis();
                             String readTxt = LokEngine.extractText(MainActivity.this, docx);
                             writeTestLog("read docx=" + (System.currentTimeMillis() - t4) + "ms chars="

@@ -473,7 +473,7 @@ final class ToolCatalog {
    "内置 LibreOffice 引擎（与电脑版同一套排版）导出矢量 PDF：文字可选可搜、表格按内容分页。",
                         schema(props(new String[]{"path", "out"},
                                      new String[]{"string", "string"},
-                                     new String[]{"docx / xlsx 路径",
+                                     new String[]{"docx / xlsx / pptx 路径",
                                              "输出 PDF 路径（默认同名 .pdf）"}),
                                new String[]{"path"})));
 
