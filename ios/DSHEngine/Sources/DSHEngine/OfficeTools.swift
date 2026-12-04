@@ -19,8 +19,9 @@ public enum OfficeTools {
     struct Write: Tool {
         let name = "office_write"
         let description = """
-        生成 Word 或 Excel 文件。\
-        kind=docx 时用 title/paragraphs/table；kind=xlsx 时用 sheets。
+        生成 Word/Excel/PPT 文件，纯本地。
+        spec={doc:{page,styles,blocks}} 走完整排版（样式、表格、列表、图片、页眉页脚、分栏、超链接、脚注），
+        和桌面版同一套 OOXML；简单场景仍可用 kind + title/paragraphs/table。
         """
         var parameters: JSONSchema {
             JSONSchema(properties: [
@@ -30,26 +31,34 @@ public enum OfficeTools {
                 .init("paragraphs", "array", "docx 的正文段落，字符串数组（可选）"),
                 .init("table", "object", "docx 的表格 {headers:[..], rows:[[..]]}（可选）"),
                 .init("sheets", "array", "xlsx 的工作表 [{name, rows:[[..]]}]"),
-            ], required: ["kind", "path"])
+                .init("spec", "object", "富结构（推荐）：{doc:{...}} 走完整排版，见工具说明"),
+            ], required: ["path"])
         }
 
         func run(_ args: JSONValue, in ctx: ToolContext) async throws -> String {
-            guard let kind = args["kind"]?.stringValue,
-                  let rel = args["path"]?.stringValue else {
-                throw ToolError.badArgument("需要 kind 和 path")
+            guard let rel = args["path"]?.stringValue else {
+                throw ToolError.badArgument("需要 path")
             }
             let url = try ctx.resolve(rel)
 
+            // 富结构优先：spec.doc 走 RichDocx（和 Android 同一套 XML）
             let bytes: Data
-            switch kind.lowercased() {
-            case "docx":
-                bytes = OfficeTools.buildDocx(title: args["title"]?.stringValue ?? "",
-                                       paragraphs: OfficeTools.stringList(args["paragraphs"]),
-                                       table: args["table"])
-            case "xlsx":
-                bytes = try OfficeTools.buildXlsx(sheets: args["sheets"])
-            default:
-                throw ToolError.badArgument("kind 只支持 docx 或 xlsx")
+            if let doc = args["spec"]?["doc"] {
+                bytes = RichDocx.build(doc: doc, baseDir: ctx.workspace)
+            } else {
+                guard let kind = args["kind"]?.stringValue else {
+                    throw ToolError.badArgument("需要 kind，或给 spec")
+                }
+                switch kind.lowercased() {
+                case "docx":
+                    bytes = OfficeTools.buildDocx(title: args["title"]?.stringValue ?? "",
+                                           paragraphs: OfficeTools.stringList(args["paragraphs"]),
+                                           table: args["table"])
+                case "xlsx":
+                    bytes = try OfficeTools.buildXlsx(sheets: args["sheets"])
+                default:
+                    throw ToolError.badArgument("kind 只支持 docx 或 xlsx")
+                }
             }
 
             try FileManager.default.createDirectory(at: url.deletingLastPathComponent(),
