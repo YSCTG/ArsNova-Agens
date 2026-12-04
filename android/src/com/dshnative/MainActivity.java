@@ -200,6 +200,75 @@ public class MainActivity extends Activity implements Agent.Listener {
                     @Override public void run() { checkUpdate(); }
                 }, 1200);
             }
+            // 自检：生成一份样例 docx 再转矢量 PDF，结果写日志 + 落盘到 /sdcard
+            if ("pdftest".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
+                new Thread(new Runnable() {
+                    @Override public void run() {
+                        try {
+                            java.io.File dir = new java.io.File(getExternalFilesDir(null), "pdftest");
+                            dir.mkdirs();
+                            java.io.File docx = new java.io.File(dir, "sample.docx");
+                            String spec = "{\"cover\":{\"title\":\"季度复盘\",\"subtitle\":\"2026 Q4\"},"
+                                    + "\"blocks\":[{\"type\":\"h1\",\"text\":\"一、概览\"},"
+                                    + "{\"type\":\"p\",\"text\":\"本季度完成了三件事：接入矢量 PDF、修正分页、补齐表格样式。"
+                                    + "下面把要点逐条列出，顺便验证长段落的换行与两端对齐。\"},"
+                                    + "{\"type\":\"bullet\",\"text\":\"矢量 PDF：文字可选可搜\"},"
+                                    + "{\"type\":\"bullet\",\"text\":\"按内容分页，表格跨页重画表头\"},"
+                                    + "{\"type\":\"h2\",\"text\":\"数据\"},"
+                                    + "{\"type\":\"table\",\"rows\":[[\"项目\",\"数量\",\"占比\"],"
+                                    + "[\"文档\",\"128\",\"42%\"],[\"表格\",\"96\",\"31%\"],[\"演示\",\"54\",\"18%\"]]}]}";
+                            String w = Office.write(MainActivity.this, "docx", docx.getAbsolutePath(), spec);
+                            android.util.Log.i("DSHPDF", "write=" + w);
+                            java.io.File pdf = new java.io.File(dir, "sample.pdf");
+                            long t0 = System.currentTimeMillis();
+                            String err = LokEngine.toPdf(MainActivity.this, docx, pdf);
+                            boolean real = err == null;
+                            writeTestLog("LOK: " + (real ? "ok" : err));
+                            if (!real) {
+                                android.util.Log.w("DSHPDF", "LOK 失败：" + err + "，退回内置排版");
+                                err = OfficePrint.toPdf(docx, pdf);
+                            }
+                            long ms = System.currentTimeMillis() - t0;
+                            android.util.Log.i("DSHPDF", "engine=" + (real ? "LOK" : "builtin"));
+                            writeTestLog("engine=" + (real ? "LOK" : "builtin") + " err=" + err + " ms=" + ms);
+
+                            // 第二次转换量"热"耗时，并顺便试一份 xlsx
+                            long t1 = System.currentTimeMillis();
+                            java.io.File pdf2 = new java.io.File(dir, "sample2.pdf");
+                            String err2 = LokEngine.toPdf(MainActivity.this, docx, pdf2);
+                            writeTestLog("warm=" + (System.currentTimeMillis() - t1) + "ms err=" + err2);
+
+                            java.io.File xlsx = new java.io.File(dir, "sheet.xlsx");
+                            Office.write(MainActivity.this, "xlsx", xlsx.getAbsolutePath(),
+                                    "{\"sheets\":[{\"name\":\"季度\",\"rows\":"
+                                    + "[[\"项目\",\"数量\",\"占比\"],[\"文档\",\"128\",\"42%\"],"
+                                    + "[\"表格\",\"96\",\"31%\"],[\"演示\",\"54\",\"18%\"]]}]}");
+                            java.io.File xpdf = new java.io.File(dir, "sheet.pdf");
+                            long t2 = System.currentTimeMillis();
+                            String err3 = LokEngine.toPdf(MainActivity.this, xlsx, xpdf);
+                            writeTestLog("xlsx=" + (System.currentTimeMillis() - t2) + "ms err=" + err3
+                                    + " size=" + (xpdf.exists() ? xpdf.length() : -1));
+                            Runtime rt = Runtime.getRuntime();
+                            writeTestLog("mem used=" + ((rt.totalMemory() - rt.freeMemory()) / 1048576)
+                                    + "MB max=" + (rt.maxMemory() / 1048576) + "MB");
+                            android.util.Log.i("DSHPDF", "pdf err=" + err + " ms=" + ms
+                                    + " size=" + (pdf.exists() ? pdf.length() : -1));
+                            if (pdf.exists()) {
+                                java.io.File pub = new java.io.File("/sdcard/Download/pdftest.pdf");
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(pdf);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(pub)) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                                android.util.Log.i("DSHPDF", "copied to " + pub);
+                            }
+                        } catch (Throwable t) {
+                            android.util.Log.e("DSHPDF", "fail", t);
+                            writeTestLog("FAIL " + android.util.Log.getStackTraceString(t));
+                        }
+                    }
+                }).start();
+            }
         } catch (Throwable ignored) {}
 
         // 启动时清掉历史遗留的空会话（点 ＋ 从没发过消息的那些）
@@ -5210,7 +5279,16 @@ public class MainActivity extends Activity implements Agent.Listener {
         } catch (Throwable ignored) {}
     }
 
+    /** 自检日志落到 /sdcard/Download/pdftest.log（logcat 会被冲掉）。 */
+    private void writeTestLog(String line) {
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                "/sdcard/Download/pdftest.log", true)) {
+            fo.write((line + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
+
     protected void onResume() {
+        LokEngine.HOST = this;
         retryImport();
         super.onResume();
         refreshMeta();

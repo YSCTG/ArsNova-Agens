@@ -18,3 +18,23 @@ ios/**/.swiftpm/
 
 # iPad 复制页（临时产物）
 build/ioscopy/
+
+# LibreOffice 引擎（约 210MB，用 tools/fetch-lok.ps1 现拉）
+android/native/arm64-v8a/liblo-native-code.so
+android/native/arm64-v8a/libc++_shared.so
+android/native/arm64-v8a/libfreebl3.so
+android/native/arm64-v8a/libnspr4.so
+android/native/arm64-v8a/libnss3.so
+android/native/arm64-v8a/libnssckbi.so
+android/native/arm64-v8a/libnssdbm3.so
+android/native/arm64-v8a/libnssutil3.so
+android/native/arm64-v8a/libplc4.so
+android/native/arm64-v8a/libplds4.so
+android/native/arm64-v8a/libsmime3.so
+android/native/arm64-v8a/libsoftokn3.so
+android/native/arm64-v8a/libsqlite3.so
+android/native/arm64-v8a/libssl3.so
+android/lodex/
+android/assets/unpack/
+android/assets/share/
+android/assets/program/

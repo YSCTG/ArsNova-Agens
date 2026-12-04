@@ -1,0 +1,222 @@
+package com.dshnative;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.lang.reflect.Constructor;
+import java.lang.reflect.Method;
+import java.nio.ByteBuffer;
+import java.util.concurrent.atomic.AtomicBoolean;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipFile;
+
+/**
+ * 内置 LibreOffice 引擎（LOK）。
+ *
+ * 目标：手机上也能像电脑版那样**读懂并转换**真实文档——不是自己拼 XML，
+ * 也不是把预览图切页，而是真引擎排版后导出矢量 PDF。
+ *
+ * 引擎来源：F-Droid 官方仓库里的 LibreOffice Viewer（MPL 2.0），
+ * 取它的 `liblo-native-code.so`（LOK 核心）、`classes2.dex`（org.libreoffice.* 的
+ * JNI 胶水层）以及 `unpack/share/program` 资源。
+ *
+ * 为什么用反射调它：那层胶水是打包进 dex 的，不参与我们编译，所以只能按名字调。
+ * 类名与方法签名是从他们的 dex 里逐条读出来的（Document.saveAs(String,String,String)
+ * 等 42 个 JNI 入口）。
+ *
+ * 线程模型：LOK 不是线程安全的。所有调用串行化在一把锁里，一次只转一个文档。
+ */
+final class LokEngine {
+
+    private static final Object LOCK = new Object();
+    private static final AtomicBoolean INITED = new AtomicBoolean(false);
+    private static String initError;
+    private static Object OFFICE;
+
+    private LokEngine() {}
+
+    /** 引擎是否可用（初始化失败就返回 false，调用方退回自己的排版器）。 */
+    static boolean ready(Context ctx) {
+        ensureInit(ctx);
+        return initError == null;
+    }
+
+    static String lastError() { return initError; }
+
+    /**
+     * 用真引擎把文档转成 PDF。
+     *
+     * @return null 表示成功；否则是错误说明
+     */
+    static String toPdf(Context ctx, File src, File out) {
+        ensureInit(ctx);
+        if (initError != null) return "引擎不可用：" + initError;
+
+        synchronized (LOCK) {
+            Object doc = null;
+            try {
+                Object office = office();
+                Class<?> kitt = Class.forName("org.libreoffice.kit.LibreOfficeKit");
+                Object handle = kitt.getMethod("getLibreOfficeKitHandle").invoke(null);
+                if (handle == null) return "引擎句柄为空";
+
+
+                Method load = office.getClass().getMethod("documentLoad", String.class);
+                doc = load.invoke(office, src.getAbsolutePath());
+                if (doc == null) {
+                    Method err = office.getClass().getMethod("getError");
+                    Object e = err.invoke(office);
+                    return "打不开文档：" + (e == null ? "未知" : e.toString());
+                }
+
+                // 关键一步：让引擎自己导出
+                Method saveAs = doc.getClass().getMethod("saveAs",
+                        String.class, String.class, String.class);
+                saveAs.invoke(doc, out.getAbsolutePath(), "pdf", "");
+
+                if (!out.exists() || out.length() < 200) return "导出结果异常";
+                return null;
+            } catch (Throwable t) {
+                Throwable c = t.getCause() == null ? t : t.getCause();
+                return c.getClass().getSimpleName() + ": " + c.getMessage();
+            } finally {
+                try { if (doc != null) doc.getClass().getMethod("destroy").invoke(doc); }
+                catch (Throwable ignored) {}
+
+            }
+        }
+    }
+
+
+    /** 整个进程复用一个 Office：它持有 LOK 全局状态，销毁后无法再次初始化。 */
+    private static synchronized Object office() throws Exception {
+        if (OFFICE != null) return OFFICE;
+        Class<?> kitt = Class.forName("org.libreoffice.kit.LibreOfficeKit");
+        Object handle = kitt.getMethod("getLibreOfficeKitHandle").invoke(null);
+        if (handle == null) throw new IllegalStateException("引擎句柄为空");
+        Class<?> officeCls = Class.forName("org.libreoffice.kit.Office");
+        Constructor<?> ctor = officeCls.getConstructor(ByteBuffer.class);
+        OFFICE = ctor.newInstance(handle);
+        return OFFICE;
+    }
+
+    // ===================== 初始化 =====================
+
+    /** 引擎引导需要 Activity（它要 AssetManager 和应用路径）。 */
+    static volatile android.app.Activity HOST;
+
+    private static android.app.Activity host(Context c) {
+        if (c instanceof android.app.Activity) return (android.app.Activity) c;
+        return HOST;
+    }
+
+    private static void ensureInit(Context ctx) {
+        if (INITED.getAndSet(true)) return;
+        try {
+            android.app.Activity act = host(ctx);
+            if (act == null) { initError = "没有 Activity"; return; }
+
+            File dataDir = new File(act.getApplicationInfo().dataDir);
+            unpackAssets(act, dataDir);
+
+            Class<?> kit = Class.forName("org.libreoffice.kit.LibreOfficeKit");
+
+            boolean ok = org.libreoffice.android.Bootstrap.setup(
+                    dataDir.getAbsolutePath(),
+                    act.getCacheDir().getAbsolutePath(),
+                    act.getPackageResourcePath());
+            android.util.Log.i("DSHLOK", "Bootstrap.setup=" + ok);
+
+            java.lang.reflect.Method initNative = null;
+            for (java.lang.reflect.Method m : kit.getDeclaredMethods()) {
+                if ("initializeNative".equals(m.getName()) && m.getParameterTypes().length == 4) {
+                    initNative = m;
+                    break;
+                }
+            }
+            if (initNative == null) { initError = "找不到 initializeNative(4 参)"; return; }
+            initNative.setAccessible(true);   // 这个方法是 private 的
+            Object r = initNative.invoke(null, dataDir.getAbsolutePath(),
+                    act.getCacheDir().getAbsolutePath(),
+                    act.getPackageResourcePath(),
+                    act.getAssets());
+            android.util.Log.i("DSHLOK", "initializeNative=" + r);
+            if (Boolean.FALSE.equals(r)) { initError = "initializeNative 返回 false"; return; }
+            initError = null;
+        } catch (Throwable t) {
+            Throwable c = t.getCause() == null ? t : t.getCause();
+            initError = c.getClass().getSimpleName() + ": " + c.getMessage();
+            android.util.Log.e("DSHLOK", "init failed", c);
+        }
+    }
+
+
+    /**
+     * 把引擎需要的资源从 APK 解到 dataDir。
+     *
+     * 三棵树分别对应 LibreOffice 的三种数据：
+     *   unpack/**   → dataDir（program 的 rdb、字体配置、用户字体）
+     *   share/**    → dataDir/share（滤镜、注册表、UI 配置）
+     *   program/**  → dataDir/program（bootstraprc、services.rdb）
+     *
+     * 用 assets 目录里三棵树的总字节数当版本戳：APK 升级后自动重解。
+     */
+    private static void unpackAssets(Context ctx, File dataDir) throws Exception {
+        long want = assetSize(ctx, "unpack") + assetSize(ctx, "share") + assetSize(ctx, "program");
+        File stamp = new File(dataDir, ".lokassets");
+        if (stamp.isFile()) {
+            String have = new String(java.nio.file.Files.readAllBytes(stamp.toPath()), "UTF-8").trim();
+            if (have.equals(String.valueOf(want))) return;
+        }
+        long[] copied = new long[1];
+        copyTree(ctx, "unpack", dataDir, copied);
+        copyTree(ctx, "share", new File(dataDir, "share"), copied);
+        copyTree(ctx, "program", new File(dataDir, "program"), copied);
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(stamp)) {
+            fo.write(String.valueOf(want).getBytes("UTF-8"));
+        }
+        android.util.Log.i("DSHLOK", "assets unpacked, bytes=" + copied[0]);
+    }
+
+    private static void copyTree(Context ctx, String assetPath, File destDir, long[] counter)
+            throws Exception {
+        String[] children = ctx.getAssets().list(assetPath);
+        if (children == null || children.length == 0) {
+            destDir.getParentFile().mkdirs();
+            try (java.io.InputStream in = ctx.getAssets().open(assetPath);
+                 java.io.FileOutputStream fo = new java.io.FileOutputStream(destDir)) {
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) > 0) { fo.write(buf, 0, n); counter[0] += n; }
+            }
+            return;
+        }
+        destDir.mkdirs();
+        for (String child : children) {
+            copyTree(ctx, assetPath + "/" + child, new File(destDir, child), counter);
+        }
+    }
+
+    private static long assetSize(Context ctx, String assetPath) {
+        long[] counter = new long[1];
+        try {
+            sumTree(ctx, assetPath, counter);
+        } catch (Throwable ignored) {}
+        return counter[0];
+    }
+
+    private static void sumTree(Context ctx, String assetPath, long[] counter) throws Exception {
+        String[] children = ctx.getAssets().list(assetPath);
+        if (children == null || children.length == 0) {
+            try (java.io.InputStream in = ctx.getAssets().open(assetPath)) {
+                byte[] buf = new byte[1 << 16];
+                int n;
+                while ((n = in.read(buf)) > 0) counter[0] += n;
+            }
+            return;
+        }
+        for (String child : children) sumTree(ctx, assetPath + "/" + child, counter);
+    }
+}

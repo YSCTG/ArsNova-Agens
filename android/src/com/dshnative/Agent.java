@@ -1678,11 +1678,25 @@ public final class Agent {
                 File outF = new File(outRel);
                 if (!outF.isAbsolute()) outF = new File(Ws.active(ctx), outRel);
                 listener.onTool("office_pdf", outF.getName());
-                String err = OfficePdf.convert(srcF, outF);
-                if (err != null) return err;
+                // 先走矢量 PDF（文字可选、按内容分页）；失败再退回旧的位图路径
+                // 先走真引擎（LibreOffice LOK）：和电脑版同一套排版；
+                // 引擎不可用才退回自己的排版器 / 位图路径。
+                String err = LokEngine.toPdf(ctx, srcF, outF);
+                String via = "内置 LibreOffice 引擎";
+                if (err != null) {
+                    err = OfficePrint.toPdf(srcF, outF);
+                    via = "内置排版器";
+                }
+                boolean vector = err == null;
+                if (!vector) {
+                    err = OfficePdf.convert(srcF, outF);
+                    via = "位图渲染";
+                }
+                if (err != null) return "转 PDF 失败：" + err;
                 long size = outF.length();
                 return "已生成 " + outRel + "（" + (size / 1024) + " KB）。"
-                        + "这是图片式 PDF：能打印/发送，但文字不可选。";
+                        + (vector ? "矢量 PDF：文字可选可搜，表格按内容分页。"
+                                  : "（排版引擎不可用，退回位图 PDF）");
             }
             if ("video_scan".equals(name)) {
                 String rel = a.optString("path", "").trim();
