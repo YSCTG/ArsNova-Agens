@@ -1,0 +1,496 @@
+package com.dshnative;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.ArrayList;
+import java.util.List;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * 富文本 pptx 写入器。
+ *
+ * 和 docx / xlsx 一条思路：python-pptx 在手机上没有，就把 PresentationML 写对。
+ * 这里不依赖母版占位符——每页都显式画形状（色带、标题框、正文框、页码、图片），
+ * 所以排出来的样子由代码决定，不会因为母版缺占位符而跑版。
+ *
+ * 规格（office_write 的 spec.pptx）：
+ * {
+ *   "pptx": {
+ *     "size": "16:9",                                  // 或 4:3
+ *     "theme": {"bg":"#0F1115","ink":"#FFFFFF","accent":"#E46F24","muted":"#9AA0A6"},
+ *     "slides": [
+ *       {"layout":"title","kicker":"DSH NATIVE","title":"季度复盘","subtitle":"2026 Q4"},
+ *       {"layout":"bullets","title":"完成的三件事",
+ *        "bullets":[{"t":"接入引擎"},{"t":"富文本写作"},{"t":"表格与图片","lvl":1}]},
+ *       {"layout":"image","title":"架构","image":"out/a.png","caption":"引擎跑在进程内"}
+ *     ]
+ *   }
+ * }
+ */
+final class PptxRich {
+
+    private PptxRich() {}
+
+    private static final long EMU_W_169 = 12192000L;
+    private static final long EMU_H_169 = 6858000L;
+    private static final long EMU_W_43 = 9144000L;
+    private static final long EMU_H_43 = 6858000L;
+
+    static String write(File out, JSONObject spec) {
+        try {
+            JSONObject theme = spec.optJSONObject("theme");
+            String bg = hex(theme, "bg", "#0F1115");
+            String ink = hex(theme, "ink", "#FFFFFF");
+            String accent = hex(theme, "accent", "#E46F24");
+            String muted = hex(theme, "muted", "#9AA0A6");
+
+            boolean wide = !"4:3".equals(spec.optString("size", "16:9"));
+            long W = wide ? EMU_W_169 : EMU_W_43;
+            long H = wide ? EMU_H_169 : EMU_H_43;
+
+            JSONArray slides = spec.optJSONArray("slides");
+            if (slides == null || slides.length() == 0) return "错误：slides 不能为空";
+
+            Media media = new Media();
+            List<String> slideXml = new ArrayList<>();
+            for (int i = 0; i < slides.length(); i++) {
+                JSONObject s = slides.optJSONObject(i);
+                if (s == null) s = new JSONObject();
+                slideXml.add(slide(s, i + 1, slides.length(), W, H, bg, ink, accent, muted, media, out.getParentFile()));
+            }
+
+            try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
+                put(z, "[Content_Types].xml", contentTypes(slides.length(), media));
+                put(z, "_rels/.rels", relsRoot());
+                put(z, "ppt/presentation.xml", presentation(W, H, slides.length()));
+                put(z, "ppt/_rels/presentation.xml.rels", presentationRels(slides.length()));
+                put(z, "ppt/slideMasters/slideMaster1.xml", master(bg));
+                put(z, "ppt/slideMasters/_rels/slideMaster1.xml.rels", masterRels());
+                put(z, "ppt/slideLayouts/slideLayout1.xml", layout());
+                put(z, "ppt/slideLayouts/_rels/slideLayout1.xml.rels", layoutRels());
+                put(z, "ppt/theme/theme1.xml", themeXml(ink, bg, accent));
+                for (int i = 0; i < slideXml.size(); i++) {
+                    put(z, "ppt/slides/slide" + (i + 1) + ".xml", slideXml.get(i));
+                    put(z, "ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", slideRels(media, i + 1));
+                }
+                for (Media.Entry e : media.entries) putBytes(z, "ppt/media/" + e.name, e.bytes);
+            }
+            return null;
+        } catch (Throwable t) {
+            return "pptx 生成失败：" + t.getMessage();
+        }
+    }
+
+    // ===================== 单页 =====================
+
+    private static String slide(JSONObject s, int page, int total, long W, long H,
+                                String bg, String ink, String accent, String muted,
+                                Media media, File baseDir) {
+        String layout = s.optString("layout", "bullets");
+        StringBuilder sp = new StringBuilder();
+
+        // 背景
+        sp.append(rect("bg", 0, 0, W, H, bg, null));
+
+        long pad = W / 12;               // 左右留白 ≈ 1/12 页宽
+        long top = H / 8;
+        long barW = 120000;              // 细色带
+
+        if ("title".equals(layout)) {
+            String kicker = s.optString("kicker", "");
+            if (!kicker.isEmpty()) {
+                sp.append(text("kicker", pad, top, W - 2 * pad, 400000, 1200,
+                        accent, true, false, kicker, 0, 0));
+            }
+            sp.append(text("title", pad, H / 2 - 900000, W - 2 * pad, 1200000, 4000,
+                    ink, true, false, s.optString("title", ""), 0, 0));
+            sp.append(rect("bar", pad, H / 2 + 380000, 900000, 60000, accent, null));
+            String sub = s.optString("subtitle", "");
+            if (!sub.isEmpty()) {
+                sp.append(text("sub", pad, H / 2 + 520000, W - 2 * pad, 700000, 1800,
+                        muted, false, false, sub, 0, 0));
+            }
+        } else if ("image".equals(layout)) {
+            String title = s.optString("title", "");
+            if (!title.isEmpty()) {
+                sp.append(rect("bar", pad, top - 150000, barW, 60000, accent, null));
+                sp.append(text("title", pad, top, W - 2 * pad, 800000, 2800, ink, true, false, title, 0, 0));
+                top += 900000;
+            }
+            JSONObject img = s.optJSONObject("image");
+            if (img != null) {
+                long boxW = W - 2 * pad;
+                long boxH = H - top - H / 6;
+                sp.append(picture("pic", img, media, baseDir, pad, top, boxW, boxH, accent, page));
+            }
+            String cap = s.optString("caption", "");
+            if (!cap.isEmpty()) {
+                sp.append(text("cap", pad, H - H / 6 + 60000, W - 2 * pad, 400000, 1200,
+                        muted, false, false, cap, 0, 0));
+            }
+        } else {
+            // bullets
+            String title = s.optString("title", "");
+            if (!title.isEmpty()) {
+                sp.append(rect("bar", pad, top - 160000, barW, 60000, accent, null));
+                sp.append(text("title", pad, top, W - 2 * pad, 900000, 3000, ink, true, false, title, 0, 0));
+                top += 1000000;
+            }
+            JSONArray bullets = s.optJSONArray("bullets");
+            StringBuilder body = new StringBuilder();
+            if (bullets != null) {
+                for (int i = 0; i < bullets.length(); i++) {
+                    Object o = bullets.opt(i);
+                    int lvl = 0;
+                    String t;
+                    if (o instanceof JSONObject) {
+                        JSONObject bo = (JSONObject) o;
+                        lvl = bo.optInt("lvl", 0);
+                        t = bo.optString("t", "");
+                    } else {
+                        t = String.valueOf(o);
+                    }
+                    body.append(paragraph(t, lvl, ink, accent));
+                }
+            }
+            sp.append(textBox("body", pad, top, W - 2 * pad, H - top - H / 6 - 200000, body.toString()));
+        }
+
+        // 页码
+        sp.append(text("num", W - pad - 900000, H - 520000, 900000, 300000, 1100,
+                muted, false, true, page + " / " + total, 0, 0));
+
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:sld xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+                + "<p:cSld><p:spTree>"
+                + "<p:nvGrpSpPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
+                + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+                + sp
+                + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sld>";
+    }
+
+    /** 纯色矩形。 */
+    private static String rect(String name, long x, long y, long w, long h, String fill, String line) {
+        return "<p:sp><p:nvSpPr><p:cNvPr id=\"" + id() + "\" name=\"" + esc(name) + "\"/>"
+                + "<p:cNvSpPr/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/>"
+                + "<a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom>"
+                + "<a:solidFill><a:srgbClr val=\"" + fill + "\"/></a:solidFill>"
+                + (line == null ? "<a:ln><a:noFill/></a:ln>" : "<a:ln><a:solidFill><a:srgbClr val=\"" + line + "\"/></a:solidFill></a:ln>")
+                + "</p:spPr></p:sp>";
+    }
+
+    /** 单行文本（标题、说明、页码）。 */
+    private static String text(String name, long x, long y, long w, long h, int sizeHundredths,
+                               String color, boolean bold, boolean right, String content,
+                               int lvl, int unused) {
+        String rPr = "<a:rPr lang=\"zh-CN\" sz=\"" + sizeHundredths + "\" b=\"" + (bold ? 1 : 0) + "\" dirty=\"0\">"
+                + "<a:solidFill><a:srgbClr val=\"" + color + "\"/></a:solidFill>"
+                + "<a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/></a:rPr>";
+        String algn = right ? "r" : "l";
+        return "<p:sp><p:nvSpPr><p:cNvPr id=\"" + id() + "\" name=\"" + esc(name) + "\"/>"
+                + "<p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/>"
+                + "<a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>"
+                + "<p:txBody><a:bodyPr wrap=\"square\" lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\" anchor=\"t\">"
+                + "<a:normAutofit/></a:bodyPr><a:lstStyle/>"
+                + "<a:p><a:pPr algn=\"" + algn + "\"/><a:r>" + rPr
+                + "<a:t>" + esc(content) + "</a:t></a:r></a:p></p:txBody></p:sp>";
+    }
+
+    /** 多段文本容器。 */
+    private static String textBox(String name, long x, long y, long w, long h, String paragraphs) {
+        return "<p:sp><p:nvSpPr><p:cNvPr id=\"" + id() + "\" name=\"" + esc(name) + "\"/>"
+                + "<p:cNvSpPr txBox=\"1\"/><p:nvPr/></p:nvSpPr>"
+                + "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/>"
+                + "<a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></a:xfrm>"
+                + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom><a:noFill/></p:spPr>"
+                + "<p:txBody><a:bodyPr wrap=\"square\" lIns=\"0\" rIns=\"0\" tIns=\"0\" bIns=\"0\" anchor=\"t\"/>"
+                + "<a:lstStyle/>" + paragraphs + "</p:txBody></p:sp>";
+    }
+
+    /** 一个要点段落：项目符号 + 层级缩进。 */
+    private static String paragraph(String text, int lvl, String ink, String accent) {
+        int sz = lvl == 0 ? 2000 : 1600;
+        long marL = lvl == 0 ? 350000 : 750000;
+        long indent = -300000;
+        String bullet = lvl == 0 ? "•" : "–";
+        return "<a:p><a:pPr marL=\"" + marL + "\" indent=\"" + indent + "\" lvl=\"" + lvl + "\">"
+                + "<a:spcBef><a:spcPts val=\"1200\"/></a:spcBef>"
+                + "<a:buClr><a:srgbClr val=\"" + accent + "\"/></a:buClr>"
+                + "<a:buFont typeface=\"Arial\"/><a:buChar char=\"" + bullet + "\"/>"
+                + "</a:pPr>"
+                + "<a:r><a:rPr lang=\"zh-CN\" sz=\"" + sz + "\" dirty=\"0\">"
+                + "<a:solidFill><a:srgbClr val=\"" + (lvl == 0 ? ink : accent) + "\"/></a:solidFill>"
+                + "<a:latin typeface=\"+mn-lt\"/><a:ea typeface=\"+mn-ea\"/></a:rPr>"
+                + "<a:t>" + esc(text) + "</a:t></a:r></a:p>";
+    }
+
+    /** 图片：等比缩放后居中放进给定盒子。 */
+    private static String picture(String name, JSONObject img, Media media, File baseDir,
+                                  long boxX, long boxY, long boxW, long boxH, String accent,
+                                  int slideNo) {
+        try {
+            Media.Entry e = media.add(new File(img.optString("path", "")), baseDir);
+            e.slide = slideNo;
+            android.graphics.BitmapFactory.Options opt = new android.graphics.BitmapFactory.Options();
+            opt.inJustDecodeBounds = true;
+            android.graphics.BitmapFactory.decodeByteArray(e.bytes, 0, e.bytes.length, opt);
+            int pxW = Math.max(1, opt.outWidth);
+            int pxH = Math.max(1, opt.outHeight);
+
+            double scale = Math.min((double) boxW / pxW, (double) boxH / pxH);
+            long cx = Math.round(pxW * scale);
+            long cy = Math.round(pxH * scale);
+            long x = boxX + (boxW - cx) / 2;
+            long y = boxY + (boxH - cy) / 2;
+
+            return "<p:pic><p:nvPicPr><p:cNvPr id=\"" + id() + "\" name=\"" + esc(e.name) + "\"/>"
+                    + "<p:cNvPicPr><a:picLocks noChangeAspect=\"1\"/></p:cNvPicPr><p:nvPr/></p:nvPicPr>"
+                    + "<p:blipFill><a:blip r:embed=\"" + e.rid + "\"/>"
+                    + "<a:stretch><a:fillRect/></a:stretch></p:blipFill>"
+                    + "<p:spPr><a:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/>"
+                    + "<a:ext cx=\"" + cx + "\" cy=\"" + cy + "\"/></a:xfrm>"
+                    + "<a:prstGeom prst=\"rect\"><a:avLst/></a:prstGeom></p:spPr></p:pic>";
+        } catch (Throwable t) {
+            return text("imgerr", boxX, boxY, boxW, 400000, 1200, accent, false, false,
+                    "图片插入失败：" + t.getMessage(), 0, 0);
+        }
+    }
+
+    // ===================== 包结构 =====================
+
+    private static String presentation(long W, long H, int slideCount) {
+        StringBuilder ids = new StringBuilder();
+        for (int i = 0; i < slideCount; i++) {
+            ids.append("<p:sldId id=\"").append(256 + i).append("\" r:id=\"rIdS").append(i + 1).append("\"/>");
+        }
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:presentation xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+                + "<p:sldMasterIdLst><p:sldMasterId id=\"2147483648\" r:id=\"rIdM1\"/></p:sldMasterIdLst>"
+                + "<p:sldIdLst>" + ids + "</p:sldIdLst>"
+                + "<p:sldSz cx=\"" + W + "\" cy=\"" + H + "\" type=\"screen16x9\"/>"
+                + "<p:notesSz cx=\"6858000\" cy=\"9144000\"/>"
+                + "</p:presentation>";
+    }
+
+    private static String presentationRels(int slideCount) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+          .append("<Relationship Id=\"rIdM1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"slideMasters/slideMaster1.xml\"/>")
+          .append("<Relationship Id=\"rIdT1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"theme/theme1.xml\"/>");
+        for (int i = 0; i < slideCount; i++) {
+            sb.append("<Relationship Id=\"rIdS").append(i + 1)
+              .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slide\" Target=\"slides/slide")
+              .append(i + 1).append(".xml\"/>");
+        }
+        sb.append("</Relationships>");
+        return sb.toString();
+    }
+
+    private static String master(String bg) {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:sldMaster xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\">"
+                + "<p:cSld><p:bg><p:bgPr><a:solidFill><a:srgbClr val=\"" + bg + "\"/></a:solidFill>"
+                + "<a:effectLst/></p:bgPr></p:bg>"
+                + "<p:spTree><p:nvGrpSpPr><p:cNvPr id=\"0\" name=\"\"/><p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
+                + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+                + "</p:spTree></p:cSld>"
+                + "<p:clrMap bg1=\"lt1\" tx1=\"dk1\" bg2=\"lt2\" tx2=\"dk2\" accent1=\"accent1\""
+                + " accent2=\"accent2\" accent3=\"accent3\" accent4=\"accent4\" accent5=\"accent5\""
+                + " accent6=\"accent6\" hlink=\"hlink\" folHlink=\"folHlink\"/>"
+                + "<p:sldLayoutIdLst><p:sldLayoutId id=\"2147483649\" r:id=\"rIdL1\"/></p:sldLayoutIdLst>"
+                + "</p:sldMaster>";
+    }
+
+    private static String masterRels() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rIdL1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>"
+                + "<Relationship Id=\"rIdT1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/theme\" Target=\"../theme/theme1.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String layout() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<p:sldLayout xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " xmlns:p=\"http://schemas.openxmlformats.org/presentationml/2006/main\" type=\"blank\" preserve=\"1\">"
+                + "<p:cSld name=\"Blank\"><p:spTree><p:nvGrpSpPr><p:cNvPr id=\"0\" name=\"\"/>"
+                + "<p:cNvGrpSpPr/><p:nvPr/></p:nvGrpSpPr>"
+                + "<p:grpSpPr><a:xfrm><a:off x=\"0\" y=\"0\"/><a:ext cx=\"0\" cy=\"0\"/>"
+                + "<a:chOff x=\"0\" y=\"0\"/><a:chExt cx=\"0\" cy=\"0\"/></a:xfrm></p:grpSpPr>"
+                + "</p:spTree></p:cSld><p:clrMapOvr><a:masterClrMapping/></p:clrMapOvr></p:sldLayout>";
+    }
+
+    private static String layoutRels() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rIdM1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideMaster\" Target=\"../slideMasters/slideMaster1.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String themeXml(String ink, String bg, String accent) {
+        String dark = "000000";
+        String light = "FFFFFF";
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<a:theme xmlns:a=\"http://schemas.openxmlformats.org/drawingml/2006/main\" name=\"DSH\">"
+                + "<a:themeElements>"
+                + "<a:clrScheme name=\"DSH\">"
+                + "<a:dk1><a:srgbClr val=\"" + dark + "\"/></a:dk1>"
+                + "<a:lt1><a:srgbClr val=\"" + light + "\"/></a:lt1>"
+                + "<a:dk2><a:srgbClr val=\"" + bg + "\"/></a:dk2>"
+                + "<a:lt2><a:srgbClr val=\"" + ink + "\"/></a:lt2>"
+                + "<a:accent1><a:srgbClr val=\"" + accent + "\"/></a:accent1>"
+                + "<a:accent2><a:srgbClr val=\"4A90D9\"/></a:accent2>"
+                + "<a:accent3><a:srgbClr val=\"6FBF73\"/></a:accent3>"
+                + "<a:accent4><a:srgbClr val=\"F2C94C\"/></a:accent4>"
+                + "<a:accent5><a:srgbClr val=\"B07CE8\"/></a:accent5>"
+                + "<a:accent6><a:srgbClr val=\"EB5757\"/></a:accent6>"
+                + "<a:hlink><a:srgbClr val=\"4A90D9\"/></a:hlink>"
+                + "<a:folHlink><a:srgbClr val=\"B07CE8\"/></a:folHlink>"
+                + "</a:clrScheme>"
+                + "<a:fontScheme name=\"DSH\">"
+                + "<a:majorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"Noto Sans CJK SC\"/><a:cs typeface=\"\"/></a:majorFont>"
+                + "<a:minorFont><a:latin typeface=\"Calibri\"/><a:ea typeface=\"Noto Sans CJK SC\"/><a:cs typeface=\"\"/></a:minorFont>"
+                + "</a:fontScheme>"
+                + "<a:fmtScheme name=\"DSH\">"
+                + "<a:fillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+                + "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+                + "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:fillStyleLst>"
+                + "<a:lnStyleLst><a:ln w=\"9525\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>"
+                + "<a:ln w=\"25400\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln>"
+                + "<a:ln w=\"38100\"><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:ln></a:lnStyleLst>"
+                + "<a:effectStyleLst><a:effectStyle><a:effectLst/></a:effectStyle>"
+                + "<a:effectStyle><a:effectLst/></a:effectStyle>"
+                + "<a:effectStyle><a:effectLst/></a:effectStyle></a:effectStyleLst>"
+                + "<a:bgFillStyleLst><a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+                + "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill>"
+                + "<a:solidFill><a:schemeClr val=\"phClr\"/></a:solidFill></a:bgFillStyleLst>"
+                + "</a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>";
+    }
+
+    private static String contentTypes(int slideCount, Media media) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
+          .append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
+          .append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
+          .append("<Override PartName=\"/ppt/presentation.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.presentation.main+xml\"/>")
+          .append("<Override PartName=\"/ppt/slideMasters/slideMaster1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideMaster+xml\"/>")
+          .append("<Override PartName=\"/ppt/slideLayouts/slideLayout1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slideLayout+xml\"/>")
+          .append("<Override PartName=\"/ppt/theme/theme1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.theme+xml\"/>");
+        for (int i = 0; i < slideCount; i++) {
+            sb.append("<Override PartName=\"/ppt/slides/slide").append(i + 1)
+              .append(".xml\" ContentType=\"application/vnd.openxmlformats-officedocument.presentationml.slide+xml\"/>");
+        }
+        for (Media.Entry e : media.entries) {
+            sb.append("<Default Extension=\"").append(e.ext)
+              .append("\" ContentType=\"image/").append(e.ext).append("\"/>");
+        }
+        sb.append("</Types>");
+        return sb.toString();
+    }
+
+    private static String relsRoot() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"ppt/presentation.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String slideRels(Media media, int slideNo) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+          .append("<Relationship Id=\"rIdL1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/slideLayout\" Target=\"../slideLayouts/slideLayout1.xml\"/>");
+        for (Media.Entry e : media.entries) {
+            if (e.slide == slideNo) {
+                sb.append("<Relationship Id=\"").append(e.rid)
+                  .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/image\" Target=\"../media/")
+                  .append(e.name).append("\"/>");
+            }
+        }
+        sb.append("</Relationships>");
+        return sb.toString();
+    }
+
+    // ===================== 图片收集 =====================
+
+    static final class Media {
+        static final class Entry {
+            String name;
+            byte[] bytes;
+            String rid;
+            String ext;
+            int slide;
+        }
+        final List<Entry> entries = new ArrayList<>();
+
+        Entry add(File f, File baseDir) throws Exception {
+            File src = f.isAbsolute() ? f : new File(baseDir, f.getPath());
+            if (!src.isFile()) throw new IllegalStateException("找不到图片：" + src);
+            String name = src.getName();
+            String ext = "png";
+            int dot = name.lastIndexOf('.');
+            if (dot > 0) ext = name.substring(dot + 1).toLowerCase(java.util.Locale.US);
+            Entry e = new Entry();
+            e.ext = ext;
+            e.name = "image" + (entries.size() + 1) + "." + ext;
+            e.rid = "rIdImg" + (entries.size() + 1);
+            e.slide = 0;
+            try (java.io.InputStream in = new java.io.FileInputStream(src)) {
+                java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+                byte[] buf = new byte[8192];
+                int n;
+                while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                e.bytes = bo.toByteArray();
+            }
+            entries.add(e);
+            return e;
+        }
+    }
+
+    // ===================== 小工具 =====================
+
+    private static int idSeq = 10;
+
+    private static int id() { return ++idSeq; }
+
+    private static void put(ZipOutputStream z, String name, String content) throws Exception {
+        putBytes(z, name, content.getBytes("UTF-8"));
+    }
+
+    private static void putBytes(ZipOutputStream z, String name, byte[] data) throws Exception {
+        z.putNextEntry(new ZipEntry(name));
+        z.write(data);
+        z.closeEntry();
+    }
+
+    private static String hex(JSONObject o, String key, String def) {
+        String v = o == null ? "" : o.optString(key, "");
+        if (v.startsWith("#")) v = v.substring(1);
+        if (v.length() != 6) v = def.startsWith("#") ? def.substring(1) : def;
+        return v.toUpperCase(java.util.Locale.US);
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+}
