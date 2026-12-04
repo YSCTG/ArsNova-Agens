@@ -56,15 +56,16 @@ final class PptxRich {
             if (slides == null || slides.length() == 0) return "错误：slides 不能为空";
 
             Media media = new Media();
+            Charts charts = new Charts();
             List<String> slideXml = new ArrayList<>();
             for (int i = 0; i < slides.length(); i++) {
                 JSONObject s = slides.optJSONObject(i);
                 if (s == null) s = new JSONObject();
-                slideXml.add(slide(s, i + 1, slides.length(), W, H, bg, ink, accent, muted, media, out.getParentFile()));
+                slideXml.add(slide(s, i + 1, slides.length(), W, H, bg, ink, accent, muted, media, charts, out.getParentFile()));
             }
 
             try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
-                put(z, "[Content_Types].xml", contentTypes(slides.length(), media));
+                put(z, "[Content_Types].xml", contentTypes(slides.length(), media, charts));
                 put(z, "_rels/.rels", relsRoot());
                 put(z, "ppt/presentation.xml", presentation(W, H, slides.length()));
                 put(z, "ppt/_rels/presentation.xml.rels", presentationRels(slides.length()));
@@ -75,9 +76,10 @@ final class PptxRich {
                 put(z, "ppt/theme/theme1.xml", themeXml(ink, bg, accent));
                 for (int i = 0; i < slideXml.size(); i++) {
                     put(z, "ppt/slides/slide" + (i + 1) + ".xml", slideXml.get(i));
-                    put(z, "ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", slideRels(media, i + 1));
+                    put(z, "ppt/slides/_rels/slide" + (i + 1) + ".xml.rels", slideRels(media, charts, i + 1));
                 }
                 for (Media.Entry e : media.entries) putBytes(z, "ppt/media/" + e.name, e.bytes);
+                for (Charts.Entry c : charts.entries) put(z, "ppt/charts/" + c.name, c.xml);
             }
             return null;
         } catch (Throwable t) {
@@ -89,7 +91,7 @@ final class PptxRich {
 
     private static String slide(JSONObject s, int page, int total, long W, long H,
                                 String bg, String ink, String accent, String muted,
-                                Media media, File baseDir) {
+                                Media media, Charts charts, File baseDir) {
         String layout = s.optString("layout", "bullets");
         StringBuilder sp = new StringBuilder();
 
@@ -131,6 +133,55 @@ final class PptxRich {
             if (!cap.isEmpty()) {
                 sp.append(text("cap", pad, H - H / 6 + 60000, W - 2 * pad, 400000, 1200,
                         muted, false, false, cap, 0, 0));
+            }
+        } else if ("two".equals(layout)) {
+            // 左文右图
+            String title = s.optString("title", "");
+            if (!title.isEmpty()) {
+                sp.append(rect("bar", pad, top - 160000, barW, 60000, accent, null));
+                sp.append(text("title", pad, top, W - 2 * pad, 800000, 2800, ink, true, false, title, 0, 0));
+                top += 950000;
+            }
+            long half = (W - 3 * pad) / 2;
+            StringBuilder body = new StringBuilder();
+            JSONArray arr = s.optJSONArray("bullets");
+            if (arr != null) {
+                for (int i = 0; i < arr.length(); i++) {
+                    Object o = arr.opt(i);
+                    int lvl = 0;
+                    String t;
+                    if (o instanceof JSONObject) { lvl = ((JSONObject) o).optInt("lvl", 0); t = ((JSONObject) o).optString("t", ""); }
+                    else t = String.valueOf(o);
+                    body.append(paragraph(t, lvl, ink, accent));
+                }
+            }
+            sp.append(textBox("left", pad, top, half - 100000, H - top - H / 6, body.toString()));
+            JSONObject img = s.optJSONObject("image");
+            if (img != null) {
+                sp.append(picture("pic", img, media, baseDir,
+                        pad + half + 200000, top, half, H - top - H / 6, accent, page));
+            }
+        } else if ("table".equals(layout)) {
+            String title = s.optString("title", "");
+            if (!title.isEmpty()) {
+                sp.append(rect("bar", pad, top - 160000, barW, 60000, accent, null));
+                sp.append(text("title", pad, top, W - 2 * pad, 800000, 2800, ink, true, false, title, 0, 0));
+                top += 950000;
+            }
+            sp.append(tableFrame(s.optJSONObject("table"), pad, top, W - 2 * pad,
+                    H - top - H / 6, ink, accent, header3(s)));
+        } else if ("chart".equals(layout)) {
+            String title = s.optString("title", "");
+            if (!title.isEmpty()) {
+                sp.append(rect("bar", pad, top - 160000, barW, 60000, accent, null));
+                sp.append(text("title", pad, top, W - 2 * pad, 800000, 2800, ink, true, false, title, 0, 0));
+                top += 950000;
+            }
+            JSONObject chart = s.optJSONObject("chart");
+            if (chart != null) {
+                try { chart.put("ink", "#" + ink); } catch (Exception ignored) {}
+                Charts.Entry ce = charts.add(chart, page);
+                sp.append(chartFrame(ce.rid, pad, top, W - 2 * pad, H - top - H / 6));
             }
         } else {
             // bullets
@@ -267,6 +318,91 @@ final class PptxRich {
         }
     }
 
+
+    /** 表格形状：a:tbl 放进 graphicFrame。 */
+    private static String tableFrame(JSONObject t, long x, long y, long w, long h,
+                                     String ink, String accent, String headerHex) {
+        if (t == null) return "";
+        JSONArray rows = t.optJSONArray("rows");
+        if (rows == null || rows.length() == 0) return "";
+        JSONArray widths = t.optJSONArray("widths");
+        boolean header = t.optBoolean("header", true);
+        int cols = 0;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONArray r = rows.optJSONArray(i);
+            if (r != null) cols = Math.max(cols, r.length());
+        }
+        if (cols == 0) return "";
+
+        // 行高按行数均分，最多不超过盒子高度
+        int rowCount = rows.length();
+        long rowH = Math.min(420000, h / Math.max(1, rowCount));
+        long totalH = rowH * rowCount;
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"").append(id())
+          .append("\" name=\"Table\"/>")
+          .append("<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>")
+          .append("<p:nvPr/></p:nvGraphicFramePr>")
+          .append("<p:xfrm><a:off x=\"").append(x).append("\" y=\"").append(y).append("\"/>")
+          .append("<a:ext cx=\"").append(w).append("\" cy=\"").append(totalH).append("\"/></p:xfrm>")
+          .append("<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/table\">")
+          .append("<a:tbl><a:tblPr firstRow=\"").append(header ? 1 : 0)
+          .append("\" bandRow=\"1\"><a:tableStyleId>{5C22544A-7EE6-4342-B048-85BDC9FD1C3A}</a:tableStyleId></a:tblPr>")
+          .append("<a:tblGrid>");
+        for (int c = 0; c < cols; c++) {
+            double pct = widths == null ? 1.0 / cols
+                    : (c < widths.length() ? widths.optDouble(c, 1.0 / cols) : 1.0 / cols);
+            sb.append("<a:gridCol w=\"").append(Math.round(w * pct)).append("\"/>");
+        }
+        sb.append("</a:tblGrid>");
+        for (int i = 0; i < rowCount; i++) {
+            JSONArray r = rows.optJSONArray(i);
+            sb.append("<a:tr h=\"").append(rowH).append("\">");
+            boolean isHead = header && i == 0;
+            for (int c = 0; c < cols; c++) {
+                String v = c < r.length() ? r.optString(c, "") : "";
+                sb.append("<a:tc><a:txBody><a:bodyPr/><a:lstStyle/>")
+                  .append("<a:p><a:pPr algn=\"").append(c == 0 ? "l" : "l").append("\"/>")
+                  .append("<a:r><a:rPr lang=\"zh-CN\" sz=\"").append(isHead ? 1500 : 1300)
+                  .append("\" b=\"").append(isHead ? 1 : 0).append("\" dirty=\"0\">")
+                  .append("<a:solidFill><a:srgbClr val=\"").append(ink).append("\"/></a:solidFill>")
+                  .append("</a:rPr><a:t>").append(esc(v)).append("</a:t></a:r></a:p></a:txBody>")
+                  .append("<a:tcPr marL=\"91440\" marR=\"91440\" marT=\"45720\" marB=\"45720\">")
+                  .append("<a:lnB w=\"12700\"><a:solidFill><a:srgbClr val=\"3A3F46\"/></a:solidFill></a:lnB>");
+                if (isHead) {
+                    sb.append("<a:solidFill><a:srgbClr val=\"").append(headerHex).append("\"/></a:solidFill>");
+                }
+                sb.append("</a:tcPr></a:tc>");
+            }
+            sb.append("</a:tr>");
+        }
+        sb.append("</a:tbl></a:graphicData></a:graphic></p:graphicFrame>");
+        return sb.toString();
+    }
+
+    /** 图表形状：引用 ppt/charts/chartN.xml。 */
+    private static String chartFrame(String rid, long x, long y, long w, long h) {
+        return "<p:graphicFrame><p:nvGraphicFramePr><p:cNvPr id=\"" + id() + "\" name=\"Chart\"/>"
+                + "<p:cNvGraphicFramePr><a:graphicFrameLocks noGrp=\"1\"/></p:cNvGraphicFramePr>"
+                + "<p:nvPr/></p:nvGraphicFramePr>"
+                + "<p:xfrm><a:off x=\"" + x + "\" y=\"" + y + "\"/><a:ext cx=\"" + w + "\" cy=\"" + h + "\"/></p:xfrm>"
+                + "<a:graphic><a:graphicData uri=\"http://schemas.openxmlformats.org/drawingml/2006/chart\">"
+                + "<c:chart xmlns:c=\"http://schemas.openxmlformats.org/drawingml/2006/chart\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\""
+                + " r:id=\"" + rid + "\"/></a:graphicData></a:graphic></p:graphicFrame>";
+    }
+
+    /** 表头底色：主题强调色压暗一档。 */
+    private static String header3(JSONObject s) {
+        String c = s.optString("headerFill", "");
+        if (!c.isEmpty()) {
+            String v = c.startsWith("#") ? c.substring(1) : c;
+            if (v.length() == 6) return v.toUpperCase(java.util.Locale.US);
+        }
+        return "23262B";
+    }
+
     // ===================== 包结构 =====================
 
     private static String presentation(long W, long H, int slideCount) {
@@ -385,7 +521,7 @@ final class PptxRich {
                 + "</a:fmtScheme></a:themeElements><a:objectDefaults/><a:extraClrSchemeLst/></a:theme>";
     }
 
-    private static String contentTypes(int slideCount, Media media) {
+    private static String contentTypes(int slideCount, Media media, Charts charts) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
@@ -403,6 +539,10 @@ final class PptxRich {
             sb.append("<Default Extension=\"").append(e.ext)
               .append("\" ContentType=\"image/").append(e.ext).append("\"/>");
         }
+        for (Charts.Entry c : charts.entries) {
+            sb.append("<Override PartName=\"/ppt/charts/").append(c.name)
+              .append("\" ContentType=\"application/vnd.openxmlformats-officedocument.drawingml.chart+xml\"/>");
+        }
         sb.append("</Types>");
         return sb.toString();
     }
@@ -414,7 +554,7 @@ final class PptxRich {
                 + "</Relationships>";
     }
 
-    private static String slideRels(Media media, int slideNo) {
+    private static String slideRels(Media media, Charts charts, int slideNo) {
         StringBuilder sb = new StringBuilder();
         sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
           .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
@@ -426,11 +566,39 @@ final class PptxRich {
                   .append(e.name).append("\"/>");
             }
         }
+        for (Charts.Entry c : charts.entries) {
+            if (c.slide == slideNo) {
+                sb.append("<Relationship Id=\"").append(c.rid)
+                  .append("\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/chart\" Target=\"../charts/")
+                  .append(c.name).append("\"/>");
+            }
+        }
         sb.append("</Relationships>");
         return sb.toString();
     }
 
     // ===================== 图片收集 =====================
+
+    /** 内嵌图表：每页最多一张，写成 ppt/charts/chartN.xml。 */
+    static final class Charts {
+        static final class Entry {
+            String name;
+            String xml;
+            String rid;
+            int slide;
+        }
+        final List<Entry> entries = new ArrayList<>();
+
+        Entry add(JSONObject chart, int slideNo) {
+            Entry e = new Entry();
+            e.slide = slideNo;
+            e.rid = "rIdChart" + (entries.size() + 1);
+            e.name = "chart" + (entries.size() + 1) + ".xml";
+            e.xml = ChartXml.chartSpace(chart);
+            entries.add(e);
+            return e;
+        }
+    }
 
     static final class Media {
         static final class Entry {
