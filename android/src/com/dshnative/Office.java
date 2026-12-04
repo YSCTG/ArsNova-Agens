@@ -58,6 +58,13 @@ public final class Office {
     // ---------------- docx ----------------
 
     private static String docx(File out, JSONObject spec) throws Exception {
+        // 富文本规格：spec.doc（样式表 + runs + 表格 + 页眉页脚），走 DocxRich
+        JSONObject rich = spec.optJSONObject("doc");
+        if (rich != null) {
+            String err = DocxRich.write(out, rich);
+            if (err != null) return "错误：" + err;
+            return "已生成 docx：" + out.getAbsolutePath() + "（" + (out.length() / 1024) + " KB）";
+        }
         Design d = Design.of(spec);
         JSONObject theme = spec.optJSONObject("theme");
         d.accent = colorOf(theme, "accent", d.accent);

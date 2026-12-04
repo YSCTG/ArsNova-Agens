@@ -1,0 +1,475 @@
+package com.dshnative;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.util.zip.ZipEntry;
+import java.util.zip.ZipOutputStream;
+
+/**
+ * 富文本 docx 写入器。
+ *
+ * 为什么要有它：手机上没有 python-docx（依赖 lxml），也不能安全地驱动引擎的
+ * UNO 命令（`postUnoCommand` 会把进程带崩，见 52.3 的实验）。剩下唯一可靠的路是
+ * **把 OOXML 写对**——样式、字符属性、段落间距、表格边框都是公开规范，
+ * Word / WPS / 我们内置的引擎都按同一套渲染。
+ *
+ * 规格（office_write 的 spec.doc）：
+ * {
+ *   "page":   {"size":"A4","margin":[2,2,1.8,1.8]},        // cm
+ *   "styles": {"title":{"font":"Noto Sans CJK SC","size":24,"bold":true,
+ *                       "color":"#1B1B1C","before":0,"after":18,"line":1.2},
+ *              "h1":{...}, "h2":{...}, "body":{...}},
+ *   "header": "内部资料",
+ *   "footer": {"pageNumber":true,"text":"机密"},
+ *   "blocks": [
+ *     {"style":"h1","text":"季度复盘"},
+ *     {"p":{"runs":[{"t":"金额 "},{"t":"12800","bold":true,"color":"#E46F24"}]},
+ *      "align":"both","after":10,"line":1.6},
+ *     {"table":{"widths":[0.4,0.3,0.3],"header":true,"rows":[["a","b","c"]]}},
+ *     {"divider":true},
+ *     {"pagebreak":true}
+ *   ]
+ * }
+ *
+ * 单位换算：字号用半磅（24pt → 48）、间距与缩进用 twip（1pt = 20 twip）、
+ * 页面与边距用 twip（A4 = 11906×16838）。
+ */
+final class DocxRich {
+
+    private DocxRich() {}
+
+    private static final int A4_W = 11906;
+    private static final int A4_H = 16838;
+
+    /** 渲染一份 docx。成功返回 null。 */
+    static String write(File out, JSONObject doc) {
+        try {
+            JSONObject page = doc.optJSONObject("page");
+            JSONObject styles = doc.optJSONObject("styles");
+            boolean hasHeader = !doc.optString("header", "").isEmpty();
+            boolean hasFooter = doc.optJSONObject("footer") != null;
+            String body = body(doc, styles, hasHeader, hasFooter);
+
+            String documentXml = "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                    + "<w:document xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                    + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                    + "<w:body>" + body
+                    + sectPr(page, hasHeader, hasFooter)
+                    + "</w:body></w:document>";
+
+            try (ZipOutputStream z = new ZipOutputStream(new FileOutputStream(out))) {
+                put(z, "[Content_Types].xml", contentTypes(hasHeader, hasFooter));
+                put(z, "_rels/.rels", relsRoot());
+                put(z, "word/document.xml", documentXml);
+                put(z, "word/styles.xml", stylesXml(styles));
+                String docRels = docRels(hasHeader, hasFooter);
+                if (docRels != null) put(z, "word/_rels/document.xml.rels", docRels);
+                if (hasHeader) put(z, "word/header1.xml", headerXml(doc.optString("header", "")));
+                if (hasFooter) put(z, "word/footer1.xml", footerXml(doc.optJSONObject("footer")));
+            }
+            return null;
+        } catch (Throwable t) {
+            return "docx 生成失败：" + t.getMessage();
+        }
+    }
+
+    // ===================== 正文 =====================
+
+    private static String body(JSONObject doc, JSONObject styles, boolean hasHeader, boolean hasFooter) {
+        StringBuilder sb = new StringBuilder(4096);
+        JSONArray blocks = doc.optJSONArray("blocks");
+        if (blocks == null) return sb.toString();
+        for (int i = 0; i < blocks.length(); i++) {
+            JSONObject b = blocks.optJSONObject(i);
+            if (b == null) continue;
+
+            if (b.has("table")) {
+                sb.append(table(b.optJSONObject("table")));
+            } else if (b.optBoolean("divider", false)) {
+                sb.append("<w:p><w:pPr><w:pBdr><w:bottom w:val=\"single\" w:sz=\"4\" "
+                        + "w:space=\"1\" w:color=\"D8D8D8\"/></w:pBdr>"
+                        + "<w:spacing w:before=\"120\" w:after=\"200\"/></w:pPr></w:p>");
+            } else if (b.optBoolean("pagebreak", false)) {
+                sb.append("<w:p><w:r><w:br w:type=\"page\"/></w:r></w:p>");
+            } else if (b.has("p")) {
+                sb.append(paragraph(b, styles));
+            } else {
+                // {"style":"h1","text":"..."} 或 {"text":"..."}
+                String style = b.optString("style", "body");
+                sb.append(paragraph(b, styles));
+            }
+        }
+        return sb.toString();
+    }
+
+    /** 段落：要么 runs，要么纯 text；样式来自 blocks[i].style 或 styles 表。 */
+    private static String paragraph(JSONObject b, JSONObject styles) {
+        JSONObject p = b.optJSONObject("p");
+        JSONObject src = p == null ? b : p;
+        String styleName = src.optString("style", "");
+        JSONObject st = styleDef(styles, styleName);
+
+        StringBuilder pPr = new StringBuilder("<w:pPr>");
+        if (st != null && st.has("id")) pPr.append("<w:pStyle w:val=\"").append(st.optString("id")).append("\"/>");
+        String align = src.optString("align", st == null ? "" : st.optString("align", ""));
+        if (!align.isEmpty()) pPr.append("<w:jc w:val=\"").append(jc(align)).append("\"/>");
+
+        // 注意单位：before/after 是 pt，line 是倍数。默认值也必须是 pt，
+        // 之前默认写成 120（那是 twip 的数量级），一个普通段落就被撑出 120pt 的空隙。
+        int before = src.optInt("before", st == null ? 0 : st.optInt("before", 0));
+        int after = src.optInt("after", st == null ? 10 : st.optInt("after", 120));
+        double line = src.optDouble("line", st == null ? 1.35 : st.optDouble("line", 1.3));
+        pPr.append("<w:spacing w:before=\"").append(pt2twip(before))
+           .append("\" w:after=\"").append(pt2twip(after))
+           .append("\" w:line=\"").append((int) Math.round(line * 240))
+           .append("\" w:lineRule=\"auto\"/>");
+
+        int indent = src.optInt("indent", 0);
+        int firstLine = src.optInt("firstLine", 0);
+        if (indent != 0 || firstLine != 0) {
+            pPr.append("<w:ind");
+            if (indent != 0) pPr.append(" w:left=\"").append(pt2twip(indent)).append("\"");
+            if (firstLine != 0) pPr.append(" w:firstLine=\"").append(pt2twip(firstLine)).append("\"");
+            pPr.append("/>");
+        }
+        pPr.append("</w:pPr>");
+
+        StringBuilder runs = new StringBuilder();
+        JSONArray arr = src.optJSONArray("runs");
+        if (arr != null) {
+            for (int i = 0; i < arr.length(); i++) {
+                JSONObject r = arr.optJSONObject(i);
+                if (r == null) continue;
+                runs.append(run(r.optString("t", ""), r, st));
+            }
+        } else {
+            runs.append(run(src.optString("text", ""), src, st));
+        }
+        return "<w:p>" + pPr + runs + "</w:p>";
+    }
+
+    /** 一段文字：rPr 优先取 run 自己的，其次段落样式的。 */
+    private static String run(String text, JSONObject f, JSONObject st) {
+        boolean bold = f.optBoolean("bold", st != null && st.optBoolean("bold", false));
+        boolean italic = f.optBoolean("italic", false);
+        boolean underline = f.optBoolean("underline", false);
+        int size = f.optInt("size", st == null ? 11 : st.optInt("size", 11));
+        String color = f.optString("color", st == null ? "" : st.optString("color", ""));
+        String font = f.optString("font", st == null ? "" : st.optString("font", ""));
+
+        StringBuilder rPr = new StringBuilder("<w:rPr>");
+        if (bold) rPr.append("<w:b/>");
+        if (italic) rPr.append("<w:i/>");
+        if (underline) rPr.append("<w:u w:val=\"single\"/>");
+        if (!font.isEmpty()) {
+            rPr.append("<w:rFonts w:ascii=\"").append(esc(font))
+               .append("\" w:hAnsi=\"").append(esc(font))
+               .append("\" w:eastAsia=\"").append(esc(font)).append("\"/>");
+        }
+        rPr.append("<w:sz w:val=\"").append(size * 2).append("\"/>");
+        rPr.append("<w:szCs w:val=\"").append(size * 2).append("\"/>");
+        String hex = hexOf(color);
+        if (!hex.isEmpty()) rPr.append("<w:color w:val=\"").append(hex).append("\"/>");
+        rPr.append("</w:rPr>");
+
+        String safe = esc(text).replace("\n", "</w:t></w:r><w:r><w:br/></w:r><w:r><w:t xml:space=\"preserve\">");
+        return "<w:r>" + rPr + "<w:t xml:space=\"preserve\">" + safe + "</w:t></w:r>";
+    }
+
+    // ===================== 表格 =====================
+
+    private static String table(JSONObject t) {
+        if (t == null) return "";
+        JSONArray rows = t.optJSONArray("rows");
+        if (rows == null || rows.length() == 0) return "";
+        JSONArray widths = t.optJSONArray("widths");
+        boolean header = t.optBoolean("header", true);
+        String headerFill = hexOf(t.optString("headerFill", "#F2F3F5"));
+        String borderColor = hexOf(t.optString("border", "#BFC4C9"));
+        if (borderColor.isEmpty()) borderColor = "BFC4C9";
+
+        int cols = 0;
+        for (int i = 0; i < rows.length(); i++) {
+            JSONArray r = rows.optJSONArray(i);
+            if (r != null) cols = Math.max(cols, r.length());
+        }
+        if (cols == 0) return "";
+
+        int totalW = (A4_W - 2268);   // 页面宽减去左右边距
+        int[] colW = new int[cols];
+        for (int i = 0; i < cols; i++) {
+            double pct = widths == null ? 1.0 / cols
+                    : (i < widths.length() ? widths.optDouble(i, 1.0 / cols) : 1.0 / cols);
+            colW[i] = (int) Math.round(totalW * pct);
+        }
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("<w:tbl><w:tblPr>")
+          .append("<w:tblW w:w=\"").append(totalW).append("\" w:type=\"dxa\"/>")
+          .append("<w:tblBorders>")
+          .append("<w:top w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("<w:left w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("<w:bottom w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("<w:right w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("<w:insideH w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("<w:insideV w:val=\"single\" w:sz=\"4\" w:color=\"").append(borderColor).append("\"/>")
+          .append("</w:tblBorders><w:tblCellMar>")
+          .append("<w:top w:w=\"60\" w:type=\"dxa\"/><w:left w:w=\"90\" w:type=\"dxa\"/>")
+          .append("<w:bottom w:w=\"60\" w:type=\"dxa\"/><w:right w:w=\"90\" w:type=\"dxa\"/>")
+          .append("</w:tblCellMar></w:tblPr><w:tblGrid>");
+        for (int w : colW) sb.append("<w:gridCol w:w=\"").append(w).append("\"/>");
+        sb.append("</w:tblGrid>");
+
+        for (int i = 0; i < rows.length(); i++) {
+            JSONArray r = rows.optJSONArray(i);
+            if (r == null) continue;
+            boolean isHead = header && i == 0;
+            sb.append("<w:tr>");
+            if (isHead) sb.append("<w:trPr><w:tblHeader/></w:trPr>");
+            for (int c = 0; c < cols; c++) {
+                String v = c < r.length() ? r.optString(c, "") : "";
+                sb.append("<w:tc><w:tcPr><w:tcW w:w=\"").append(colW[c]).append("\" w:type=\"dxa\"/>");
+                if (isHead) sb.append("<w:shd w:val=\"clear\" w:color=\"auto\" w:fill=\"")
+                                 .append(headerFill).append("\"/>");
+                sb.append("</w:tcPr>");
+                // 单元格里一个段落：表头加粗
+                StringBuilder cellRuns = new StringBuilder();
+                JSONObject rf = new JSONObject();
+                try { rf.put("bold", isHead); } catch (Exception ignored) {}
+                cellRuns.append(run(v, rf, null));
+                sb.append("<w:p><w:pPr><w:spacing w:before=\"20\" w:after=\"20\" w:line=\"240\" ")
+                  .append("w:lineRule=\"auto\"/></w:pPr>").append(cellRuns).append("</w:p></w:tc>");
+            }
+            sb.append("</w:tr>");
+        }
+        sb.append("</w:tbl>");
+        // 表格后面补一个空段落，避免和下一段粘在一起
+        sb.append("<w:p><w:pPr><w:spacing w:before=\"0\" w:after=\"120\"/></w:pPr></w:p>");
+        return sb.toString();
+    }
+
+    // ===================== 页面 / 页眉页脚 =====================
+
+    private static String sectPr(JSONObject page, boolean hasHeader, boolean hasFooter) {
+        int w = A4_W, h = A4_H;
+        int margin = (int) Math.round(2.0 * 567);   // 2cm ≈ 1134 twip
+        if (page != null) {
+            String size = page.optString("size", "A4").toUpperCase(java.util.Locale.US);
+            if ("A5".equals(size)) { w = 8391; h = 11906; }
+            JSONArray m = page.optJSONArray("margin");
+            if (m != null && m.length() >= 1) margin = (int) Math.round(m.optDouble(0, 2) * 567);
+        }
+        int top = margin, right = margin, bottom = margin, left = margin;
+        if (page != null) {
+            JSONArray m = page.optJSONArray("margin");
+            if (m != null) {
+                if (m.length() >= 1) top = (int) Math.round(m.optDouble(0, 2) * 567);
+                if (m.length() >= 2) right = (int) Math.round(m.optDouble(1, 2) * 567);
+                if (m.length() >= 3) bottom = (int) Math.round(m.optDouble(2, 2) * 567);
+                if (m.length() >= 4) left = (int) Math.round(m.optDouble(3, 2) * 567);
+            }
+        }
+        return "<w:sectPr>"
+                + (hasHeader ? "<w:headerReference w:type=\"default\" r:id=\"rIdH1\"/>" : "")
+                + (hasFooter ? "<w:footerReference w:type=\"default\" r:id=\"rIdF1\"/>" : "")
+                + "<w:pgSz w:w=\"" + w + "\" w:h=\"" + h + "\"/>"
+                + "<w:pgMar w:top=\"" + top + "\" w:right=\"" + right
+                + "\" w:bottom=\"" + bottom + "\" w:left=\"" + left
+                + "\" w:header=\"567\" w:footer=\"567\" w:gutter=\"0\"/>"
+                + "</w:sectPr>";
+    }
+
+    private static String headerXml(String text) {
+        return wrapPart("<w:p><w:pPr><w:jc w:val=\"right\"/><w:pBdr><w:bottom w:val=\"single\" "
+                + "w:sz=\"4\" w:space=\"1\" w:color=\"D8D8D8\"/></w:pBdr></w:pPr>"
+                + "<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A8A8E\"/></w:rPr>"
+                + "<w:t xml:space=\"preserve\">" + esc(text) + "</w:t></w:r></w:p>", "header");
+    }
+
+    private static String footerXml(JSONObject f) {
+        StringBuilder sb = new StringBuilder("<w:p><w:pPr><w:jc w:val=\"center\"/></w:pPr>");
+        String text = f == null ? "" : f.optString("text", "");
+        if (!text.isEmpty()) {
+            sb.append("<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A8A8E\"/></w:rPr>")
+              .append("<w:t xml:space=\"preserve\">").append(esc(text)).append("</w:t></w:r>");
+        }
+        if (!text.isEmpty() && (f == null || f.optBoolean("pageNumber", true))) {
+            sb.append("<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A8A8E\"/></w:rPr>")
+              .append("<w:t xml:space=\"preserve\">  ·  </w:t></w:r>");
+        }
+        if (f == null || f.optBoolean("pageNumber", true)) {
+            sb.append("<w:r><w:fldChar w:fldCharType=\"begin\"/></w:r>")
+              .append("<w:r><w:instrText xml:space=\"preserve\"> PAGE </w:instrText></w:r>")
+              .append("<w:r><w:fldChar w:fldCharType=\"separate\"/></w:r>")
+              .append("<w:r><w:rPr><w:sz w:val=\"18\"/><w:color w:val=\"8A8A8E\"/></w:rPr><w:t>1</w:t></w:r>")
+              .append("<w:r><w:fldChar w:fldCharType=\"end\"/></w:r>");
+        }
+        sb.append("</w:p>");
+        return wrapPart(sb.toString(), "footer");
+    }
+
+    /** 页眉的根元素是 w:hdr，页脚是 w:ftr——写成 w:header/w:footer 时 Word 和 LibreOffice 都会忽略整块。 */
+    private static String wrapPart(String inner, String kind) {
+        String root = "header".equals(kind) ? "hdr" : "ftr";
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<w:" + root + " xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\""
+                + " xmlns:r=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships\">"
+                + inner + "</w:" + root + ">";
+    }
+
+    // ===================== 样式表 =====================
+
+    private static JSONObject styleDef(JSONObject styles, String name) {
+        if (styles == null || name.isEmpty()) return null;
+        JSONObject st = styles.optJSONObject(name);
+        if (st == null) return null;
+        JSONObject copy = new JSONObject();
+        try {
+            java.util.Iterator<String> it = st.keys();
+            while (it.hasNext()) {
+                String k = it.next();
+                copy.put(k, st.get(k));
+            }
+            copy.put("id", styleId(name));
+        } catch (Exception ignored) {}
+        return copy;
+    }
+
+    private static String styleId(String name) {
+        switch (name) {
+            case "title": return "Title";
+            case "h1": return "Heading1";
+            case "h2": return "Heading2";
+            case "h3": return "Heading3";
+            default: return "BodyText";
+        }
+    }
+
+    private static String stylesXml(JSONObject styles) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<w:styles xmlns:w=\"http://schemas.openxmlformats.org/wordprocessingml/2006/main\">")
+          .append("<w:docDefaults><w:rPrDefault><w:rPr>")
+          .append("<w:rFonts w:ascii=\"Calibri\" w:eastAsia=\"Microsoft YaHei\" w:hAnsi=\"Calibri\"/>")
+          .append("<w:sz w:val=\"22\"/><w:color w:val=\"1A1A1A\"/></w:rPr></w:rPrDefault>")
+          .append("<w:pPrDefault><w:pPr><w:spacing w:after=\"120\" w:line=\"312\" w:lineRule=\"auto\"/>")
+          .append("</w:pPr></w:pPrDefault></w:docDefaults>")
+          .append("<w:style w:type=\"paragraph\" w:default=\"1\" w:styleId=\"Normal\">")
+          .append("<w:name w:val=\"Normal\"/></w:style>");
+
+        sb.append(styleEntry("BodyText", "Body Text", styles, "body", 11, false, "1A1A1A"));
+        sb.append(styleEntry("Title", "Title", styles, "title", 24, true, "121212"));
+        sb.append(styleEntry("Heading1", "heading 1", styles, "h1", 18, true, "121212"));
+        sb.append(styleEntry("Heading2", "heading 2", styles, "h2", 14, true, "1F2328"));
+        sb.append(styleEntry("Heading3", "heading 3", styles, "h3", 12, true, "2A2F36"));
+
+        sb.append("</w:styles>");
+        return sb.toString();
+    }
+
+    private static String styleEntry(String id, String name, JSONObject styles,
+                                     String key, int defSize, boolean defBold, String defColor) {
+        JSONObject st = styles == null ? null : styles.optJSONObject(key);
+        int size = st == null ? defSize : st.optInt("size", defSize);
+        boolean bold = st == null ? defBold : st.optBoolean("bold", defBold);
+        String color = hexOf(st == null ? "" : st.optString("color", ""));
+        if (color.isEmpty()) color = defColor;
+        String font = st == null ? "" : st.optString("font", "");
+        int before = st == null ? 0 : st.optInt("before", 0);
+        int after = st == null ? 120 : st.optInt("after", 120);
+        double line = st == null ? 1.3 : st.optDouble("line", 1.3);
+
+        StringBuilder sb = new StringBuilder();
+        sb.append("<w:style w:type=\"paragraph\" w:styleId=\"").append(id).append("\">")
+          .append("<w:name w:val=\"").append(name).append("\"/>")
+          .append("<w:basedOn w:val=\"Normal\"/><w:next w:val=\"BodyText\"/><w:qFormat/>")
+          .append("<w:pPr><w:spacing w:before=\"").append(pt2twip(before))
+          .append("\" w:after=\"").append(pt2twip(after))
+          .append("\" w:line=\"").append((int) Math.round(line * 240))
+          .append("\" w:lineRule=\"auto\"/></w:pPr>")
+          .append("<w:rPr>")
+          .append(bold ? "<w:b/>" : "")
+          .append("<w:sz w:val=\"").append(size * 2).append("\"/>")
+          .append("<w:szCs w:val=\"").append(size * 2).append("\"/>")
+          .append("<w:color w:val=\"").append(color).append("\"/>");
+        if (!font.isEmpty()) {
+            sb.append("<w:rFonts w:ascii=\"").append(esc(font))
+              .append("\" w:hAnsi=\"").append(esc(font))
+              .append("\" w:eastAsia=\"").append(esc(font)).append("\"/>");
+        }
+        sb.append("</w:rPr></w:style>");
+        return sb.toString();
+    }
+
+    // ===================== 包结构 =====================
+
+    private static String contentTypes(boolean header, boolean footer) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\">")
+          .append("<Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/>")
+          .append("<Default Extension=\"xml\" ContentType=\"application/xml\"/>")
+          .append("<Override PartName=\"/word/document.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.document.main+xml\"/>")
+          .append("<Override PartName=\"/word/styles.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.styles+xml\"/>");
+        if (header) sb.append("<Override PartName=\"/word/header1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.header+xml\"/>");
+        if (footer) sb.append("<Override PartName=\"/word/footer1.xml\" ContentType=\"application/vnd.openxmlformats-officedocument.wordprocessingml.footer+xml\"/>");
+        sb.append("</Types>");
+        return sb.toString();
+    }
+
+    private static String relsRoot() {
+        return "<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>"
+                + "<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">"
+                + "<Relationship Id=\"rId1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument\" Target=\"word/document.xml\"/>"
+                + "</Relationships>";
+    }
+
+    private static String docRels(boolean header, boolean footer) {
+        if (!header && !footer) return null;
+        StringBuilder sb = new StringBuilder();
+        sb.append("<?xml version=\"1.0\" encoding=\"UTF-8\" standalone=\"yes\"?>")
+          .append("<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\">")
+          .append("<Relationship Id=\"rIdS1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/styles\" Target=\"styles.xml\"/>");
+        if (header) sb.append("<Relationship Id=\"rIdH1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/header\" Target=\"header1.xml\"/>");
+        if (footer) sb.append("<Relationship Id=\"rIdF1\" Type=\"http://schemas.openxmlformats.org/officeDocument/2006/relationships/footer\" Target=\"footer1.xml\"/>");
+        sb.append("</Relationships>");
+        return sb.toString();
+    }
+
+    // ===================== 小工具 =====================
+
+    private static void put(ZipOutputStream z, String name, String content) throws Exception {
+        z.putNextEntry(new ZipEntry(name));
+        z.write(content.getBytes("UTF-8"));
+        z.closeEntry();
+    }
+
+    private static int pt2twip(int pt) { return pt * 20; }
+
+    private static String jc(String align) {
+        switch (align) {
+            case "center": return "center";
+            case "right": return "right";
+            case "both":
+            case "justify": return "both";
+            default: return "left";
+        }
+    }
+
+    private static String hexOf(String color) {
+        if (color == null) return "";
+        String c = color.trim();
+        if (c.startsWith("#")) c = c.substring(1);
+        if (c.length() == 8) c = c.substring(2);
+        if (c.length() != 6) return "";
+        return c.toUpperCase(java.util.Locale.US);
+    }
+
+    private static String esc(String s) {
+        if (s == null) return "";
+        return s.replace("&", "&amp;").replace("<", "&lt;").replace(">", "&gt;");
+    }
+}
