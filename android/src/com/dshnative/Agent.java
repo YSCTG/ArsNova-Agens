@@ -1663,6 +1663,40 @@ public final class Agent {
                     a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
+            if ("office_template".equals(name)) {
+                String tplRel = a.optString("template", "").trim();
+                String outRel = a.optString("out", "").trim();
+                if (tplRel.isEmpty() || outRel.isEmpty()) return "错误：需要 template 和 out";
+                File tpl = new File(tplRel);
+                if (!tpl.isAbsolute()) tpl = new File(Ws.active(ctx), tplRel);
+                if (!tpl.isFile()) return "错误：找不到模板 " + tplRel;
+                File dst = new File(outRel);
+                if (!dst.isAbsolute()) dst = new File(Ws.active(ctx), outRel);
+
+                org.json.JSONObject vals = a.optJSONObject("values");
+                java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+                if (vals != null) {
+                    java.util.Iterator<String> it = vals.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        map.put(k, vals.optString(k, ""));
+                    }
+                }
+                listener.onTool("office_template", tpl.getName() + " → " + dst.getName());
+                try {
+                    OfficeTemplate.Result r = OfficeTemplate.fill(tpl, map, dst);
+                    StringBuilder msg = new StringBuilder("已生成 " + dst.getName()
+                            + "（替换 " + r.replaced + " 处）");
+                    if (r.missing > 0) {
+                        msg.append("。有 ").append(r.missing).append(" 个占位符没替换：")
+                           .append(r.unresolved)
+                           .append("——多半是被 Word 拆成了多段文字，建议在模板里重新打一遍占位符。");
+                    }
+                    return msg.toString();
+                } catch (Exception e) {
+                    return "填充失败：" + e.getMessage();
+                }
+            }
             if ("office_pdf".equals(name)) {
                 String rel = a.optString("path", "").trim();
                 if (rel.isEmpty()) return "错误：需要 path";

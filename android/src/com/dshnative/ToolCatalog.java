@@ -469,6 +469,15 @@ final class ToolCatalog {
                                      new String[]{"是否逐条列出"}),
                                new String[]{})));
 
+                a.add("fs.write", tool("office_template",
+                        "用现成的 docx 当模板，替换里面的 ${占位符} 后另存。"
+                                + "版面、字体、页眉页脚全部沿用模板——手机上做出电脑版效果的正确方式。",
+                        schema(props(new String[]{"template", "out", "values"},
+                                new String[]{"string", "string", "object"},
+                                new String[]{"模板 docx 路径", "输出 docx 路径",
+                                        "占位符 → 文本，例如 {\"客户\":\"某某公司\"}"}),
+                                new String[]{"template", "out", "values"})));
+
                 a.add("fs.read", tool("office_pdf",
    "内置 LibreOffice 引擎（与电脑版同一套排版）导出矢量 PDF：文字可选可搜、表格按内容分页。",
                         schema(props(new String[]{"path", "out"},

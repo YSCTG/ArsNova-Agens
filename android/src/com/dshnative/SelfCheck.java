@@ -533,7 +533,7 @@ public final class SelfCheck {
                     "{\"title\":\"标题\",\"blocks\":[{\"type\":\"p\",\"text\":\"正文\"},"
                             + "{\"type\":\"table\",\"rows\":[[\"a\",\"b\"],[\"1\",\"2\"]]}]}");
             File dp = new File(dir, "pv-docx.png");
-            String e1 = Preview.renderDocx(d, dp);
+            String e1 = Preview.render(c, d, 1, dp);
             boolean ok1 = e1 == null && dp.isFile() && dp.length() > 3000;
             out.add(new Item("docx 预览", ok1, ok1 ? (dp.length() / 1024) + " KB" : String.valueOf(e1)));
 
@@ -541,7 +541,7 @@ public final class SelfCheck {
             Office.write(c, "xlsx", x.getAbsolutePath(),
                     "{\"sheets\":[{\"name\":\"S1\",\"header\":true,\"rows\":[[\"列一\",\"列二\"],[1,2]]}]}");
             File xp = new File(dir, "pv-xlsx.png");
-            String e2 = Preview.renderXlsx(x, xp);
+            String e2 = Preview.render(c, x, 1, xp);
             boolean ok2 = e2 == null && xp.isFile() && xp.length() > 2000;
             out.add(new Item("xlsx 预览", ok2, ok2 ? (xp.length() / 1024) + " KB" : String.valueOf(e2)));
         } catch (Throwable e) {

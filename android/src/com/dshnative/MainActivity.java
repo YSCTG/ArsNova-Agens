@@ -256,6 +256,58 @@ public class MainActivity extends Activity implements Agent.Listener {
                             writeTestLog("pptx=" + (System.currentTimeMillis() - t5) + "ms err=" + err5
                                     + " size=" + (ppdf.exists() ? ppdf.length() : -1));
 
+                            // 引擎渲染预览图
+                            java.io.File png2 = new java.io.File(dir, "render.png");
+                            // 模板填充：先造一份带占位符的模板，再填值、转 PDF
+                            java.io.File tpl = new java.io.File(dir, "tpl.docx");
+                            Office.write(MainActivity.this, "docx", tpl.getAbsolutePath(),
+                                    "{\"cover\":{\"title\":\"${标题}\",\"subtitle\":\"${客户}\"},"
+                                    + "\"blocks\":[{\"type\":\"p\",\"text\":\"金额 ${金额} 元，"
+                                    + "签署日期 ${日期}\"}]}");
+                            java.io.File filled = new java.io.File(dir, "filled.docx");
+                            java.util.Map<String, String> kv = new java.util.LinkedHashMap<>();
+                            kv.put("标题", "服务协议");
+                            kv.put("客户", "某某公司");
+                            kv.put("金额", "12800");
+                            kv.put("日期", "2026-12-04");
+                            long t7 = System.currentTimeMillis();
+                            String terr = null;
+                            int replaced = -1, missing = -1;
+                            try {
+                                OfficeTemplate.Result rr = OfficeTemplate.fill(tpl, kv, filled);
+                                replaced = rr.replaced;
+                                missing = rr.missing;
+                            } catch (Throwable e) {
+                                terr = e.getMessage();
+                            }
+                            writeTestLog("template=" + (System.currentTimeMillis() - t7) + "ms err=" + terr
+                                    + " replaced=" + replaced + " missing=" + missing
+                                    + " docx=" + (filled.exists() ? filled.length() : -1));
+                            java.io.File tpdf = new java.io.File(dir, "filled.pdf");
+                            String terr2 = LokEngine.toPdf(MainActivity.this, filled, tpdf);
+                            writeTestLog("template pdf err=" + terr2 + " size=" + (tpdf.exists() ? tpdf.length() : -1));
+                            if (tpdf.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(tpdf);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-template.pdf")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
+                            long t6 = System.currentTimeMillis();
+                            String err6 = LokEngine.renderPage(MainActivity.this, docx, 2, png2, 900);
+                            writeTestLog("render=" + (System.currentTimeMillis() - t6) + "ms err=" + err6
+                                    + " size=" + (png2.exists() ? png2.length() : -1));
+                            if (png2.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(png2);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-render.png")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+
                             long t4 = System.currentTimeMillis();
                             String readTxt = LokEngine.extractText(MainActivity.this, docx);
                             writeTestLog("read docx=" + (System.currentTimeMillis() - t4) + "ms chars="
