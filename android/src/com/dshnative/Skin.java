@@ -198,9 +198,8 @@ final class Skin {
             setFocusable(true);
             setWillNotDraw(false);
             paint.setStyle(Paint.Style.FILL);
-            setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { setChecked(!isChecked()); }
-            });
+            // 不要再自己 setChecked：CompoundButton.performClick() 本来就会先 toggle()，
+            // 再在监听里翻一次等于翻两下——开关看起来"点了没反应"，其实是来回各一次。
         }
 
         private void animateTo(float target) {

@@ -1154,6 +1154,9 @@ public class SettingsActivity extends Activity {
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
                             Plugin.setOn(SettingsActivity.this, b[0], on);
+                            // 开关必须当场生效：之前只在新建会话时读一次，看起来很假
+                            Agent.rebuildActiveTools();
+                            toast(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
                         }
                     });
             if (i < Plugin.BUILTINS.length - 1) divider(plugCard);
@@ -1188,7 +1191,8 @@ public class SettingsActivity extends Activity {
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
                             Market.setOn(SettingsActivity.this, nid, on);
-                            toast(on ? "已启用，新会话生效" : "已停用，新会话生效");
+                            Agent.rebuildActiveTools();
+                            toast(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
                         }
                     });
             final View nativeRow = dshpCard.getChildAt(dshpCard.getChildCount() - 1);
