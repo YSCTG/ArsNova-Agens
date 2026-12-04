@@ -295,6 +295,55 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 }
                             }
 
+                            // 富文本写作：不依赖模板，直接写 OOXML 的样式与结构
+                            java.io.File rich = new java.io.File(dir, "rich.docx");
+                            String richSpec = "{\"doc\":{"
+                                    + "\"page\":{\"size\":\"A4\",\"margin\":[2.2,2.0,2.0,2.0]},"
+                                    + "\"header\":\"内部资料 · 勿外传\","
+                                    + "\"footer\":{\"pageNumber\":true,\"text\":\"DSH Native\"},"
+                                    + "\"styles\":{"
+                                    + "\"title\":{\"size\":24,\"bold\":true,\"color\":\"#121212\",\"after\":14,\"line\":1.15},"
+                                    + "\"h1\":{\"size\":16,\"bold\":true,\"color\":\"#E46F24\",\"before\":16,\"after\":8},"
+                                    + "\"body\":{\"size\":11,\"color\":\"#1A1A1A\",\"after\":8,\"line\":1.55}},"
+                                    + "\"blocks\":["
+                                    + "{\"style\":\"title\",\"text\":\"季度复盘\"},"
+                                    + "{\"p\":{\"runs\":[{\"t\":\"本季度完成三件事：\"},"
+                                    + "{\"t\":\"接入引擎\",\"bold\":true,\"color\":\"#E46F24\"},"
+                                    + "{\"t\":\"、补齐排版、统一字体。\"}]},\"align\":\"both\",\"after\":10},"
+                                    + "{\"style\":\"h1\",\"text\":\"一、数据\"},"
+                                    + "{\"table\":{\"widths\":[0.4,0.3,0.3],\"header\":true,\"rows\":["
+                                    + "[\"项目\",\"数量\",\"占比\"],[\"文档\",\"128\",\"42%\"],"
+                                    + "[\"表格\",\"96\",\"31%\"]]}},"
+                                    + "{\"divider\":true},"
+                                    + "{\"style\":\"body\",\"text\":\"以上数据由内置引擎渲染验证。\"}"
+                                    + "]}}";
+                            long t9 = System.currentTimeMillis();
+                            String rerr = Office.write(MainActivity.this, "docx", rich.getAbsolutePath(), richSpec);
+                            writeTestLog("rich=" + (System.currentTimeMillis() - t9) + "ms err=" + rerr
+                                    + " size=" + (rich.exists() ? rich.length() : -1));
+                            if (rich.exists()) {
+                                try (java.io.FileInputStream in = new java.io.FileInputStream(rich);
+                                     java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                             "/sdcard/Download/pdftest-rich.docx")) {
+                                    byte[] b = new byte[8192]; int n;
+                                    while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                }
+                            }
+                            if (rich.exists()) {
+                                java.io.File rpdf = new java.io.File(dir, "rich.pdf");
+                                String rperr = LokEngine.toPdf(MainActivity.this, rich, rpdf);
+                                writeTestLog("rich pdf err=" + rperr + " size="
+                                        + (rpdf.exists() ? rpdf.length() : -1));
+                                if (rpdf.exists()) {
+                                    try (java.io.FileInputStream in = new java.io.FileInputStream(rpdf);
+                                         java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                                 "/sdcard/Download/pdftest-rich.pdf")) {
+                                        byte[] b = new byte[8192]; int n;
+                                        while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+                                    }
+                                }
+                            }
+
                             long t6 = System.currentTimeMillis();
                             String err6 = LokEngine.renderPage(MainActivity.this, docx, 2, png2, 900);
                             writeTestLog("render=" + (System.currentTimeMillis() - t6) + "ms err=" + err6

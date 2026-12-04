@@ -191,6 +191,82 @@ final class LokEngine {
         }
     }
 
+
+    private static void step(java.io.File f, String what) {
+        try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f, true)) {
+            fo.write((what + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * UNO 写作实验：在引擎里用 .uno: 命令逐条写内容，看排版属性是否真的落地。
+     *
+     * 这条路如果成立，就不需要模板——和电脑版用 python-docx 写样式是等价的。
+     * 命令参数格式没有公开文档，只能试；这里把每一步的结果都返回给调用方。
+     */
+    static String unoProbe(Context ctx, File blankDocx, File outDocx, File outPdf, StringBuilder log) {
+        File dbg = new File("/sdcard/Download/uno.log");
+        try { dbg.delete(); } catch (Throwable ignored) {}
+
+        ensureInit(ctx);
+        if (initError != null) return "引擎不可用：" + initError;
+        synchronized (LOCK) {
+            Object doc = null;
+            try {
+                Object office = office();
+                doc = office.getClass().getMethod("documentLoad", String.class)
+                        .invoke(office, blankDocx.getAbsolutePath());
+                if (doc == null) return "打不开空白文档";
+                Object d = doc;
+                step(dbg, "loaded");
+
+                // postUnoCommand 需要"有视图"才有效：先初始化渲染（等价于建立 LokView）
+                d.getClass().getMethod("initializeForRendering").invoke(d);
+                step(dbg, "view-ready");
+
+                java.lang.reflect.Method post = d.getClass().getMethod(
+                        "postUnoCommand", String.class, String.class, boolean.class);
+
+                // 清空现有内容
+                post.invoke(d, ".uno:SelectAll", "", false);
+                post.invoke(d, ".uno:Delete", "", false);
+                log.append("clear ok\n");
+
+                // 一级标题：48pt = 1693 (1/100 mm)
+                post.invoke(d, ".uno:CharFontName",
+                        "{\"FontName\":{\"type\":\"string\",\"value\":\"Noto Sans CJK SC\"}}", false);
+                post.invoke(d, ".uno:FontHeight",
+                        "{\"FontHeight\":{\"type\":\"long\",\"value\":\"1693\"}}", false);
+                post.invoke(d, ".uno:Bold", "", false);
+                post.invoke(d, ".uno:InsertText",
+                        "{\"Text\":{\"type\":\"string\",\"value\":\"季度复盘\"}}", false);
+                log.append("h1 ok\n");
+
+                // 换段 + 正文：12pt = 423
+                post.invoke(d, ".uno:InsertBreak",
+                        "{\"BreakType\":{\"type\":\"long\",\"value\":\"0\"}}", false);
+                post.invoke(d, ".uno:Bold", "", false);
+                post.invoke(d, ".uno:FontHeight",
+                        "{\"FontHeight\":{\"type\":\"long\",\"value\":\"423\"}}", false);
+                post.invoke(d, ".uno:InsertText",
+                        "{\"Text\":{\"type\":\"string\",\"value\":\"这是用 UNO 命令写出来的正文，"
+                        + "没有模板，也没有手写 OOXML。\"}}", false);
+                log.append("p ok\n");
+
+                d.getClass().getMethod("saveAs", String.class, String.class, String.class)
+                        .invoke(d, outDocx.getAbsolutePath(), "docx", "");
+                log.append("save docx ok size=").append(outDocx.length()).append("\n");
+                return null;
+            } catch (Throwable t) {
+                Throwable c = t.getCause() == null ? t : t.getCause();
+                return c.getClass().getSimpleName() + ": " + c.getMessage();
+            } finally {
+                try { if (doc != null) doc.getClass().getMethod("destroy").invoke(doc); }
+                catch (Throwable ignored) {}
+            }
+        }
+    }
+
     // ===================== 初始化 =====================
 
     /** 引擎引导需要 Activity（它要 AssetManager 和应用路径）。 */
