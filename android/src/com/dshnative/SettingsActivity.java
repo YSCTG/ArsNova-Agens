@@ -1143,6 +1143,20 @@ public class SettingsActivity extends Activity {
             });
         }
 
+        // 外观：主题来自 appearance 包，开关只是改它的配置
+        section("外观");
+        LinearLayout lookCard = card();
+        final boolean darkNow = PkgAppearance.isDark(this);
+        switchRow(lookCard, "深色模式", darkNow ? "当前：深色" : "当前：浅色（纸色）", darkNow,
+                new CompoundButton.OnCheckedChangeListener() {
+                    @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
+                        Kernel.setConf(SettingsActivity.this, "appearance", "theme", on ? "dark" : "light");
+                        Skin.applyFrom(PkgAppearance.of(SettingsActivity.this));
+                        toast(on ? "已切到深色 · 重新进入主界面生效" : "已切回浅色");
+                        recreate();
+                    }
+                });
+
         // 插件（内置）
         section("插件");
         LinearLayout plugCard = card();

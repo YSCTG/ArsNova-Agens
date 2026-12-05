@@ -18,31 +18,45 @@ final class PkgAppearance {
         p.kind = Kernel.Pkg.KIND_SERVICE;
         p.config.add(new Kernel.Conf("title", "string", "应用显示名", "DSH Native"));
         p.config.add(new Kernel.Conf("accent", "string", "强调色（#RRGGBB）", "#E46F24"));
+        p.config.add(new Kernel.Conf("theme", "string", "主题：light 或 dark", "light"));
         p.services.add(new Kernel.Service("ui", new Impl(c)));
         Kernel.register(p);
     }
 
+    /** 深色主题的一套值（强调色仍是品牌橙）。 */
+    private static final int D_PAPER = 0xFF141416, D_CARD = 0xFF1C1C1E,
+            D_INK = 0xFFECECEC, D_INK2 = 0xFFA0A0A4, D_INK3 = 0xFF8A8A8E,
+            D_CAP = 0xFF6E6E72, D_LINE = 0xFF2A2A2E;
+
+    static boolean isDark(Context c) {
+        return "dark".equalsIgnoreCase(Kernel.conf(c, "appearance", "theme"));
+    }
+
     static final class Impl implements Ui {
         private final Context app;
-        Impl(Context c) { this.app = c.getApplicationContext(); }
+        private final boolean dark;
+        Impl(Context c) {
+            this.app = c.getApplicationContext();
+            this.dark = "dark".equalsIgnoreCase(Kernel.conf(app, "appearance", "theme"));
+        }
 
         public String title() {
             String t = Kernel.conf(app, "appearance", "title");
             return t == null || t.trim().isEmpty() ? "DSH Native" : t.trim();
         }
-        public int paper() { return 0xFFF4F3F1; }
-        public int ink() { return 0xFF1B1B1C; }
+        public int paper() { return dark ? D_PAPER : 0xFFF4F3F1; }
+        public int ink() { return dark ? D_INK : 0xFF1B1B1C; }
         public int accent() { return color(Kernel.conf(app, "appearance", "accent"), 0xFFE46F24); }
-        public int line() { return 0xFFE2E0DC; }
+        public int line() { return dark ? D_LINE : 0xFFE2E0DC; }
         public int muted() { return 0xFF8A8886; }
-        public int card() { return 0xFFFFFFFF; }
+        public int card() { return dark ? D_CARD : 0xFFFFFFFF; }
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
-        public int labelPrimary() { return 0xFF1B1B1C; }
-        public int labelSecondary() { return 0xFF5C5C60; }
-        public int labelTertiary() { return 0xFF8A8A8E; }
-        public int labelCaption() { return 0xFFA9A9AD; }
+        public int labelPrimary() { return dark ? D_INK : 0xFF1B1B1C; }
+        public int labelSecondary() { return dark ? D_INK2 : 0xFF5C5C60; }
+        public int labelTertiary() { return dark ? D_INK3 : 0xFF8A8A8E; }
+        public int labelCaption() { return dark ? D_CAP : 0xFFA9A9AD; }
 
         private static int color(String hex, int def) {
             if (hex == null) return def;

@@ -58,7 +58,9 @@ final class Skin {
         MUTED = u.labelTertiary();
         CAPTION = u.labelCaption();
         ACCENT = u.accent();
-        PAPER_RAISED = 0xFFFBFAF8;
+        // 卡片底：亮色是略亮的纸，深色是略亮的墨
+        boolean dark = u.paper() != 0xFFF4F3F1;
+        PAPER_RAISED = dark ? 0xFF1C1C1E : 0xFFFBFAF8;
     }
 
     // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
