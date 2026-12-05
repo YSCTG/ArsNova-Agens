@@ -85,10 +85,28 @@ public final class SelfCheck {
             if (!it.detail.isEmpty()) sb.append("  ").append(it.detail);
             sb.append('\n');
         }
+        // 平台能力对照：桌面端有的、手机端未必有，如实写出来而不是假装对齐
+        sb.append("\n平台能力（对比桌面端）\n");
+        sb.append("  root        无（普通 app 身份，/data、/system 只读）\n");
+        sb.append("  node        ").append(hasCmd("node") ? "有" : "无（用 python / sh 替代）").append('\n');
+        sb.append("  python C 扩展 仅纯 Python wheel（bionic 不兼容 manylinux）\n");
+        sb.append("  MCP         ").append(Mcp.all(c).isEmpty() ? "可连，当前未配置" : "已配置").append('\n');
+
         sb.append(pass == items.size()
                 ? "全部通过（" + pass + "/" + items.size() + "）"
                 : "有失败：" + (items.size() - pass) + " 项");
         return sb.toString();
+    }
+
+    /** 某个命令在 PATH 里能不能找到（用来如实报告平台能力）。 */
+    private static boolean hasCmd(String name) {
+        String path = System.getenv("PATH");
+        if (path == null) return false;
+        for (String d : path.split(":")) {
+            java.io.File f = new java.io.File(d, name);
+            if (f.isFile() && f.canExecute()) return true;
+        }
+        return false;
     }
 
     // ---------------- 各项检查 ----------------

@@ -60,6 +60,7 @@ final class Pkgs {
 
         // —— 开发工具（selfcheck / webui 已搬实现） ——
         PkgDev.install();
+        PkgAuthor.install();
         Kernel.declare("devtools", "dev_diag", "dev_info", "dev_export");
 
         labelBuiltins();
