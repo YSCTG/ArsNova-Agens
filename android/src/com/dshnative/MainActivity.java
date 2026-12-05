@@ -604,6 +604,14 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 Kernel.setOn(MainActivity.this, "llm", false);
                                 Object llmOff = Kernel.service(MainActivity.this, "llm");
                                 writeTestLog("llm svc  -> on=" + (llmOn != null) + " off=" + (llmOff != null));
+                                // 两套开关合并：关掉老的内置开关，内核包必须一起变
+                                boolean loopBefore = Plugin.isOn(MainActivity.this, "builtin.loop");
+                                Plugin.setOn(MainActivity.this, "builtin.loop", false);
+                                boolean loopAfter = Plugin.isOn(MainActivity.this, "builtin.loop");
+                                Object loopSvc = Kernel.service(MainActivity.this, "loop");
+                                writeTestLog("switch uni-> pkg off=" + (loopSvc == null)
+                                        + " isOn " + loopBefore + "->" + loopAfter);
+                                Plugin.setOn(MainActivity.this, "builtin.loop", true);
                                 Object uiSvc = Kernel.service(MainActivity.this, "ui");
                                 writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
                                         + " title=" + PkgAppearance.of(MainActivity.this).title());
