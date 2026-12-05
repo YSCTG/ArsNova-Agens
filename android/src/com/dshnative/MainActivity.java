@@ -535,6 +535,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public String sessionId() { return "selftest"; }
                                     @Override public void onRender(String html, String url) {}
                                     @Override public void noteImageLabel(String label) {}
+                                    @Override public void onTodo(String summary) {}
+                                    @Override public String askChoice(String t, String[] o, boolean m) { return null; }
                                     @Override public void attachImage(java.io.File f) {}
                                 };
                                 java.util.List<Kernel.Pkg> pkgs = Kernel.packages();

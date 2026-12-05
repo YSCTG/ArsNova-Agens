@@ -353,6 +353,10 @@ public final class Agent {
             @Override public String sessionId() { return session == null ? "" : session.id; }
             @Override public void onRender(String html, String url) { listener.onRender(html, url); }
             @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
+            @Override public void onTodo(String summary) { listener.onTodo(summary); }
+            @Override public String askChoice(String title, String[] options, boolean multi) {
+                return listener.askChoice(title, options, multi);
+            }
             @Override public void onMessage(String text) {
                 try { listener.onAssistant(text); } catch (Throwable ignored) {}
             }

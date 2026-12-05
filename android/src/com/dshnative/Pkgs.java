@@ -21,17 +21,14 @@ final class Pkgs {
         if (installed) return;
         installed = true;
 
-        // —— 核心：不可关闭 ——
-        Kernel.Pkg core = new Kernel.Pkg("core", "基础交互");
-        core.core = true;
-        core.version = "1.0";
-        Kernel.register(core);
-        Kernel.declare("core", "ask_user", "todo", "notify");
+        // —— 核心：不可关闭（实现已搬进包） ——
+        PkgCore.install();
 
         // —— 文件（实现已搬进包） ——
         PkgFs.install();
 
-        // —— 命令行与运行时 ——
+        // —— 命令行与运行时（实现仍在 Agent；这一族依赖 sh/runProcess/downloadBytes
+        //    等私有辅助，要先把它们抽成公共工具再搬，否则搬不干净） ——
         Kernel.Pkg shell = new Kernel.Pkg("shell", "命令行与运行时");
         shell.version = "1.0";
         shell.requires.add("fs");
