@@ -1143,69 +1143,6 @@ public class SettingsActivity extends Activity {
             });
         }
 
-        // —— 能力包（内核）：关掉即不存在，和上面那些布尔开关不是一回事 ——
-        try {
-            Pkgs.installAll();
-            java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
-            if (!pkgs.isEmpty()) {
-                section("能力包 · 关掉即不存在");
-                LinearLayout pkgCard = card();
-                int shown = 0;
-                for (final Kernel.Pkg pk : pkgs) {
-                    if (pk.core) continue;                     // 核心包不给开关
-                    String src = "dshp".equals(pk.source) ? "插件" : "内置";
-                    String sub = src + " · v" + pk.version + " · " + pk.tools.size() + " 个工具"
-                            + (pk.requires.isEmpty() ? "" : " · 依赖 " + pk.requires);
-                    switchRow(pkgCard, pk.name, sub, Kernel.isOn(this, pk),
-                            new CompoundButton.OnCheckedChangeListener() {
-                                @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                    Kernel.setOn(SettingsActivity.this, pk.id, on);
-                                    Agent.rebuildActiveTools();
-                                    toast(on ? "已启用 · 立即生效" : "已停用 · 工具真的消失了");
-                                }
-                            });
-                    // 包自己的配置项：声明在包里，这里按声明渲染（没有配置的包不会多出假开关）
-                    for (final Kernel.Conf cf : pk.config) {
-                        final String pkgId = pk.id;
-                        // 配置不是布尔值：只放一行可点的文字，不做假开关
-                        final android.widget.LinearLayout host = pkgCard;
-                        android.widget.TextView cfg = new android.widget.TextView(this);
-                        cfg.setText(cf.title + "  ·  " + Kernel.conf(this, pkgId, cf.key));
-                        cfg.setTextSize(13);
-                        cfg.setPadding(0, 10, 0, 10);
-                        cfg.setOnClickListener(new android.view.View.OnClickListener() {
-                            @Override public void onClick(android.view.View v) {
-                                final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
-                                in.setText(Kernel.conf(SettingsActivity.this, pkgId, cf.key));
-                                in.setSingleLine(true);
-                                new AlertDialog.Builder(SettingsActivity.this)
-                                        .setTitle(cf.title)
-                                        .setView(in)
-                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                                            @Override public void onClick(DialogInterface d, int w) {
-                                                Kernel.setConf(SettingsActivity.this, pkgId, cf.key,
-                                                        in.getText().toString().trim());
-                                                toast("已保存 · 立即生效");
-                                                recreate();
-                                            }
-                                        })
-                                        .setNegativeButton("取消", new DialogInterface.OnClickListener() {
-                                            @Override public void onClick(DialogInterface d, int w) {
-                                                Kernel.setConf(SettingsActivity.this, pkgId, cf.key, "");
-                                                toast("已清空");
-                                                recreate();
-                                            }
-                                        })
-                                        .show();
-                            }
-                        });
-                        host.addView(cfg);
-                    }
-                    if (shown++ > 0) divider(pkgCard);
-                }
-            }
-        } catch (Throwable ignored) {}
-
         // 插件（内置）
         section("插件 · 内置能力");
         LinearLayout plugCard = card();
@@ -1223,6 +1160,25 @@ public class SettingsActivity extends Activity {
                         }
                     });
             if (i < Plugin.BUILTINS.length - 1) divider(plugCard);
+        // 服务包（模型接入 / 会话存储 / 循环策略）也在这张卡里，和内置能力并排——
+        // 它们同样是"能关掉的能力"，不该另起一节。
+        try {
+            for (final Kernel.Pkg pk : Kernel.packages()) {
+                if (!Kernel.Pkg.KIND_SERVICE.equals(pk.kind)) continue;
+                divider(plugCard);
+                switchRow(plugCard, pk.name,
+                        "服务 · 关掉后相关能力降级（不是崩溃）",
+                        Kernel.isOn(this, pk),
+                        new CompoundButton.OnCheckedChangeListener() {
+                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
+                                Kernel.setOn(SettingsActivity.this, pk.id, on);
+                                SettingsActivity.rebuildToolsQuietly();
+                                toast(on ? "已启用 · 立即生效" : "已停用 · 相关能力降级");
+                            }
+                        });
+            }
+        } catch (Throwable ignored) {}
+
         }
 
         // 目录缓存超过 10 分钟就悄悄刷一次：
