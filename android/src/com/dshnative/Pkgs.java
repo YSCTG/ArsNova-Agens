@@ -80,11 +80,8 @@ final class Pkgs {
                 "workflow_script", "plan_present", "plan_submit", "skill",
                 "mcp_read", "mcp_resources", "plugin_inspect");
 
-        // —— 目标 ——
-        Kernel.Pkg goal = new Kernel.Pkg("goal", "目标");
-        goal.version = "1.0";
-        Kernel.register(goal);
-        Kernel.declare("goal", "goal_get", "goal_set", "goal_clear");
+        // —— 目标（实现已搬进包） ——
+        PkgGoal.install();
 
         // —— 智能体团队 ——
         Kernel.Pkg team = new Kernel.Pkg("team", "智能体团队");
@@ -94,11 +91,8 @@ final class Pkgs {
         Kernel.declare("team", "team_spawn", "team_send", "team_wait", "team_list",
                 "team_stop", "team_collect", "task_create", "task_get", "task_list", "task_update");
 
-        // —— 定时任务 ——
-        Kernel.Pkg schedule = new Kernel.Pkg("schedule", "定时任务");
-        schedule.version = "1.0";
-        Kernel.register(schedule);
-        Kernel.declare("schedule", "schedule_add", "schedule_list", "schedule_remove");
+        // —— 定时任务（实现已搬进包） ——
+        PkgSchedule.install();
 
         // —— 开发工具 ——
         Kernel.Pkg dev = new Kernel.Pkg("devtools", "开发与诊断");

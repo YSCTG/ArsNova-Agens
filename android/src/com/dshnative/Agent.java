@@ -350,6 +350,7 @@ public final class Agent {
             @Override public void onTool(String n, String d) { listener.onTool(n, d); }
             @Override public boolean gate(String cap, String target) { return Agent.this.gate(cap, target); }
             @Override public String denied(String cap) { return Agent.this.denied(cap); }
+            @Override public String sessionId() { return session == null ? "" : session.id; }
             @Override public void onMessage(String text) {
                 try { listener.onAssistant(text); } catch (Throwable ignored) {}
             }
@@ -1442,71 +1443,6 @@ public final class Agent {
                 String r = Browser.type(a.optString("selector", ""), a.optString("value", ""));
                 return "NOT_FOUND".equals(r) ? "没找到这个输入框：" + a.optString("selector", "")
                         : "已填入（" + r + "）";
-            }
-            if ("schedule_list".equals(name)) {
-                java.util.List<Schedule.Task> all = Schedule.list(ctx);
-                if (all.isEmpty()) return "没有定时任务。";
-                StringBuilder sb = new StringBuilder();
-                for (Schedule.Task t : all) {
-                    sb.append(t.id).append("  ").append(t.name)
-                      .append("  每 ").append(t.intervalMin).append(" 分钟")
-                      .append(t.enabled ? "" : "  （已停用）").append('\n');
-                }
-                return sb.toString();
-            }
-            if ("schedule_add".equals(name)) {
-                String nm = a.optString("name", "").trim();
-                String pr = a.optString("prompt", "").trim();
-                int mins = Math.max(1, a.optInt("minutes", 60));
-                String cron = a.optString("cron", "").trim();
-                String daily = a.optString("daily", "").trim();
-                String weekly = a.optString("weekly", "").trim();
-                if (nm.isEmpty() || pr.isEmpty()) return "错误：name 和 prompt 都要给";
-
-                // 三种写法互斥：cron 表达式 / 每天 HH:mm / 每周「1,3,5 09:00」
-                if (!daily.isEmpty()) {
-                    String[] hm = daily.split(":");
-                    if (hm.length != 2) return "错误：daily 要写成 HH:mm，例如 09:00";
-                    cron = Integer.parseInt(hm[1].trim()) + " " + Integer.parseInt(hm[0].trim()) + " * * *";
-                } else if (!weekly.isEmpty()) {
-                    String[] parts = weekly.trim().split("\\s+");
-                    if (parts.length != 2) return "错误：weekly 要写成「1,3,5 09:00」（1=周一，7=周日）";
-                    String[] hm = parts[1].split(":");
-                    if (hm.length != 2) return "错误：weekly 的时间要写成 HH:mm";
-                    String dows = parts[0].replace("7", "0");
-                    cron = Integer.parseInt(hm[1].trim()) + " " + Integer.parseInt(hm[0].trim())
-                            + " * * " + dows;
-                }
-                try {
-                    Schedule.Task t = Schedule.add(ctx, nm, pr, mins, cron);
-                    listener.onTool("schedule_add", nm);
-                    String when = t.cron.isEmpty()
-                            ? "每 " + mins + " 分钟"
-                            : ("cron「" + t.cron + "」，下次 " + Schedule.describeNext(t));
-                    return "已建定时任务 " + (t == null ? "" : t.id) + "（" + nm + "，" + when + "）。";
-                } catch (Exception e) {
-                    return "错误：" + e.getMessage();
-                }
-            }
-            if ("schedule_remove".equals(name)) {
-                Schedule.remove(ctx, a.optString("id", "").trim());
-                Schedule.arm(ctx);
-                return "已删除。";
-            }
-            if ("goal_set".equals(name)) {
-                String g = a.optString("text", "").trim();
-                if (g.isEmpty()) return "错误：text 不能为空";
-                Goal.set(ctx, session == null ? "" : session.id, g);
-                listener.onTool("goal", g.length() > 20 ? g.substring(0, 20) + "…" : g);
-                return "目标已记下：" + g + "\n（后面的轮次都会带着它，做完记得 goal_clear）";
-            }
-            if ("goal_get".equals(name)) {
-                String g = Goal.get(ctx, session == null ? "" : session.id);
-                return g.isEmpty() ? "当前没有设定目标。" : "当前目标：" + g;
-            }
-            if ("goal_clear".equals(name)) {
-                Goal.clear(ctx, session == null ? "" : session.id);
-                return "目标已清除。";
             }
             if ("ask_user".equals(name)) {
                 JSONArray opts = a.optJSONArray("options");
