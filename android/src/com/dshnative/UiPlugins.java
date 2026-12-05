@@ -53,6 +53,76 @@ final class UiPlugins {
         return d;
     }
 
+    /**
+     * 从 zip 安装一个界面插件。
+     *
+     * 为什么要它：插件的目标目录在应用私有空间，普通用户没法 adb push 进去。
+     * 有了这个入口，模型把 zip 放进工作区，调一次工具就装好了——
+     * 能力才算真的可用，而不是"理论上支持"。
+     *
+     * zip 里必须有 plugin.json 和 classes.dex（可以在根，也可以在一个子目录里）。
+     */
+    static String installFromZip(Context c, File zip) throws Exception {
+        if (zip == null || !zip.isFile()) return "错误：找不到 zip";
+        if (!zip.getName().toLowerCase().endsWith(".zip")) return "错误：不是 .zip 文件";
+
+        java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zip);
+        try {
+            String jsonPath = null, dexPath = null;
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (e.isDirectory()) continue;
+                String n = e.getName();
+                if (n.endsWith("plugin.json") && (jsonPath == null || n.length() < jsonPath.length())) jsonPath = n;
+                if (n.endsWith("classes.dex") && (dexPath == null || n.length() < dexPath.length())) dexPath = n;
+            }
+            if (jsonPath == null) return "错误：zip 里没有 plugin.json";
+            if (dexPath == null) return "错误：zip 里没有 classes.dex";
+
+            String json = readEntry(zf, jsonPath);
+            JSONObject m = new JSONObject(json);
+            String id = m.optString("id", "").trim();
+            String cls = m.optString("class", "").trim();
+            if (id.isEmpty() || cls.isEmpty()) return "错误：plugin.json 缺 id 或 class";
+            if (!id.matches("[A-Za-z0-9._-]+")) return "错误：id 只能用字母数字和 . _ -";
+
+            File dir = new File(root(c), id);
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            writeOut(new File(dir, "classes.dex"), zf.getInputStream(zf.getEntry(dexPath)));
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(new File(dir, "plugin.json"));
+            fo.write(json.getBytes("UTF-8"));
+            fo.close();
+
+            // 立刻试加载一次：坏的插件不该"装上了但点开报错"
+            Loaded p0 = loadOne(c, dir);
+            if (p0 == null) return "已解压到 " + dir + "，但加载失败（看日志 DSHUI）";
+            return "已安装界面插件：" + p0.title + "（" + id + "）。侧栏里能看到它。";
+        } finally {
+            zf.close();
+        }
+    }
+
+    private static String readEntry(java.util.zip.ZipFile zf, String name) throws Exception {
+        java.io.InputStream in = zf.getInputStream(zf.getEntry(name));
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return new String(bo.toByteArray(), "UTF-8");
+    }
+
+    private static void writeOut(File to, java.io.InputStream in) throws Exception {
+        java.io.FileOutputStream out = new java.io.FileOutputStream(to);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.close();
+        in.close();
+    }
+
     /** 首次运行时把内置的示例插件解到私有目录：让"能装界面插件"这件事可以立刻看到。 */
     static void installSample(Context c) {
         try {

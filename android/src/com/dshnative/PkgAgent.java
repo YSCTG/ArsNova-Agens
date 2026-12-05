@@ -32,9 +32,10 @@ public final class PkgAgent {
         p.tools.add(new Jury());
         p.tools.add(new Workflow());
         p.tools.add(new WorkflowScript());
+        p.tools.add(new UiPluginInstall());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury", "workflow", "workflow_script");
+                "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury", "workflow", "workflow_script", "ui_plugin_install");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -375,6 +376,35 @@ public final class PkgAgent {
             if (code.trim().isEmpty()) return "错误：需要 code";
             if (!ctx.gate("shell", "workflow_script")) return ctx.denied("shell");
             return ctx.agent().workflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
+        }
+    }
+
+    /**
+     * 安装一个原生界面插件（.zip 里有 plugin.json + classes.dex）。
+     *
+     * 这个工具解决的是"装得上"的问题：插件目录在应用私有空间，普通用户没法 adb push。
+     * 模型把 zip 放进工作区，调它一次就装好了。
+     */
+    static final class UiPluginInstall extends Kernel.PkgTool {
+        public String name() { return "ui_plugin_install"; }
+        public String capability() { return "fs.write"; }
+        public String description() {
+            return "安装一个原生界面插件：给一个 .zip（内含 plugin.json 与 classes.dex），"
+                    + "装好后侧栏会出现它的入口。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path"}, new String[]{"string"}, new String[]{"zip 路径（工作区内）"}),
+                    new String[]{"path"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            String rel = a.optString("path", "").trim();
+            if (rel.isEmpty()) return "错误：需要 path";
+            java.io.File f = new java.io.File(rel);
+            if (!f.isAbsolute()) f = new java.io.File(ctx.workspace(), rel);
+            if (!f.isFile()) return "错误：找不到 " + rel;
+            ctx.onTool("ui_plugin_install", f.getName());
+            return UiPlugins.installFromZip(ctx.app(), f);
         }
     }
 }
