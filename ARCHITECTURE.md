@@ -1,0 +1,123 @@
+# 能力包内核（Kernel）
+
+这一版起，DSH Native 的能力不再是"一个 3000 行文件里的 if 链"，而是**内核 + 能力包**。
+
+## 为什么改
+
+改之前：`Agent.java` 2980 行，87 个 `if ("工具名".equals(name))` 分支，13 个布尔开关。
+问题不是不好看，是**没有一个地方能回答"这个 app 到底有哪些能力、哪些能被关掉"**。
+审计时发现 `ui_type` 在工具清单里但从来没实现——没人看得出来，因为清单和实现分居两处。
+
+## 内核做什么
+
+`Kernel` 只有四件事：
+
+| 职责 | API |
+|---|---|
+| 注册 | `Kernel.register(Pkg)` / `Kernel.declare(pkgId, 工具名…)` |
+| 归属 | `Kernel.ownerOf(name)` / `Kernel.allowed(ctx, name)` |
+| 生命周期 | `Kernel.isOn` / `Kernel.setOn`（关掉的不进清单，也调不到） |
+| 配置 | `Pkg.configSchema()`（给设置页自动渲染） |
+
+一个包就是一份清单：
+
+```java
+Kernel.Pkg p = new Kernel.Pkg("fs", "文件");
+p.requires.add("core");          // 依赖：core 关掉它也起不来
+p.tools.add(new Read());         // 工具（实现就在包里）
+Kernel.register(p);
+```
+
+## 包与宿主之间只有接口
+
+能力包**不能**拿到 `Agent` 实例。它能用的只有 `Kernel.Ctx`：
+
+```java
+Context app();            // 系统服务
+File workspace();         // 当前工作区
+String sessionId();       // 会话标识
+void onTool(n, d);        // 界面提示
+void onMessage(text);     // 往对话里插话
+void onTodo(summary);     // 侧栏清单
+void onRender(html,url);  // 渲染卡片
+void attachImage(f);      // 把图挂给模型看
+void noteImageLabel(s);   // 给图写说明
+boolean gate(cap,target); // 策略闸门
+String denied(cap);       // 拒绝话术
+boolean confirm(t,s);     // 危险操作确认
+String askChoice(...);    // 弹选项
+boolean root();           // 是否有 root
+AgentService agent();     // 子代理
+```
+
+**这 14 条不是设计出来的，是搬出来的**：每搬一族工具，才逼出一条真实需求
+（文件族逼出 `gate`，目标族逼出 `sessionId`，图像族逼出 `onRender`，
+控制台族逼出 `root`/`confirm`，智能体族逼出 `agent`）。
+
+如果一开始就写一张"大而全"的接口，大概十条里有八条是错的。
+
+## 子代理：只搬接口，不搬实现
+
+创建子代理要碰会话、模型、额度——它天生属于宿主。所以 `AgentService` 是接口：
+
+```java
+public interface AgentService {
+    String spawn(String task, String model);         // 单个
+    String loop(String instruction, int rounds);     // 同一件事做 N 轮
+    String spawnMember(String name, String task);    // 团队成员
+}
+```
+
+刻意保持同步：`spawn` 阻塞到出结论。异步句柄（id + 轮询 + 状态机）现在**没有真实需求**，
+先不发明。将来做并行编排（`jury` / `best_of`）再加 `spawnAll`。
+
+## 现在的包
+
+| 包 | 工具 | 状态 |
+|---|---|---|
+| 基础交互（core，不可关） | 3 | ✅ 100% |
+| 文件 | 8 | ✅ 100% |
+| 命令行与运行时 | 10 | ✅ 100% |
+| 网络与浏览器 | 8 | ✅ 100% |
+| 图像与视频 | 6 | ✅ 100% |
+| 文档与表格 | 6 | ✅ 100% |
+| 安卓应用与构建 | 9 | ✅ 100% |
+| 无障碍界面控制 | 5 | ✅ 100% |
+| 智能体与工作流 | 13 | 8 已搬 |
+| 智能体团队 | 10 | ✅ 100% |
+| 目标 | 3 | ✅ 100% |
+| 定时任务 | 3 | ✅ 100% |
+| 开发与诊断 | 5 | 3 已搬 |
+
+`82 / 86` 个工具的实现已在包里；其余 4 个仍在 `Agent`，但**归属已登记**，
+所以开关语义对它们同样成立（关掉 = 调不到）。
+
+## 加一个新工具要做什么
+
+1. 在对应包里加一个 `PkgTool` 子类：`name()` / `capability()` / `description()` / `schema()` / `call()`
+2. `p.tools.add(new YourTool())`
+3. 如果它需要宿主做一件新事，才往 `Kernel.Ctx` 加一条——**确认它真的需要**，
+   不要因为"以后可能有用"就加
+
+## 三条踩过的坑
+
+**1. 归属登记会静默失效。**
+`Kernel.declare` 漏了，`OWNER` 表查不到，`allowed()` 就当成 core 工具放行——
+包关了工具还在。真机自检（`shell off -> tools 86 -> 76`）就是为这个写的。
+
+**2. 注册和实现是两件事。**
+工具类写了、编译过了、审计脚本也数到了，但没在 `install()` 里 `p.tools.add(...)`，
+真机上就是不存在。**审计数的是代码，真机数的是注册**，不一致时信真机。
+
+**3. 脚本剪贴代码会出错。**
+按行剪分支时"去掉多余 `}`"吃掉过一个 try 的闭括号，编译器只报"到达文件尾"。
+做法：剪完立刻数括号深度（`开 == 闭`），不要等编译器。
+
+## 对账
+
+```
+build/audit_tools.py
+```
+
+输出"清单工具有没有实现"与"实现有没有清单"，两边都必须为空。
+`ui_type` 就是这么抓出来的——它在清单里存在了一个版本，从未有实现。
