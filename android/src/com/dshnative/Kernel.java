@@ -40,6 +40,8 @@ public final class Kernel {
         String denied(String cap);
         /** 往对话里追加一条助手消息（少数工具要报告进度）。 */
         void onMessage(String text);
+        /** 当前会话 id（目标、日程这类按会话存的工具要用）。 */
+        String sessionId();
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }
