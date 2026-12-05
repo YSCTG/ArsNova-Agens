@@ -1455,65 +1455,6 @@ public final class Agent {
                     a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
-            if ("office_template".equals(name)) {
-                String tplRel = a.optString("template", "").trim();
-                String outRel = a.optString("out", "").trim();
-                if (tplRel.isEmpty() || outRel.isEmpty()) return "错误：需要 template 和 out";
-                File tpl = new File(tplRel);
-                if (!tpl.isAbsolute()) tpl = new File(Ws.active(ctx), tplRel);
-                if (!tpl.isFile()) return "错误：找不到模板 " + tplRel;
-                File dst = new File(outRel);
-                if (!dst.isAbsolute()) dst = new File(Ws.active(ctx), outRel);
-
-                org.json.JSONObject vals = a.optJSONObject("values");
-                java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
-                if (vals != null) {
-                    java.util.Iterator<String> it = vals.keys();
-                    while (it.hasNext()) {
-                        String k = it.next();
-                        map.put(k, vals.optString(k, ""));
-                    }
-                }
-                listener.onTool("office_template", tpl.getName() + " → " + dst.getName());
-                // 可选：追加一段结构化正文（同一套 DocxRich 规格），模板管版式、结构管内容
-                String appendBlocks = null;
-                org.json.JSONObject append = a.optJSONObject("append");
-                if (append != null) {
-                    appendBlocks = DocxRich.blocks(append, Ws.active(ctx));
-                }
-                try {
-                    OfficeTemplate.Result r = OfficeTemplate.fill(tpl, map, dst, appendBlocks);
-                    StringBuilder msg = new StringBuilder("已生成 " + dst.getName()
-                            + "（替换 " + r.replaced + " 处）");
-                    if (r.missing > 0) {
-                        msg.append("。有 ").append(r.missing).append(" 个占位符没替换：")
-                           .append(r.unresolved)
-                           .append("——多半是被 Word 拆成了多段文字，建议在模板里重新打一遍占位符。");
-                    }
-                    return msg.toString();
-                } catch (Exception e) {
-                    return "填充失败：" + e.getMessage();
-                }
-            }
-            if ("dev_diag".equals(name)) {
-                int want = Math.max(5, Math.min(200, a.optInt("lines", 40)));
-                File log = new File(ctx.getFilesDir(), "audit.log");
-                if (!log.isFile()) return "还没有审计记录（audit.log 不存在）。";
-                java.util.List<String> all = new java.util.ArrayList<>();
-                try {
-                    java.io.BufferedReader br = new java.io.BufferedReader(
-                            new java.io.InputStreamReader(new java.io.FileInputStream(log), "UTF-8"));
-                    String line;
-                    while ((line = br.readLine()) != null) all.add(line);
-                    br.close();
-                } catch (Exception e) {
-                    return "读审计失败：" + e.getMessage();
-                }
-                int from = Math.max(0, all.size() - want);
-                StringBuilder sb = new StringBuilder();
-                for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
-                return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
-            }
             if ("node".equals(name)) {
                 String errTools = Tools.ensure(ctx);
                 if (errTools != null) return "错误：工具链没准备好（" + errTools + "）";
@@ -1746,35 +1687,6 @@ public final class Agent {
             // 插件市场的工具：mkt_<插件id>_<工具名>
             if (name != null && name.startsWith(Market.PREFIX)) {
                 return Market.run(ctx, name, a, 60);
-            }
-            if ("office_restyle".equals(name)) {
-                String src = a.optString("path", "").trim();
-                if (src.isEmpty()) return "错误：path 为空";
-                String dst = a.optString("out", "").trim();
-                if (dst.isEmpty()) dst = src;
-                org.json.JSONObject sp = new org.json.JSONObject();
-                sp.put("styles", a.optJSONArray("styles") == null ? new org.json.JSONArray() : a.optJSONArray("styles"));
-                if (a.optJSONObject("xlsx") != null) sp.put("xlsx", a.optJSONObject("xlsx"));
-                if (a.optJSONObject("pptx") != null) sp.put("pptx", a.optJSONObject("pptx"));
-                return OfficeRestyle.run(new java.io.File(src), new java.io.File(dst), sp);
-            }
-            if ("office_read".equals(name)) {
-                String p0 = a.optString("path", "").trim();
-                if (p0.isEmpty()) return "错误：path 为空";
-                int max = a.optInt("max_chars", 6000);
-                if (max < 500) max = 500;
-                if (max > 30000) max = 30000;
-                java.io.File rf = new java.io.File(p0);
-            // 先用引擎读（和电脑版同一套解析：域、编号、合并单元格都由它摊平）；
-            // xlsx 仍走结构化读取，因为引擎的文本导出只有第一张表。
-            boolean calc = p0.toLowerCase().endsWith(".xlsx") || p0.toLowerCase().endsWith(".xls");
-            if (!calc) {
-                String engine = LokEngine.extractText(ctx, rf);
-                if (engine != null && !engine.trim().isEmpty()) {
-                    return engine.length() > max ? engine.substring(0, max) + "\n…（已截断）" : engine;
-                }
-            }
-            return OfficeRead.summary(rf, max);
             }
             return "错误：没有这个工具：" + name;
         } catch (Exception e) {

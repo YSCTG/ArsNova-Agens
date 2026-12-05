@@ -2,6 +2,8 @@ package com.dshnative;
 
 import org.json.JSONObject;
 
+import java.io.File;
+
 /**
  * 能力包：开发与诊断。
  *
@@ -16,6 +18,7 @@ public final class PkgDev {
         p.version = "1.1";
         p.tools.add(new SelfCheckTool());
         p.tools.add(new WebUiTool());
+        p.tools.add(new Diag());
         Kernel.register(p);
     }
 
@@ -54,6 +57,41 @@ public final class PkgDev {
             if (port == 0) return "错误：本地 http 服务起不来";
             return "本地 UI 已启动：" + WebUi.url()
                     + "\n用 browser_open 打开它就能看到真实前端。";
+        }
+    }
+
+    static final class Diag extends Kernel.PkgTool {
+        public String name() { return "dev_diag"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "看最近的审计记录。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path", "out", "template", "values", "styles", "xlsx", "pptx", "max_chars", "lines"},
+                    new String[]{"string", "string", "string", "object", "array", "object", "object", "integer", "integer"},
+                    new String[]{"路径", "输出路径", "模板路径", "占位符值", "样式规则", "xlsx 规则", "pptx 规则", "最多字符", "日志行数"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            android.content.Context c = ctx.app();
+            
+                int want = Math.max(5, Math.min(200, a.optInt("lines", 40)));
+                File log = new File(ctx.app().getFilesDir(), "audit.log");
+                if (!log.isFile()) return "还没有审计记录（audit.log 不存在）。";
+                java.util.List<String> all = new java.util.ArrayList<>();
+                try {
+                    java.io.BufferedReader br = new java.io.BufferedReader(
+                            new java.io.InputStreamReader(new java.io.FileInputStream(log), "UTF-8"));
+                    String line;
+                    while ((line = br.readLine()) != null) all.add(line);
+                    br.close();
+                } catch (Exception e) {
+                    return "读审计失败：" + e.getMessage();
+                }
+                int from = Math.max(0, all.size() - want);
+                StringBuilder sb = new StringBuilder();
+                for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
+                return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
+            
         }
     }
 }

@@ -39,7 +39,6 @@ final class Pkgs {
 
         // —— 文档（已搬实现） ——
         PkgOffice.install();
-        Kernel.declare("office", "office_write", "office_read", "office_template", "office_restyle");
 
         // —— 安卓应用与构建（实现已搬进包） ——
         PkgApp.install();
