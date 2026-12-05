@@ -33,6 +33,7 @@ public final class PkgOffice {
         p.tools.add(new Read());
         p.tools.add(new Restyle());
         p.tools.add(new Template());
+        p.tools.add(new Write());
 
         Kernel.register(p);
     }
@@ -245,6 +246,52 @@ public final class PkgOffice {
                     return "填充失败：" + e.getMessage();
                 }
             
+        }
+    }
+
+    /** 生成文档：docx / xlsx / pptx，可顺带预览成图。 */
+    static final class Write extends Kernel.PkgTool {
+        public String name() { return "office_write"; }
+        public String capability() { return "fs.write"; }
+        public String description() {
+            return "按 spec 生成 docx / xlsx / pptx。preview=true 时生成完立刻渲染成图给你看。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"format", "path", "spec", "preview"},
+                    new String[]{"string", "string", "object", "boolean"},
+                    new String[]{"docx/xlsx/pptx", "输出路径", "文档结构", "是否自动预览"}),
+                    new String[]{"format", "path"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+
+                        String fmt = a.optString("format", "");
+                        String path = a.optString("path", "");
+                        if (path.isEmpty()) return "错误：path 不能为空";
+                        File f = new File(path);
+                        if (!f.isAbsolute()) f = new File(ctx.workspace(), path);
+                        JSONObject spec = a.optJSONObject("spec");
+                        ctx.onTool("office_write", fmt + " → " + f.getName());
+                        String res = Office.write(ctx.app(), fmt, f.getAbsolutePath(),
+                                spec == null ? "{}" : spec.toString());
+                        // preview:true —— 生成完立刻渲染，把图交给模型，省一次往返
+                        boolean wantPreview = a.optBoolean("preview", false)
+                                || (spec != null && spec.optBoolean("preview", false));
+                        if (wantPreview && res != null && !res.startsWith("错误")) {
+                            File shot = new File(ctx.workspace(),
+                                    "preview-" + f.getName().replaceAll("\\.[^.]+$", "") + ".png");
+                            String err = Preview.render(ctx.app(), f, 1, shot);
+                            if (err == null) {
+                                ctx.attachImage(new File(shot.getAbsolutePath()));
+                                res += "\n已自动预览（下一轮你会看到这张图）。"
+                                        + "看到问题就直接改 spec 重新生成一次，不必先问我——"
+                                        + "最多再调一次，避免来回改；没问题就一句话说明你检查了什么。";
+                            } else {
+                                res += "\n（自动预览失败：" + err + "）";
+                            }
+                        }
+                        return res;
+        
         }
     }
 }
