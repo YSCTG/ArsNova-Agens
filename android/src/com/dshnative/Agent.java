@@ -190,13 +190,15 @@ public final class Agent {
         this.client = new DeepSeekClient(apiKey, model, baseUrl);
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
         PkgLlm.install(ctx, this.client);
+        PkgStore.install(ctx);
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
         this.client.effort(Prefs.get(ctx).getString("reasoning_effort", "high"));
         this.listener = listener;
         this.plugins = Plugin.installed(this.ctx);
 
         // 已有历史就接着用，别再往会话文件里塞一条新的 system
-        JSONArray existing = Session.load(this.ctx, session.id);
+        Store st0 = store();
+        JSONArray existing = st0 == null ? new JSONArray() : st0.load(session.id);
         if (existing.length() > 0) {
             for (int i = 0; i < existing.length(); i++) {
                 try { messages.put(existing.getJSONObject(i)); } catch (Exception ignored) {}
@@ -417,6 +419,28 @@ public final class Agent {
             }
         }
     }
+    /** 落盘（存储包关掉时什么也不做，这一轮不保存）。 */
+    private void saveAll(JSONArray messages) {
+        Store s = store();
+        if (s != null) s.saveAll(session.id, messages);
+    }
+
+    private void appendMsg(JSONObject m) {
+        Store s = store();
+        if (s != null) s.append(session.id, m);
+    }
+
+    private void touchSession(Session s) {
+        Store st = store();
+        if (st != null) st.touch(s);
+    }
+
+    /** 会话存储服务；包关掉时返回 null（调用方降级成临时会话）。 */
+    private Store store() {
+        Object s = Kernel.service(ctx, "store");
+        return s instanceof Store ? (Store) s : null;
+    }
+
     void add(String cap, JSONObject tool) throws Exception {
         String name = tool.optJSONObject("function").optString("name");
         // 能力包关掉 = 工具真的不存在（不是画个删除线）
@@ -872,7 +896,7 @@ public final class Agent {
                 if (session.title == null || session.title.isEmpty() || "新会话".equals(session.title)) {
                     session.title = Session.titleFrom(userText);
                 }
-                Session.touch(ctx, session);
+                touchSession(session);
             }
             diffAndCollect();
             if (!touched.isEmpty()) listener.onFilesTouched(new ArrayList<>(touched));
@@ -1124,7 +1148,7 @@ public final class Agent {
                 StringBuilder sb = new StringBuilder(tm.optString("content", ""));
                 for (String p : touched) sb.append("\n[touched] ").append(p);
                 tm.put("content", sb.toString());
-                Session.saveAll(ctx, session.id, messages);
+                saveAll(messages);
                 break;
             }
         } catch (Throwable ignored) {}
@@ -1186,7 +1210,7 @@ public final class Agent {
             int before = History.chars(messages);
             if (!History.compact(messages, 14)) return;
             compactions++;
-            Session.saveAll(ctx, session.id, messages);
+            saveAll(messages);
             String note = "上下文已压缩：" + before + " → " + History.chars(messages)
                     + " 字符（第 " + compactions + " 次）";
             android.util.Log.i("DSHN", note);
@@ -1492,7 +1516,7 @@ public final class Agent {
     private void repairHistory() {
         // 先清孤儿 tool 消息（有 tool 消息但前面没有对应的 tool_calls，API 会 400）。
         if (History.dropOrphans(messages) > 0) {
-            Session.saveAll(ctx, session.id, messages);
+            saveAll(messages);
         }
         JSONArray rebuilt = new JSONArray();
         for (int i = 0; i < messages.length(); i++) {
@@ -1785,7 +1809,7 @@ public final class Agent {
     }
 
     private void appendLog(JSONObject m) {
-        Session.append(ctx, session.id, m);
+        appendMsg(m);
     }
 
     /** 供界面回放历史。第 0 条是 system，渲染时跳过。 */
