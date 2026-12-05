@@ -12,7 +12,7 @@ import org.json.JSONObject;
  *
  * 能力门禁仍留在 Agent.add(...)：只有对应能力此刻开启，工具才进清单。
  */
-final class ToolCatalog {
+public final class ToolCatalog {
 
     private ToolCatalog() {}
 
@@ -669,7 +669,7 @@ final class ToolCatalog {
         android.util.Log.i("DSHTOOLS", "清单: " + a.toolNames());
     }
 
-    static JSONObject tool(String name, String desc, JSONObject params) throws Exception {
+    public static JSONObject tool(String name, String desc, JSONObject params) throws Exception {
         JSONObject fn = new JSONObject();
         fn.put("name", name);
         fn.put("description", desc);
@@ -680,7 +680,7 @@ final class ToolCatalog {
         return t;
     }
 
-    static JSONObject schema(JSONObject properties, String[] required) throws Exception {
+    public static JSONObject schema(JSONObject properties, String[] required) throws Exception {
         JSONObject s = new JSONObject();
         s.put("type", "object");
         s.put("properties", properties);
@@ -692,7 +692,7 @@ final class ToolCatalog {
         return s;
     }
 
-    static JSONObject props(String[] names, String[] types, String[] descs) throws Exception {
+    public static JSONObject props(String[] names, String[] types, String[] descs) throws Exception {
         JSONObject p = new JSONObject();
         if (types.length != names.length || descs.length != names.length) {
             throw new IllegalStateException("props 数组长度不一致: names=" + names.length
@@ -715,7 +715,7 @@ final class ToolCatalog {
         return out;
     }
 
-    static JSONObject obj(String name, String type, String desc) throws Exception {
+    public static JSONObject obj(String name, String type, String desc) throws Exception {
         JSONObject p = new JSONObject();
         JSONObject o = new JSONObject();
         o.put("type", type);

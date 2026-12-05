@@ -176,5 +176,34 @@ interface Rows { row(...); toggle(...); divider(); }
 
 真机证据：`goal 包=true 工具在册=true 关掉后 97→94（少 3 个）`。
 
-**局限（不粉饰）**：ART 不会卸载已加载的类，所以"关掉"= 不加载/不注册，不是从内存抹掉。
-要做到真正可卸载，得把可选包放进独立进程——那是下一步。
+### 托管模式（93.0 起）
+
+可选包现在跑在 `:plugin` 独立进程里，主进程只留"名字 + 说明 + schema"，调用转发：
+
+```
+主进程：HostedPkg 注册 3 个工具（PkgTool 壳），call() → RemoteCtxBridge
+插件进程：PluginHostService 收 MSG_PKG_LIST / MSG_PKG_CALL
+        → 读 assets/pkgdex/goal.dex → DexClassLoader → 反射 install()
+        → 用 RemoteCtx（app/workspace 真实，其余空动作）执行工具
+```
+
+真机证据：
+
+```
+hsvc: ensurePkg ok → 工具清单 439 字节
+hosted: 已注册 goal 工具 3 个
+hosted call-> 目标已记下：验证托管包能跨进程调用
+pkgdex -> 关掉后 97→94（少 3 个）
+```
+
+**踩过的坑（留档）**：
+
+1. 主线程同步等 IPC = 死锁（回包要主线程 Looper，而主线程正卡在 await）
+   → 装载放后台线程，回包 Handler 挂 `Looper.getMainLooper()`
+2. `IllegalAccessError: PkgGoal$Set → ToolCatalog`
+   → 独立 dex 的类属于不同运行时包，包私有访问被拒；`ToolCatalog` 及其构造方法必须 public
+3. 启动时 `Kernel.pkg("goal")` 还是 null，`isOn(c, null)` 返回 false
+   → "未注册"要当成"默认开启"，否则永远不会去装载
+
+**仍然存在的边界**：主进程侧的 PkgTool 壳是永久注册的（类在主 dex），
+所以"关掉"= 不再绑定/不转发，插件进程可被回收；真正连壳都不留需要连工具定义也搬走。
