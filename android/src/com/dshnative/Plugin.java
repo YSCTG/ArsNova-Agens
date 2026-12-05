@@ -165,6 +165,30 @@ public final class Plugin {
     // ---------------- 内置能力开关 ----------------
 
     /** 内置能力也按"插件"对待：可开可关，开关在插件面板里，改完开新会话生效。 */
+    /**
+     * 内置能力开关 → 内核包 id。
+     *
+     * 以前这里是独立的布尔（plug_on_builtin.xxx），内核里又有一份包开关——
+     * 同一件事两套开关。现在统一到内核：这些老 id 只是别名。
+     * 没列在这里的内置项仍然走老的布尔（它们暂时没有对应的包）。
+     */
+    private static final String[][] BUILTIN_PKG = {
+            {"builtin.subagent",   "agent"},
+            {"builtin.web_search", "web"},
+            {"builtin.loop",       "loop"},
+            {"builtin.terminal",   "shell"},
+            {"builtin.agent_team", "team"},
+            {"builtin.devtools",   "devtools"},
+            {"builtin.render",     "media"},
+            {"builtin.skills",     "skills"},
+    };
+
+    /** 老的内置 id 对应的内核包；没有就返回 null。 */
+    private static String pkgOfBuiltin(String id) {
+        for (String[] m : BUILTIN_PKG) if (m[0].equals(id)) return m[1];
+        return null;
+    }
+
     public static final String[][] BUILTINS = {
             {"builtin.subagent",   "子智能体",   "独立上下文跑一件事，只回结论"},
             {"builtin.web_search", "网页搜索",   "Bing RSS，返回标题 + 链接"},
@@ -177,11 +201,20 @@ public final class Plugin {
     };
 
     public static boolean isOn(Context c, String id) {
-        return Prefs.get(c)
-                .getBoolean("plug_on_" + id, true);
+        String pkg = pkgOfBuiltin(id);
+        if (pkg != null) {
+            Kernel.Pkg p = Kernel.pkg(pkg);
+            if (p != null) return Kernel.isOn(c, p);
+        }
+        return Prefs.get(c).getBoolean("plug_on_" + id, true);
     }
 
     public static void setOn(Context c, String id, boolean on) {
+        String pkg0 = pkgOfBuiltin(id);
+        if (pkg0 != null && Kernel.pkg(pkg0) != null) {
+            Kernel.setOn(c, pkg0, on);   // 一处开关：内核是唯一真相
+            return;
+        }
         Prefs.get(c)
                 .edit().putBoolean("plug_on_" + id, on).apply();
         // 贡献实时跟着开关走：关掉就注销，打开就重新注册
