@@ -600,6 +600,28 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 作者工具链：生成 → 检查 → 打包，一条链走完
+                                try {
+                                    org.json.JSONObject a1 = new org.json.JSONObject();
+                                    a1.put("id", "selftest.plug");
+                                    a1.put("name", "自检插件");
+                                    String r1 = Kernel.call("dshp_new", a1, kc);
+                                    org.json.JSONObject a2 = new org.json.JSONObject();
+                                    a2.put("id", "selftest.plug");
+                                    String r2 = Kernel.call("dshp_lint", a2, kc);
+                                    String r3 = Kernel.call("dshp_pack", a2, kc);
+                                    writeTestLog("author new -> " + (r1.contains("已生成") ? "ok" : r1));
+                                    writeTestLog("author lint-> " + (r2.contains("严重问题 0") ? "ok" : r2));
+                                    writeTestLog("author pack-> " + (r3.contains("已打包") ? "ok" : r3));
+                                    // 清理：删掉骨架目录与产物
+                                    deleteTree(new java.io.File(Plugin.root(MainActivity.this), "selftest.plug"));
+                                    for (String fn : new String[]{"selftest.plug.dshp"}) {
+                                        new java.io.File(kc.workspace(), fn).delete();
+                                    }
+                                } catch (Throwable e) {
+                                    writeTestLog("author err=" + e);
+                                }
+
                                 // 聊天外壳包：用户气泡由服务产出
                                 try {
                                     Object chatSvc = Kernel.service(MainActivity.this, "chat");
@@ -938,6 +960,7 @@ Runtime rt = Runtime.getRuntime();
             PkgAbout.install(this);
             PkgMode.install(this);
             PkgChat.install(this);
+            PkgPlugins.install(this);
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
@@ -1414,6 +1437,13 @@ Runtime rt = Runtime.getRuntime();
                 .setView(box)
                 .setPositiveButton("关闭", null)
                 .show();
+    }
+
+    private void deleteTree(java.io.File f) {
+        if (f == null || !f.exists()) return;
+        java.io.File[] kids = f.listFiles();
+        if (kids != null) for (java.io.File k : kids) deleteTree(k);
+        f.delete();
     }
 
     private void writeJson(java.io.File f, org.json.JSONObject o) throws Exception {

@@ -166,3 +166,29 @@
 ## 一句话
 
 **能声明出来的能力就是插件。** 五种动作覆盖不了的需求，才需要写 Java。
+
+---
+
+## 作者工具链（91.0 起，全在手机上）
+
+不需要电脑，四步在 App 里就能走完：
+
+```
+dshp_new   {"id":"my.tools","name":"我的工具"}   → 生成骨架（manifest + 示例工具 + README）
+dshp_lint  {"id":"my.tools"}                     → 检查清单（致命问题拦住后续步骤）
+dshp_pack  {"id":"my.tools"}                     → 打包成 my.tools.dshp（放在工作区）
+plugin_sign{"id":"com.example.uiplug"}           → 给 .dex 界面插件签名并写回 plugin.json
+```
+
+`dshp_new` 生成的目录结构：
+
+```
+plugins/my.tools/
+├── manifest.json        清单：id / name / version / capabilities / tools
+├── tools/fetch_page.json 工具参数 schema
+├── README.md
+└── skills/              可选，技能说明
+```
+
+`dshp_lint` 的能力名白名单与 `impl.kind` 合法值都以本文件前面几节为准；
+`dshp_pack` 遇到致命问题会**拒绝打包**，不会产出装不上的包。

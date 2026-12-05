@@ -1146,144 +1146,6 @@ public class SettingsActivity extends Activity {
             renderPkgSection(sec);
         }
 
-        section("插件");
-        LinearLayout plugCard = card();
-        // 内置能力列表来自内核里"声明了 label 的包"：
-        // 加一个包、给它 label，这里就自动多一行——不再有第二份硬编码清单。
-        java.util.List<Kernel.Pkg> shown = new java.util.ArrayList<>();
-        for (Kernel.Pkg pk : Kernel.packages()) {
-            if (pk.label != null && !pk.core) shown.add(pk);
-        }
-        for (int i = 0; i < shown.size(); i++) {
-            final Kernel.Pkg pk = shown.get(i);
-            switchRow(plugCard, pk.label, pk.hint == null ? pk.name : pk.hint,
-                    Kernel.isOn(this, pk),
-                    new CompoundButton.OnCheckedChangeListener() {
-                        @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                            Kernel.setOn(SettingsActivity.this, pk.id, on);
-                            Agent.rebuildActiveTools();
-                            toast(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
-                        }
-                    });
-            if (i < shown.size() - 1) divider(plugCard);
-        }
-
-        // 目录缓存超过 10 分钟就悄悄刷一次：
-        // 否则用户看到的还是上次抓的目录（我遇到过"仓库里有 5 个、界面显示 3 个"）。
-        try {
-            long last = prefs.getLong("market_auto_at", 0);
-            if (System.currentTimeMillis() - last > 10 * 60 * 1000L
-                    && Market.cacheAgeMs(this) > 10 * 60 * 1000L) {
-                prefs.edit().putLong("market_auto_at", System.currentTimeMillis()).apply();
-                refreshMarket();
-            }
-        } catch (Throwable ignored) {}
-
-        // 插件（.dshp）
-        List<Plugin> ds = Plugin.installed(this);
-        // 外置插件跟在同一个卡片里：内置与外置只是来源不同，界面不分家
-        LinearLayout dshpCard = plugCard;
-        divider(dshpCard);
-
-        // 市场装的原生插件：和内置插件一样用开关控制启停；卸载放到长按
-        for (final JSONObject np : Market.installedPlugins(this)) {
-            final String nid = np.optString("id", "");
-            String[] pm = Market.perms(np);
-            String permLine = "v" + np.optString("version", "") + " · 市场插件 · "
-                    + ("-net".equals(pm[0]) ? "禁联网" : "可联网") + " · "
-                    + ("-shell".equals(pm[1]) ? "禁命令" : "可执行命令")
-                    + (np.optString("_sha256", "").isEmpty() ? "" : " · 校验 " + np.optString("_sha256", ""));
-            switchRow(dshpCard, np.optString("name", nid), permLine,
-                    Market.isOn(this, nid),
-                    new CompoundButton.OnCheckedChangeListener() {
-                        @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                            Market.setOn(SettingsActivity.this, nid, on);
-                            Agent.rebuildActiveTools();
-                            toast(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
-                        }
-                    });
-            final View nativeRow = dshpCard.getChildAt(dshpCard.getChildCount() - 1);
-            final org.json.JSONArray cfgFields = Market.settings(np);
-            nativeRow.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    // 有配置项、有钩子、或有审计记录，都值得点开
-                    boolean hasCfg = Market.settings(np).length() > 0;
-                    boolean hasHooks = pluginHooks(np) > 0;
-                    boolean hasAudit = Audit.read(SettingsActivity.this, nid).length() > 0;
-                    if (hasCfg || hasHooks || hasAudit) openPluginConfig(np);
-                }
-            });
-            nativeRow.setOnLongClickListener(new View.OnLongClickListener() {
-                @Override public boolean onLongClick(View v) {
-                    DossierDialog dn = DossierDialog.build(SettingsActivity.this,
-                            "卸载 " + np.optString("name", nid), "UNINSTALL",
-                            msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
-                    dn.onNegative(null);
-                    dn.onPositive(new Runnable() {
-                        @Override public void run() {
-                            Market.uninstall(SettingsActivity.this, nid);
-                            toast("已卸载");
-                            recreate();
-                        }
-                    });
-                    dn.show();
-                    return true;
-                }
-            });
-            divider(dshpCard);
-        }
-        if (ds.isEmpty()) {
-            actionRow(dshpCard, "还没有 .dshp 插件", "插件 = manifest.json + tools/*.json；长按可卸载", null);
-        } else {
-            for (int i = 0; i < ds.size(); i++) {
-                final Plugin p = ds.get(i);
-                // 已经作为内核包出现在上面的「插件」列表里了，别再重复一行
-                Kernel.Pkg kp0 = Kernel.pkg("dshp:" + p.id);
-                if (kp0 != null && kp0.label != null) continue;
-                LinearLayout row = switchRow(dshpCard, p.name, p.id + " · " + p.summary(),
-                        Plugin.isOn(this, "dshp:" + p.id),
-                        new CompoundButton.OnCheckedChangeListener() {
-                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                Plugin.setOn(SettingsActivity.this, "dshp:" + p.id, on);
-                            }
-                        });
-                row.setOnLongClickListener(new View.OnLongClickListener() {
-                    @Override public boolean onLongClick(View v) {
-                        DossierDialog dl = DossierDialog.build(SettingsActivity.this,
-                                "卸载 " + p.name + " ?", "UNINSTALL",
-                                msgBody("插件文件会从 plugins/ 里删掉。"), "取消", "卸载");
-                        dl.onNegative(null);
-                        dl.onPositive(new Runnable() {
-                            @Override public void run() {
-                                Plugin.uninstall(SettingsActivity.this, p.id);
-                                toast("已卸载，开新会话生效");
-                                build();
-                            }
-                        });
-                        dl.show();
-                        return true;
-                    }
-                });
-                if (i < ds.size() - 1) divider(dshpCard);
-            }
-        }
-        LinearLayout addCard = card();
-        actionRow(addCard, "重载插件", "改完插件文件不用重启 App，点这里重扫并刷新界面",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        int n = Plugin.reload(SettingsActivity.this);
-                        toast("已重载 " + n + " 个插件");
-                        build();
-                    }
-                });
-        divider(addCard);
-        actionRow(addCard, "装示例 .dshp", "写一个能跑的完整例子到 plugins/；长按已有插件可卸载", new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String err = Plugin.installSample(SettingsActivity.this);
-                toast(err == null ? "已装，开新会话生效" : err);
-                build();
-            }
-        });
 
         // Python 包索引（给 py_install 装依赖用）
         // MCP
@@ -1391,6 +1253,38 @@ public class SettingsActivity extends Activity {
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
     void helpA11y() { a11yHelp(); }
+    // —— 给 PkgPlugins 用的入口（搬设置页插件节时要用） ——
+    int reloadPluginsPub() { return Plugin.reload(SettingsActivity.this); }
+    String installSamplePub() { return Plugin.installSample(SettingsActivity.this); }
+    void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
+    void confirmUninstallPub(org.json.JSONObject np, String id, String name) {
+        DossierDialog dn = DossierDialog.build(SettingsActivity.this, "卸载 " + name, "UNINSTALL",
+                msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
+        dn.onNegative(null);
+        dn.onPositive(new Runnable() {
+            @Override public void run() {
+                Market.uninstall(SettingsActivity.this, id);
+                toast("已卸载");
+                recreate();
+            }
+        });
+        dn.show();
+    }
+    int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
+    void confirmUninstallDshpPub(final Plugin p) {
+        DossierDialog dl = DossierDialog.build(SettingsActivity.this,
+                "卸载 " + p.name + " ?", "UNINSTALL",
+                msgBody("插件文件会从 plugins/ 里删掉。"), "取消", "卸载");
+        dl.onNegative(null);
+        dl.onPositive(new Runnable() {
+            @Override public void run() {
+                Plugin.uninstall(SettingsActivity.this, p.id);
+                toast("已卸载，开新会话生效");
+                recreate();
+            }
+        });
+        dl.show();
+    }
     void setModePub(Mode m) { setMode(m); }
     void askMcpPub() { askMcp(); }
     void toastPub(String s) { toast(s); }
@@ -1409,11 +1303,12 @@ public class SettingsActivity extends Activity {
                 actionRow(c2, label, sub, click);
                 first[0] = false;
             }
-            @Override public void toggle(String label, String sub, boolean on,
-                                          CompoundButton.OnCheckedChangeListener l) {
+            @Override public View toggle(String label, String sub, boolean on,
+                                         CompoundButton.OnCheckedChangeListener l) {
                 if (!first[0]) SettingsActivity.this.divider(c2);
-                switchRow(c2, label, sub, on, l);
+                LinearLayout row = switchRow(c2, label, sub, on, l);
                 first[0] = false;
+                return row;
             }
             @Override public void divider() { SettingsActivity.this.divider(c2); }
             @Override public void status(String label, String sub, boolean ok, View.OnClickListener click) {
