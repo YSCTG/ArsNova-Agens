@@ -1336,12 +1336,6 @@ public final class Agent {
                         a.optBoolean("multi", false));
                 return pick == null || pick.isEmpty() ? "用户没有选择。" : ("用户选择：" + pick);
             }
-            if ("plan_present".equals(name)) {
-                String plan = a.optString("plan", "").trim();
-                if (plan.isEmpty()) return "错误：plan 不能为空";
-                boolean go = listener.confirm("计划确认", plan);
-                return go ? "用户同意，按计划执行。" : "用户没有同意，先别动手——问清楚要改哪里。";
-            }
             if ("mcp_resources".equals(name)) {
                 return Mcp.listResources(ctx, a.optString("server", ""));
             }
@@ -1408,14 +1402,6 @@ public final class Agent {
                 return runWorkflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
             }
 
-            if ("plan_submit".equals(name)) {
-                // 计划模式：把计划摆给用户看一眼，批准了才继续（对齐桌面 exit_plan_mode 的闸）
-                String plan = a.optString("plan", "").trim();
-                if (plan.isEmpty()) return "错误：plan 不能为空";
-                boolean ok = listener.confirm("plan", plan);
-                if (!ok) return "用户没有批准这个计划。不要执行，先问清他要改哪里。";
-                return "计划已批准。按计划执行；中途要改主意就再交一份新计划。";
-            }
 
             if ("workflow".equals(name)) {
                 JSONArray tasks = a.optJSONArray("tasks");
