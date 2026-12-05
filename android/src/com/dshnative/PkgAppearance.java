@@ -38,6 +38,7 @@ final class PkgAppearance {
 
         /** 每次都读配置：构造时缓存过一次，结果改设置不生效（踩过）。 */
         private boolean dark() {
+            if ("dark".equals(MainActivity.FORCE_THEME)) return true;
             return "dark".equalsIgnoreCase(Kernel.conf(app, "appearance", "theme"));
         }
 

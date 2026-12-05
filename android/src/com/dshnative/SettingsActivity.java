@@ -1147,7 +1147,7 @@ public class SettingsActivity extends Activity {
         section("外观");
         LinearLayout lookCard = card();
         final boolean darkNow = PkgAppearance.isDark(this);
-        switchRow(lookCard, "深色模式", darkNow ? "当前：深色" : "当前：浅色（纸色）", darkNow,
+        switchRow(lookCard, "深色模式", "beta · 正文颜色还没跟上，暂不建议日常使用", darkNow,
                 new CompoundButton.OnCheckedChangeListener() {
                     @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
                         Kernel.setConf(SettingsActivity.this, "appearance", "theme", on ? "dark" : "light");

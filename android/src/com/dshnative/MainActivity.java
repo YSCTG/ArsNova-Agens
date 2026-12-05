@@ -67,6 +67,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     private View drawerScrim;
     private LinearLayout drawerPanel;
     private LinearLayout drawerBody;
+    static String FORCE_THEME = null;
     private java.util.List<UiPlugins.Loaded> uiPlugins = new java.util.ArrayList<>();
     private int drawerWidth;
     private TextView envBanner;
@@ -798,7 +799,7 @@ Runtime rt = Runtime.getRuntime();
         // 验收用：--es theme dark 可以直接切主题（不动设置里的开关）
         try {
             String t = getIntent() == null ? null : getIntent().getStringExtra("theme");
-            if (t != null && !t.isEmpty()) Kernel.setConf(this, "appearance", "theme", t);
+            if (t != null && !t.isEmpty()) { /* 仅本次进程生效，不落盘 */ FORCE_THEME = t; }
         } catch (Throwable ignored) {}
         // 能力包必须在界面之前装好：外观服务在 Agent 构造时才注册的话，
         // 这里取到的是 Fallback（浅色），改主题等于没改。
@@ -948,7 +949,7 @@ Runtime rt = Runtime.getRuntime();
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(getColor(R.color.bg_base));
+        root.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_base, getColor(R.color.bg_base)));
 
         // 顶栏
         LinearLayout header = new LinearLayout(this);
