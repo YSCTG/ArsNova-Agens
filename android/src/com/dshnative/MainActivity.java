@@ -628,6 +628,27 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     }
                                     writeTestLog("  " + up.id + " → " + r);
                                 }
+                                // 从 zip 安装界面插件（普通用户没有 adb，这是唯一入口）
+                                try {
+                                    java.io.File zip = new java.io.File(getCacheDir(), "uiplug-test.zip");
+                                    java.util.zip.ZipOutputStream zo = new java.util.zip.ZipOutputStream(
+                                            new java.io.FileOutputStream(zip));
+                                    for (String n : new String[]{"plugin.json", "classes.dex"}) {
+                                        zo.putNextEntry(new java.util.zip.ZipEntry(n));
+                                        java.io.InputStream is = getAssets().open("uiplug-sample/" + n);
+                                        byte[] b = new byte[8192];
+                                        int m;
+                                        while ((m = is.read(b)) > 0) zo.write(b, 0, m);
+                                        is.close();
+                                        zo.closeEntry();
+                                    }
+                                    zo.close();
+                                    org.json.JSONObject za = new org.json.JSONObject();
+                                    za.put("path", zip.getAbsolutePath());
+                                    writeTestLog("zip inst  -> " + Kernel.call("ui_plugin_install", za, kc));
+                                } catch (Throwable e) {
+                                    writeTestLog("zip inst err=" + e);
+                                }
                                 Object uiSvc = Kernel.service(MainActivity.this, "ui");
                                 writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
                                         + " title=" + PkgAppearance.of(MainActivity.this).title());
