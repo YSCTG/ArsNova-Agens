@@ -1272,101 +1272,33 @@ Runtime rt = Runtime.getRuntime();
         });
         root.addView(genWrap);
 
-        // 输入区：一个圆角卡片，上面输入、下面一排操作（对齐桌面版的结构）
-        LinearLayout composer = new LinearLayout(this);
-        composer.setOrientation(LinearLayout.VERTICAL);
-        // 输入区＝一条"控制台"：方角、发丝描边，和页面同一套网格
-        composer.setBackground(new Skin.CardDrawable(this, false));
-        composer.setPadding(dp(12), dp(8), dp(10), dp(8));
+        // 输入区：形状与排布由 chat 包提供，宿主只实现动作
+        ChatUi.ComposerBlock comp = PkgChat.of(this).composer(this, new ChatUi.Callbacks() {
+            @Override public void onSend() { MainActivity.this.onSend(); }
+            @Override public void onStop() { MainActivity.this.onAbort(); }
+            @Override public void onAttach() { MainActivity.this.pickFile(); }
+            @Override public void onTier() { MainActivity.this.showTierSheet(); }
+            @Override public void onSettings() { MainActivity.this.showQuickSettings(); }
+            @Override public boolean running() { return running; }
+            @Override public String tierLabel() { return MainActivity.this.tierLabel(); }
+            @Override public String modelLabel() { return MainActivity.this.modelShort() + " · " + MainActivity.this.effortLabel(); }
+        });
+        input = comp.input;
+        sendBtn = comp.send;
+        chipTier = comp.tier;
+        headerMeta = comp.meta;
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable s) { refreshSendIcon(); }
+        });
         LinearLayout.LayoutParams composerLp = new LinearLayout.LayoutParams(
                 LinearLayout.LayoutParams.MATCH_PARENT,
                 LinearLayout.LayoutParams.WRAP_CONTENT);
         composerLp.leftMargin = dp(20);
         composerLp.rightMargin = dp(20);
         composerLp.topMargin = dp(6);
-
-        input = new EditText(this);
-        input.setBackground(null);
-        input.setHint("说点什么…");
-        input.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
-            @Override public void afterTextChanged(android.text.Editable s) { refreshSendIcon(); }
-        });
-        input.setHintTextColor(getColor(R.color.label_caption));
-        input.setTextColor(getColor(R.color.label_primary));
-        // 桌面端输入框是 14px/22px（见其 CSS 的 ._input_ 规则）
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        input.setLineSpacing(dp(4), 1f);
-        input.setPadding(dp(2), dp(2), dp(2), dp(2));
-        input.setMaxLines(5);
-        input.setInputType(InputType.TYPE_CLASS_TEXT
-                | InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
-                | InputType.TYPE_TEXT_FLAG_MULTI_LINE);
-        input.setImeOptions(EditorInfo.IME_ACTION_NONE);
-        composer.addView(input);
-
-        // 卡片内部的底排
-        LinearLayout tools = new LinearLayout(this);
-        tools.setOrientation(LinearLayout.HORIZONTAL);
-        tools.setGravity(Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.MATCH_PARENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        toolsLp.topMargin = dp(4);
-
-        TextView plus = new TextView(this);
-        plus.setText("+");
-        plus.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        plus.setTextColor(getColor(R.color.label_secondary));
-        plus.setGravity(Gravity.CENTER);
-        LinearLayout.LayoutParams plusLp = new LinearLayout.LayoutParams(dp(32), dp(32));
-        tools.addView(plus, plusLp);
-        plus.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { pickFile(); }
-        });
-
-        // 权限胶囊：和桌面版一样放在卡片内，而不是单独一行
-        chipTier = chip(tierLabel() + " ▾", new View.OnClickListener() {
-            @Override public void onClick(View v) { showTierSheet(); }
-        });
-        // 这颗胶囊原本显示的是**工作区名**（内置工作区就叫“完全权限”），
-        // 放在输入区很容易被当成权限开关，去掉。工作区切换在抽屉里。
-        View gap = new View(this);
-        tools.addView(gap, new LinearLayout.LayoutParams(0, dp(1), 1f));
-
-        // 模型 + 推理等级：桌面版就放在输入框这一排的右侧
-        TextView effortPill = new TextView(this);
-        effortPill.setText(modelShort() + " · " + effortLabel() + " ▾");
-        effortPill.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        effortPill.setTextColor(getColor(R.color.label_tertiary));
-        effortPill.setPadding(dp(8), dp(4), dp(8), dp(4));
-        effortPill.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) { showQuickSettings(); }
-        });
-        LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
-                LinearLayout.LayoutParams.WRAP_CONTENT,
-                LinearLayout.LayoutParams.WRAP_CONTENT);
-        epLp.rightMargin = dp(8);
-        tools.addView(effortPill, epLp);
-        headerMeta = effortPill;   // 顶栏那个胶囊不再单独出现
-
-        sendBtn = new TextView(this);
-        sendBtn.setText("↑");
-        sendBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-        sendBtn.setTypeface(Typeface.DEFAULT_BOLD);
-        sendBtn.setGravity(Gravity.CENTER);
-        sendBtn.setTextColor(0xFFFFFFFF);
-        sendBtn.setBackgroundResource(R.drawable.bg_send);
-        tools.addView(sendBtn, new LinearLayout.LayoutParams(dp(36), dp(36)));
-        sendBtn.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                if (running) onAbort(); else onSend();
-            }
-        });
-
-        composer.addView(tools, toolsLp);
-        root.addView(composer, composerLp);
+        root.addView(comp.view, composerLp);
 
         // 底部状态条：桌面版是**纯文字小字 + 图标**，不是一组胶囊。
         // 齿轮固定在右侧，不跟着滚动跑掉。
