@@ -113,6 +113,66 @@ public final class Kernel {
         public Service(String name, Object impl) { this.name = name; this.impl = impl; }
     }
 
+    /**
+     * 设置页的一个小节，由包贡献。
+     *
+     * 这是"界面结构也归包管"的第一块：设置页不再只有宿主写死的那几节，
+     * 包可以往列表里加一节——顺序由包的注册顺序决定。
+     */
+    public interface SettingsSection {
+        String id();
+        /** 小节标题（中文，短）。 */
+        String title();
+        /** 往卡片里加行；用 rows 的回调保持和宿主同样的样式。 */
+        void fill(android.content.Context c, android.widget.LinearLayout card, Rows rows);
+    }
+
+    /** 宿主给的行工厂：包只能"要一行"，长什么样由宿主决定。 */
+    public interface Rows {
+        /** 一行可点的条目。 */
+        void row(String label, String sub, android.view.View.OnClickListener click);
+        /** 一行开关。 */
+        void toggle(String label, String sub, boolean on,
+                    android.widget.CompoundButton.OnCheckedChangeListener l);
+        /** 分隔线。 */
+        void divider();
+
+        /**
+         * 一行文本输入（点开弹输入框，保存时回调）。
+         * 需要它是因为设置里有"填一个值"这类内容：GitHub token、模型名、路径。
+         * 包给标签与当前值，输入框长什么样由宿主决定。
+         */
+        void input(String label, String sub, String value, OnSave onSave);
+
+        /**
+         * 一行"状态"：前面一个圆点表示有没有满足条件（权限、授权这类）。
+         * 环境那一节全是这个形状，所以它必须是一个动词而不是拼出来的。
+         */
+        void status(String label, String sub, boolean ok, android.view.View.OnClickListener click);
+
+        /** 一个可展开的多字段表单：包给字段，编辑与保存由宿主负责。 */
+        void form(String title, java.util.List<Field> fields, String openLabel, OnFormSave onSave);
+    }
+
+    /** 表单字段（给 form 用）。 */
+    public static final class Field {
+        public final String key, label, value;
+        public final boolean secret;
+        public Field(String key, String label, String value, boolean secret) {
+            this.key = key; this.label = label; this.value = value; this.secret = secret;
+        }
+    }
+
+    /** 表单提交回调：拿到 key → 值。 */
+    public interface OnFormSave {
+        void save(java.util.Map<String, String> values);
+    }
+
+    /** 输入保存回调。 */
+    public interface OnSave {
+        void save(String value);
+    }
+
     /** 一个配置项（给设置页自动渲染用）。 */
     public static final class Conf {
         public final String key, type, title, def;
@@ -146,6 +206,8 @@ public final class Kernel {
         public static final String KIND_TOOL = "tool";
         public static final String KIND_SERVICE = "service";
         public final List<Service> services = new ArrayList<>();
+        /** 这个包往设置页贡献的小节。 */
+        public final List<SettingsSection> sections = new ArrayList<>();
 
         public Pkg(String id, String name) {
             this.id = id;

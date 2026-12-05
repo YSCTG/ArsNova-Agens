@@ -1314,195 +1314,7 @@ public class SettingsActivity extends Activity {
                 });
 
         // MCP
-        section("MCP");
-        LinearLayout mcpCard = card();
-        List<Mcp.Server> ms = Mcp.servers(this);
-        if (ms.isEmpty()) {
-            actionRow(mcpCard, "还没有 server", "支持 HTTP 传输的 MCP server", null);
-        } else {
-            for (int i = 0; i < ms.size(); i++) {
-                final Mcp.Server s = ms.get(i);
-                switchRow(mcpCard, s.name, s.isStdio() ? ("命令：" + s.command) : s.url, s.enabled,
-                        new CompoundButton.OnCheckedChangeListener() {
-                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                Mcp.setEnabled(SettingsActivity.this, s.name, on);
-                            }
-                        });
-                if (i < ms.size() - 1) divider(mcpCard);
-            }
-        }
-        if (showMcpForm) {
-            LinearLayout f = card();
-            fA = field(f, "名字，如 studio", false, false);
-            fB = field(f, "http://host:port/mcp 或本地命令 sh mcp.sh", false, false);
-            formButtons(f, "添加", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    String n = fA.getText().toString().trim();
-                    String u = fB.getText().toString().trim();
-                    if (n.isEmpty() || u.isEmpty()) { toast("名字和目标都要填"); return; }
-                    // 像 URL 走 HTTP，否则当本地命令（stdio）：两种完全不同的传输
-                    if (u.startsWith("http://") || u.startsWith("https://")) {
-                        Mcp.add(SettingsActivity.this, n, u);
-                    } else {
-                        Mcp.addCommand(SettingsActivity.this, n, u);
-                    }
-                    showMcpForm = false;
-                    build();
-                }
-            }, new Runnable() { @Override public void run() { showMcpForm = false; build(); } });
-        } else {
-            LinearLayout mcpAdd = card();
-            actionRow(mcpAdd, "添加 MCP server", "名字 + URL（HTTP）或本地命令（stdio）",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { askMcp(); }
-                    });
-        }
-
         // 定时
-        section("环境");
-        LinearLayout envCard = card();
-        envRow(envCard, UiAgentService.isReady(), "无障碍服务",
-                UiAgentService.isReady() ? "已连接" : "未连接：音量键坏了就用 adb（点这里看命令）",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { a11yHelp(); }
-                });
-        divider(envCard);
-        envRow(envCard, Compat.allFilesGranted(this), "所有文件访问",
-                Compat.allFilesGranted(this) ? "已授权" : "只能读写 App 自己的工作区",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { Compat.openAllFiles(SettingsActivity.this); }
-                });
-        divider(envCard);
-        envRow(envCard, Compat.batteryIgnored(this), "电池优化白名单",
-                (Compat.batteryIgnored(this) ? "已白名单" : "锁屏久了可能被回收")
-                        + " · 华为/小米还需允许「自启动」「后台运行」",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { Compat.openBattery(SettingsActivity.this); }
-                });
-        divider(envCard);
-        envRow(envCard, Compat.notificationsOn(this), "通知权限",
-                Compat.notificationsOn(this) ? "可以发通知" : "未开启",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) { Compat.openNotifications(SettingsActivity.this); }
-                });
-        divider(envCard);
-        boolean canApps = EnvSetup.canListApps(this);
-        envRow(envCard, canApps, "读取已安装应用目录",
-                canApps ? ("已可读取（" + EnvSetup.visibleApps(this) + " 个应用）")
-                        : "系统限制，只能看到少数应用",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        try {
-                            startActivity(EnvSetup.intentFor(SettingsActivity.this, EnvSetup.APPS));
-                        } catch (Exception e) { toast("打不开应用详情：" + e.getMessage()); }
-                    }
-                });
-        divider(envCard);
-        envRow(envCard, Screen.ready(), "截屏授权",
-                Screen.ready() ? "已授权（重启 App 后要重新授权）" : "未授权：agent 不能看屏幕",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        android.content.Intent i = Screen.consentIntent(SettingsActivity.this);
-                        if (i == null) { toast("这台设备不支持"); return; }
-                        try { startActivityForResult(i, Screen.REQ_CONSENT); }
-                        catch (Exception e) { toast("打不开授权页：" + e.getMessage()); }
-                    }
-                });
-        divider(envCard);
-        boolean canInst = false, canOver = false;
-        try {
-            canInst = android.os.Build.VERSION.SDK_INT < 26
-                    || getPackageManager().canRequestPackageInstalls();
-        } catch (Throwable ignored) {}
-        try { canOver = android.provider.Settings.canDrawOverlays(this); } catch (Throwable ignored) {}
-
-        // 包可见性：Android 11+ 没声明 QUERY_ALL_PACKAGES 就只能看到寥寥几个应用
-        boolean canQuery = true;
-        try { canQuery = getPackageManager().queryIntentActivities(
-                new android.content.Intent(android.content.Intent.ACTION_MAIN)
-                        .addCategory(android.content.Intent.CATEGORY_LAUNCHER), 0).size() > 3;
-        } catch (Throwable ignored) {}
-        envRow(envCard, canQuery, "读取已安装应用列表",
-                canQuery ? "可以列出所有应用" : "只能看到很少几个：需要 QUERY_ALL_PACKAGES",
-                null);
-        divider(envCard);
-
-        envRow(envCard, canInst, "应用内安装其他应用",
-                canInst ? "已允许" : "未允许：agent 装不了自己编译的 APK",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        try {
-                            startActivity(new android.content.Intent(
-                                    android.provider.Settings.ACTION_MANAGE_UNKNOWN_APP_SOURCES,
-                                    android.net.Uri.parse("package:" + getPackageName())));
-                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
-                    }
-                });
-        divider(envCard);
-        envRow(envCard, canOver, "后台弹窗（悬浮窗）",
-                canOver ? "已允许" : "未允许：后台只能发通知，弹不出确认框",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        try {
-                            startActivity(new android.content.Intent(
-                                    android.provider.Settings.ACTION_MANAGE_OVERLAY_PERMISSION,
-                                    android.net.Uri.parse("package:" + getPackageName())));
-                        } catch (Exception e) { toast("打不开设置页：" + e.getMessage()); }
-                    }
-                });
-
-        divider(envCard);
-        divider(envCard);
-        String token = MainActivity.extToken(this);
-        actionRow(envCard, "外部指令令牌",
-                "adb / 其他 App 投递 prompt 时必须带这个：" + token + "（点复制）",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        String t = MainActivity.extToken(SettingsActivity.this);
-                        android.content.ClipboardManager cm =
-                                (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                        if (cm != null) cm.setPrimaryClip(
-                                android.content.ClipData.newPlainText("token", t));
-                        toast("令牌已复制");
-                    }
-                });
-        divider(envCard);
-        boolean extOpen = getSharedPreferences("dshnative", MODE_PRIVATE)
-                .getBoolean("ext_prompt_open", false);
-        envRow(envCard, !extOpen, "外部指令需要令牌",
-                extOpen ? "已关闭校验：任何 App 都能驱动 agent（不安全）"
-                        : "已开启校验：无令牌的外部指令会被拒绝",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        boolean now = getSharedPreferences("dshnative", MODE_PRIVATE)
-                                .getBoolean("ext_prompt_open", false);
-                        getSharedPreferences("dshnative", MODE_PRIVATE).edit()
-                                .putBoolean("ext_prompt_open", !now).apply();
-                        toast(now ? "已开启令牌校验" : "已关闭令牌校验（自动化用，注意风险）");
-                        build();
-                    }
-                });
-
-        actionRow(envCard, "诊断信息（最近调用/失败）",
-                "看最近 30 条工具调用记录，排查\"为什么没生效\"", new View.OnClickListener() {
-                    @Override public void onClick(View v) { showDiag(); }
-                });
-
-        actionRow(envCard, "导出数据（换包名/换机用）",
-                "把会话、插件、偏好和 API key 写到工作区的 .migrate 目录", new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        toast(Migrate.export(SettingsActivity.this));
-                    }
-                });
-        divider(envCard);
-        actionRow(envCard, "Android shell（adb）", AdbCli.status(this),
-                new View.OnClickListener() {
-            @Override public void onClick(View v) { adbDialog(); }
-        });
-        divider(envCard);
-        actionRow(envCard, "自启动 / 后台管理", "各家 ROM 不一样，点开自己确认", new View.OnClickListener() {
-            @Override public void onClick(View v) { Compat.openAutostart(SettingsActivity.this); }
-        });
 
         // 关于
         // 扩展点驱动的设置项：内置的与插件的走同一个渲染器
@@ -1515,88 +1327,99 @@ public class SettingsActivity extends Activity {
         // 内置项和插件项走同一个渲染器，再标一个来源计数只是噪音。
         int extCount = Ext.list(Ext.SETTINGS).size();
 
-        section("关于");
-        LinearLayout aboutCard = card();
-        actionRow(aboutCard, "DSH Native " + versionName(),
-                Build.MANUFACTURER + " · Android " + Build.VERSION.RELEASE + " · SDK " + Build.VERSION.SDK_INT, null);
-        divider(aboutCard);
-        boolean enc = Secret.isEncrypted(getSharedPreferences("dshnative", MODE_PRIVATE));
-        actionRow(aboutCard, enc ? "API key：已加密（Keystore）" : "API key：明文", "长按主界面顶栏可以更换", null);
-        divider(aboutCard);
-        actionRow(aboutCard, "审计 " + Policy.Audit.count(getFilesDir()) + " 条", "append-only + hash 链", null);
-        divider(aboutCard);
-        actionRow(aboutCard, "许可：非商业使用",
-                "PolyForm Noncommercial 1.0.0 · 商用需授权", null);
-        divider(aboutCard);
-        if (showGhForm) {
-            LinearLayout f = card();
-            final android.content.SharedPreferences sp2 = getSharedPreferences("dshnative", MODE_PRIVATE);
-            fA = field(f, "ghp_… 或 github_pat_…", false, false);
-            fA.setText(sp2.getString("github_token", ""));
-            formButtons(f, "保存", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    sp2.edit().putString("github_token", fA.getText().toString().trim()).apply();
-                    toast("已保存，git/gh 立刻可用");
-                    showGhForm = false;
-                    build();
-                }
-            }, new Runnable() { @Override public void run() { showGhForm = false; build(); } });
-        } else {
-            boolean has = !getSharedPreferences("dshnative", MODE_PRIVATE).getString("github_token", "").isEmpty();
-            actionRow(aboutCard, has ? "GitHub token：已配置" : "GitHub token：未配置",
-                    "给 gh / git 用（GH_TOKEN），PR 类技能靠它", new View.OnClickListener() {
-                        @Override public void onClick(View v) { showGhForm = true; build(); }
-                    });
-        }
-        divider(aboutCard);
-        if (showKeyForm) {
-            LinearLayout f = card();
-            final android.content.SharedPreferences sp = getSharedPreferences("dshnative", MODE_PRIVATE);
-            fA = field(f, "sk-…", false, false);
-            fA.setText(Secret.get(sp));
-            // 默认打码：这个页面经常被截图（发教程、求助），明文 key 等于泄露
-            fA.setTransformationMethod(android.text.method.PasswordTransformationMethod.getInstance());
-            TextView howTo = new TextView(this);
-            howTo.setText("还没有 key？点这里看怎么获取 →");
-            howTo.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            howTo.setTextColor(getColor(R.color.accent));
-            howTo.setPadding(0, dp(3), 0, dp(6));
-            howTo.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) { KeyHelp.show(SettingsActivity.this); }
-            });
-            f.addView(howTo);
-
-            final TextView toggle = new TextView(this);
-            toggle.setText("显示 key");
-            toggle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-            toggle.setTextColor(getColor(R.color.label_secondary));
-            toggle.setPadding(0, 0, 0, dp(6));
-            toggle.setOnClickListener(new View.OnClickListener() {
-                boolean shown;
-                @Override public void onClick(View v) {
-                    shown = !shown;
-                    fA.setTransformationMethod(shown ? null
-                            : android.text.method.PasswordTransformationMethod.getInstance());
-                    toggle.setText(shown ? "隐藏 key" : "显示 key");
-                }
-            });
-            f.addView(toggle);
-            fB = field(f, "base URL（留空用官方地址）", false, false);
-            fB.setText(sp.getString("base_url", ""));
-            formButtons(f, "保存", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    Secret.put(sp, fA.getText().toString().trim());
-                    sp.edit().putString("base_url", fB.getText().toString().trim()).apply();
-                    toast("已保存");
-                    showKeyForm = false;
-                    build();
-                }
-            }, new Runnable() { @Override public void run() { showKeyForm = false; build(); } });
-        } else {
-            actionRow(aboutCard, "换 API key", "改完直接生效，不用重开 App", new View.OnClickListener() {
-                @Override public void onClick(View v) { showKeyForm = true; build(); }
-            });
-        }
+        // 包贡献的设置小节：没有包贡献时这一段什么也不做，界面与之前一致
+        try {
+            java.util.List<Kernel.SettingsSection> pkgSections = new java.util.ArrayList<>();
+            for (Kernel.Pkg pk : Kernel.packages()) {
+                if (Kernel.isOn(this, pk)) pkgSections.addAll(pk.sections);
+            }
+            for (final Kernel.SettingsSection sec : pkgSections) {
+                section(sec.title());
+                final LinearLayout c2 = card();
+                final boolean[] first = {true};
+                sec.fill(this, c2, new Kernel.Rows() {
+                    @Override public void row(String label, String sub, View.OnClickListener click) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, label, sub, click);
+                        first[0] = false;
+                    }
+                    @Override public void toggle(String label, String sub, boolean on,
+                                                  CompoundButton.OnCheckedChangeListener l) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        switchRow(c2, label, sub, on, l);
+                        first[0] = false;
+                    }
+                    @Override public void divider() { SettingsActivity.this.divider(c2); }
+                    @Override public void status(String label, String sub, boolean ok,
+                                                  View.OnClickListener click) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        envRow(c2, ok, label, sub, click);
+                        first[0] = false;
+                    }
+                    @Override public void form(String title, final java.util.List<Kernel.Field> fields,
+                                               String openLabel, final Kernel.OnFormSave onSave) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, openLabel, title, new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                LinearLayout box = new LinearLayout(SettingsActivity.this);
+                                box.setOrientation(LinearLayout.VERTICAL);
+                                final java.util.List<EditText> inputs = new java.util.ArrayList<>();
+                                for (Kernel.Field fd : fields) {
+                                    EditText e = field(box, fd.label, false, false);
+                                    e.setText(fd.value);
+                                    if (fd.secret) {
+                                        e.setTransformationMethod(
+                                                android.text.method.PasswordTransformationMethod.getInstance());
+                                    }
+                                    inputs.add(e);
+                                }
+                                new AlertDialog.Builder(SettingsActivity.this)
+                                        .setTitle(title)
+                                        .setView(box)
+                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                java.util.Map<String, String> vals = new java.util.LinkedHashMap<>();
+                                                for (int i = 0; i < fields.size(); i++) {
+                                                    vals.put(fields.get(i).key,
+                                                            inputs.get(i).getText().toString().trim());
+                                                }
+                                                onSave.save(vals);
+                                                toast("已保存");
+                                                recreate();
+                                            }
+                                        })
+                                        .setNegativeButton("取消", null)
+                                        .show();
+                            }
+                        });
+                        first[0] = false;
+                    }
+                    @Override public void input(String label, String sub, String value,
+                                                final Kernel.OnSave save) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, label, sub, new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
+                                in.setText(value);
+                                in.setSingleLine(true);
+                                new AlertDialog.Builder(SettingsActivity.this)
+                                        .setTitle(label)
+                                        .setView(in)
+                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                save.save(in.getText().toString());
+                                                toast("已保存");
+                                            }
+                                        })
+                                        .setNegativeButton("取消", null)
+                                        .show();
+                            }
+                        });
+                        first[0] = false;
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
 
         if (scrollView != null) {
             scrollView.post(new Runnable() {
@@ -1681,6 +1504,14 @@ public class SettingsActivity extends Activity {
     static void rebuildToolsQuietly() {
         try { Agent.rebuildActiveTools(); } catch (Throwable ignored) {}
     }
+
+    // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
+    void helpA11y() { a11yHelp(); }
+    void askMcpPub() { askMcp(); }
+    void toastPub(String s) { toast(s); }
+    void showDiagPub() { showDiag(); }
+    void adbDialogPub() { adbDialog(); }
+    void rebuildUi() { recreate(); }
 
     private void toast(String s) {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
