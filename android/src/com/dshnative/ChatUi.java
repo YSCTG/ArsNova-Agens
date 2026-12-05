@@ -21,6 +21,34 @@ public interface ChatUi {
      */
     AssistantBlock assistantBlock(Context c);
 
+    /** 输入区（控件坞）：宿主只提供动作，形状与排布由包决定。 */
+    ComposerBlock composer(Context c, Callbacks cb);
+
+    /** 输入区的回调：宿主实现的动作。 */
+    interface Callbacks {
+        void onSend();
+        void onStop();
+        void onAttach();
+        void onTier();
+        void onSettings();
+        boolean running();
+        String tierLabel();
+        String modelLabel();
+    }
+
+    /** 输入区句柄：宿主还要拿它设文本、刷图标、改状态。 */
+    final class ComposerBlock {
+        public final View view;
+        public final android.widget.EditText input;
+        public final android.widget.TextView send;
+        public final android.widget.TextView tier;
+        public final android.widget.TextView meta;
+        public ComposerBlock(View v, android.widget.EditText i, android.widget.TextView s,
+                             android.widget.TextView t, android.widget.TextView m) {
+            this.view = v; this.input = i; this.send = s; this.tier = t; this.meta = m;
+        }
+    }
+
     /** 助手输出块的句柄。 */
     final class AssistantBlock {
         public final View view;

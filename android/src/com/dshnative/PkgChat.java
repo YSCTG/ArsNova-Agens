@@ -128,6 +128,91 @@ final class PkgChat {
             return new AssistantBlock(box, tv);
         }
 
+        /** 输入区：形状、排布、按钮都由包画；动作交给宿主。 */
+        public ComposerBlock composer(Context c, final Callbacks cb) {
+            LinearLayout box = new LinearLayout(c);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(new Skin.CardDrawable(c, false));
+            box.setPadding(dp(c, 12), dp(c, 8), dp(c, 10), dp(c, 8));
+
+            android.widget.EditText input = new android.widget.EditText(c);
+            input.setBackground(null);
+            input.setHint("说点什么…");
+            input.setHintTextColor(c.getColor(R.color.label_caption));
+            input.setTextColor(c.getColor(R.color.label_primary));
+            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 14);
+            input.setLineSpacing(dp(c, 4), 1f);
+            input.setPadding(dp(c, 2), dp(c, 2), dp(c, 2), dp(c, 2));
+            input.setMaxLines(5);
+            input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                    | android.text.InputType.TYPE_TEXT_FLAG_CAP_SENTENCES
+                    | android.text.InputType.TYPE_TEXT_FLAG_MULTI_LINE);
+            input.setImeOptions(android.view.inputmethod.EditorInfo.IME_ACTION_NONE);
+            box.addView(input);
+
+            LinearLayout tools = new LinearLayout(c);
+            tools.setOrientation(LinearLayout.HORIZONTAL);
+            tools.setGravity(Gravity.CENTER_VERTICAL);
+            LinearLayout.LayoutParams toolsLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            toolsLp.topMargin = dp(c, 4);
+
+            TextView plus = new TextView(c);
+            plus.setText("+");
+            plus.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+            plus.setTextColor(c.getColor(R.color.label_secondary));
+            plus.setGravity(Gravity.CENTER);
+            tools.addView(plus, new LinearLayout.LayoutParams(dp(c, 32), dp(c, 32)));
+            plus.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cb.onAttach(); }
+            });
+
+            TextView tier = new TextView(c);
+            tier.setText(cb.tierLabel() + " ▾");
+            tier.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+            tier.setTextColor(c.getColor(R.color.label_tertiary));
+            tier.setPadding(dp(c, 8), dp(c, 4), dp(c, 8), dp(c, 4));
+            tier.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cb.onTier(); }
+            });
+            // 注意：这个胶囊创建但不放进布局。旧版就是这样——注释里写着
+            // "原本显示工作区名，放在输入区容易被当成权限开关，去掉"。
+            // 展示出来会改变观感，所以只保留句柄。
+
+            View gap = new View(c);
+            tools.addView(gap, new LinearLayout.LayoutParams(0, dp(c, 1), 1f));
+
+            TextView meta = new TextView(c);
+            meta.setText(cb.modelLabel() + " ▾");
+            meta.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 11);
+            meta.setTextColor(c.getColor(R.color.label_tertiary));
+            meta.setPadding(dp(c, 8), dp(c, 4), dp(c, 8), dp(c, 4));
+            meta.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) { cb.onSettings(); }
+            });
+            LinearLayout.LayoutParams epLp = new LinearLayout.LayoutParams(
+                    LinearLayout.LayoutParams.WRAP_CONTENT, LinearLayout.LayoutParams.WRAP_CONTENT);
+            epLp.rightMargin = dp(c, 8);
+            tools.addView(meta, epLp);
+
+            TextView send = new TextView(c);
+            send.setText("↑");
+            send.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 18);
+            send.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+            send.setGravity(Gravity.CENTER);
+            send.setTextColor(0xFFFFFFFF);
+            send.setBackgroundResource(R.drawable.bg_send);
+            tools.addView(send, new LinearLayout.LayoutParams(dp(c, 36), dp(c, 36)));
+            send.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    if (cb.running()) cb.onStop(); else cb.onSend();
+                }
+            });
+
+            box.addView(tools, toolsLp);
+            return new ComposerBlock(box, input, send, tier, meta);
+        }
+
         private static int dp(Context c, int v) {
             return (int) (v * c.getResources().getDisplayMetrics().density);
         }
