@@ -1538,6 +1538,50 @@ public class SettingsActivity extends Activity {
                         first[0] = false;
                     }
                     @Override public void divider() { SettingsActivity.this.divider(c2); }
+                    @Override public void status(String label, String sub, boolean ok,
+                                                  View.OnClickListener click) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        envRow(c2, ok, label, sub, click);
+                        first[0] = false;
+                    }
+                    @Override public void form(String title, final java.util.List<Kernel.Field> fields,
+                                               String openLabel, final Kernel.OnFormSave onSave) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, openLabel, title, new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                LinearLayout box = new LinearLayout(SettingsActivity.this);
+                                box.setOrientation(LinearLayout.VERTICAL);
+                                final java.util.List<EditText> inputs = new java.util.ArrayList<>();
+                                for (Kernel.Field fd : fields) {
+                                    EditText e = field(box, fd.label, false, false);
+                                    e.setText(fd.value);
+                                    if (fd.secret) {
+                                        e.setTransformationMethod(
+                                                android.text.method.PasswordTransformationMethod.getInstance());
+                                    }
+                                    inputs.add(e);
+                                }
+                                new AlertDialog.Builder(SettingsActivity.this)
+                                        .setTitle(title)
+                                        .setView(box)
+                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                java.util.Map<String, String> vals = new java.util.LinkedHashMap<>();
+                                                for (int i = 0; i < fields.size(); i++) {
+                                                    vals.put(fields.get(i).key,
+                                                            inputs.get(i).getText().toString().trim());
+                                                }
+                                                onSave.save(vals);
+                                                toast("已保存");
+                                                recreate();
+                                            }
+                                        })
+                                        .setNegativeButton("取消", null)
+                                        .show();
+                            }
+                        });
+                        first[0] = false;
+                    }
                     @Override public void input(String label, String sub, String value,
                                                 final Kernel.OnSave save) {
                         if (!first[0]) SettingsActivity.this.divider(c2);

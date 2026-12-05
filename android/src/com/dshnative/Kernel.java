@@ -143,6 +143,29 @@ public final class Kernel {
          * 包给标签与当前值，输入框长什么样由宿主决定。
          */
         void input(String label, String sub, String value, OnSave onSave);
+
+        /**
+         * 一行"状态"：前面一个圆点表示有没有满足条件（权限、授权这类）。
+         * 环境那一节全是这个形状，所以它必须是一个动词而不是拼出来的。
+         */
+        void status(String label, String sub, boolean ok, android.view.View.OnClickListener click);
+
+        /** 一个可展开的多字段表单：包给字段，编辑与保存由宿主负责。 */
+        void form(String title, java.util.List<Field> fields, String openLabel, OnFormSave onSave);
+    }
+
+    /** 表单字段（给 form 用）。 */
+    public static final class Field {
+        public final String key, label, value;
+        public final boolean secret;
+        public Field(String key, String label, String value, boolean secret) {
+            this.key = key; this.label = label; this.value = value; this.secret = secret;
+        }
+    }
+
+    /** 表单提交回调：拿到 key → 值。 */
+    public interface OnFormSave {
+        void save(java.util.Map<String, String> values);
     }
 
     /** 输入保存回调。 */
