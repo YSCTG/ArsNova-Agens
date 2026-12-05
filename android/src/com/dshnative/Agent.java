@@ -1495,69 +1495,6 @@ public final class Agent {
                     return "填充失败：" + e.getMessage();
                 }
             }
-            if ("video_scan".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
-                File vf = new File(rel);
-                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
-                if (!vf.isFile()) return "错误：找不到视频 " + rel;
-                int count = Math.max(1, Math.min(8, a.optInt("count", 6)));
-                try {
-                    File dir = new File(Ws.active(ctx), "frames");
-                    //noinspection ResultOfMethodCallIgnored
-                    dir.mkdirs();
-                    java.util.List<Long> times = new java.util.ArrayList<>();
-                    java.util.List<File> made = Frames.scan(vf, count, dir,
-                            "scan-" + vf.getName().replaceAll("\\W+", "_"), times);
-                    if (made.isEmpty()) return "错误：一帧都没取到";
-                    pendingShots.addAll(toPaths(made));
-                    pendingShotLabel = "这是视频里变化明显的 " + made.size() + " 帧（按时间顺序）。";
-                    listener.onTool("video_scan", made.size() + " 帧");
-                    StringBuilder sb = new StringBuilder();
-                    sb.append("扫出 ").append(made.size()).append(" 帧：\n");
-                    for (int i = 0; i < made.size(); i++) {
-                        sb.append("· ").append(String.format("%.1f", times.get(i) / 1000.0))
-                          .append(" 秒 → ").append(made.get(i).getName()).append("\n");
-                    }
-                    sb.append("下一轮你会直接看到这些图，据此判断内容与节奏。");
-                    return sb.toString();
-                } catch (Exception e) {
-                    return "扫描失败：" + e.getMessage();
-                }
-            }
-            if ("video_audio".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
-                File vf = new File(rel);
-                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
-                if (!vf.isFile()) return "错误：找不到视频 " + rel;
-                AudioTrackExtract.Info info = AudioTrackExtract.info(vf);
-                if (info == null) return "这个文件里没有音轨（只有画面）。";
-                String outName = a.optString("out", "").trim();
-                if (outName.isEmpty()) {
-                    String base = vf.getName();
-                    int dot = base.lastIndexOf('.');
-                    outName = (dot > 0 ? base.substring(0, dot) : base) + ".m4a";
-                }
-                File out = new File(outName);
-                if (!out.isAbsolute()) out = new File(Ws.active(ctx), outName);
-                try {
-                    boolean ok = AudioTrackExtract.extract(vf, out);
-                    listener.onTool("video_audio", ok ? out.getName() : "无音轨");
-                    if (!ok) return "没有可提取的音频采样。";
-                    StringBuilder sb = new StringBuilder();
-                    sb.append("音轨已抽出 → ").append(outName).append("\n");
-                    sb.append("格式：").append(info.mimeType)
-                      .append(" · ").append(info.sampleRate).append(" Hz")
-                      .append(" · ").append(info.channels).append(" 声道");
-                    if (info.bitrate > 0) sb.append(" · ").append(info.bitrate / 1000).append(" kbps");
-                    sb.append(" · ").append(String.format("%.1f", info.durationMs / 1000.0)).append(" 秒\n");
-                    sb.append("注意：我听不了音频内容（没有语音转写），只能把音轨交给你自己听。");
-                    return sb.toString();
-                } catch (Exception e) {
-                    return "提取失败：" + e.getMessage();
-                }
-            }
             if ("dev_diag".equals(name)) {
                 int want = Math.max(5, Math.min(200, a.optInt("lines", 40)));
                 File log = new File(ctx.getFilesDir(), "audit.log");
@@ -1576,56 +1513,6 @@ public final class Agent {
                 StringBuilder sb = new StringBuilder();
                 for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
                 return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
-            }
-            if ("video_frame".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path（视频文件）";
-                File vf = new File(rel);
-                if (!vf.isAbsolute()) vf = new File(Ws.active(ctx), rel);
-                if (!vf.isFile()) return "错误：找不到视频 " + rel;
-                int count = Math.max(1, Math.min(6, a.optInt("count", 1)));
-                try {
-                    Frames.Info info = Frames.info(vf);
-                    long dur = info.durationMs;
-                    if (dur <= 0) return "错误：读不出时长（这个容器可能系统解不了）";
-
-                    File dir = new File(Ws.active(ctx), "frames");
-                    //noinspection ResultOfMethodCallIgnored
-                    dir.mkdirs();
-                    java.util.List<String> made = new java.util.ArrayList<>();
-                    StringBuilder sb = new StringBuilder();
-                    sb.append("视频 ").append(info.width).append("x").append(info.height)
-                      .append("，时长 ").append(String.format("%.1f", dur / 1000.0)).append(" 秒。\n");
-
-                    if (count == 1) {
-                        long at = a.has("at") ? (long) (a.optDouble("at", dur / 2000.0) * 1000) : dur / 2;
-                        File out = new File(dir, "frame-" + vf.getName().replaceAll("\\W+", "_")
-                                + "-" + (at / 1000) + "s.png");
-                        Frames.frameAt(vf, at, out);
-                        made.add(out.getAbsolutePath());
-                        sb.append("取了第 ").append(String.format("%.1f", at / 1000.0)).append(" 秒的画面。\n");
-                    } else {
-                        for (int i = 0; i < count; i++) {
-                            long at = (long) (dur * (i + 0.5) / count);
-                            File out = new File(dir, "frame-" + vf.getName().replaceAll("\\W+", "_")
-                                    + "-" + (at / 1000) + "s.png");
-                            Frames.frameAt(vf, at, out);
-                            made.add(out.getAbsolutePath());
-                            sb.append("· 第 ").append(String.format("%.1f", at / 1000.0)).append(" 秒 → ")
-                              .append(out.getName()).append("\n");
-                        }
-                    }
-                    if (made.isEmpty()) return "错误：一帧都没取到";
-                    pendingShots.addAll(made);
-                    pendingShotLabel = "这是视频里的画面（共 " + made.size() + " 帧）。";
-                    listener.onTool("video_frame", made.size() + " 帧");
-                    sb.append("画面已存入 frames/，**下一轮你会直接看到这 ").append(made.size())
-                      .append(" 张图**，据此描述内容。");
-                    return sb.toString();
-                } catch (Exception e) {
-                    return "取帧失败：" + e.getMessage()
-                            + "（系统解码器不支持这个容器时，可以先转成 mp4 或用 ffmpeg——注意手机版没装）";
-                }
             }
             if ("node".equals(name)) {
                 String errTools = Tools.ensure(ctx);
