@@ -1554,26 +1554,10 @@ public final class Agent {
         }
     }
     /** 把 MCP server 的工具映射进清单。连不上就跳过（失败即关闭）。 */
+    /** 把 MCP 服务器注册成能力包（工具清单、开关、闸门全部交给内核）。 */
     private void buildMcpTools() {
         if (!mode.allows("mcp.call")) return;
-        for (Mcp.Server s : Mcp.all(ctx)) {
-            if (!s.enabled) continue;
-            for (JSONObject t : Mcp.listTools(s)) {
-                String tname = t.optString("name");
-                if (tname.isEmpty()) continue;
-                String full = Mcp.toolName(s.name, tname);
-                if (mcpIndex.containsKey(full)) continue;
-                JSONObject schema = t.optJSONObject("inputSchema");
-                if (schema == null) {
-                    schema = new JSONObject();
-                    try { schema.put("type", "object"); schema.put("properties", new JSONObject()); } catch (Exception ignored) {}
-                }
-                try {
-                    tools.put(ToolCatalog.tool(full, "MCP[" + s.name + "] " + t.optString("description", tname), schema));
-                    mcpIndex.put(full, new String[]{s.name, tname});
-                } catch (Exception ignored) {}
-            }
-        }
+        PkgMcp.registerAll(ctx);
     }
     // ---------------- 智能体团队 / 开发者工具 ----------------
 
