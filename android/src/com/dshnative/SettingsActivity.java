@@ -1160,25 +1160,6 @@ public class SettingsActivity extends Activity {
                         }
                     });
             if (i < Plugin.BUILTINS.length - 1) divider(plugCard);
-        // 服务包（模型接入 / 会话存储 / 循环策略）也在这张卡里，和内置能力并排——
-        // 它们同样是"能关掉的能力"，不该另起一节。
-        try {
-            for (final Kernel.Pkg pk : Kernel.packages()) {
-                if (!Kernel.Pkg.KIND_SERVICE.equals(pk.kind)) continue;
-                divider(plugCard);
-                switchRow(plugCard, pk.name,
-                        "服务 · 关掉后相关能力降级（不是崩溃）",
-                        Kernel.isOn(this, pk),
-                        new CompoundButton.OnCheckedChangeListener() {
-                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                Kernel.setOn(SettingsActivity.this, pk.id, on);
-                                SettingsActivity.rebuildToolsQuietly();
-                                toast(on ? "已启用 · 立即生效" : "已停用 · 相关能力降级");
-                            }
-                        });
-            }
-        } catch (Throwable ignored) {}
-
         }
 
         // 目录缓存超过 10 分钟就悄悄刷一次：
