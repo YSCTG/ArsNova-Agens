@@ -180,6 +180,22 @@ public final class Kernel {
         }
     }
 
+    /** 读一个包的配置项（没设过就用声明里的默认值）。 */
+    public static String conf(Context c, String pkgId, String key) {
+        Pkg p = pkg(pkgId);
+        String def = "";
+        if (p != null) {
+            for (Conf cf : p.config) if (cf.key.equals(key)) { def = cf.def; break; }
+        }
+        return Prefs.get(c).getString("pkg_conf_" + pkgId + "_" + key, def);
+    }
+
+    /** 写一个包的配置项。 */
+    public static void setConf(Context c, String pkgId, String key, String value) {
+        Prefs.get(c).edit().putString("pkg_conf_" + pkgId + "_" + key,
+                value == null ? "" : value).apply();
+    }
+
     /** 按名字取一个服务；服务包被关掉时返回 null（调用方要显式处理）。 */
     public static Object service(Context c, String name) {
         for (Pkg p : packages()) {

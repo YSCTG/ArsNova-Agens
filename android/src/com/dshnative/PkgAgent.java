@@ -17,7 +17,9 @@ public final class PkgAgent {
 
     public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("agent", "智能体与工作流");
-        p.version = "1.1";
+        p.version = "1.2";
+        // 评审用哪几个模型——这是 agent 包自己的设置，不该是全局偏好
+        p.config.add(new Kernel.Conf("jury_models", "string", "评审用的模型（逗号分隔，留空 = 主模型 + reasoner）", ""));
         p.tools.add(new SkillTool());
         p.tools.add(new McpResources());
         p.tools.add(new McpRead());
@@ -301,7 +303,11 @@ public final class PkgAgent {
     /** 模型清单：参数优先，其次设置里的 jury_models，最后用主模型 + reasoner 兜底。 */
     private static java.util.List<String> juryModels(Kernel.Ctx ctx, String fromTool) {
         String raw = fromTool == null ? "" : fromTool.trim();
-        if (raw.isEmpty()) raw = Prefs.get(ctx.app()).getString("jury_models", "");
+        if (raw.isEmpty()) {
+            // 包配置优先；没设过就回落到旧的全局偏好（兼容老用户）
+            raw = Kernel.conf(ctx.app(), "agent", "jury_models");
+            if (raw == null || raw.trim().isEmpty()) raw = Prefs.get(ctx.app()).getString("jury_models", "");
+        }
         java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
         if (raw != null && !raw.trim().isEmpty()) {
             for (String part : raw.split(",")) {
