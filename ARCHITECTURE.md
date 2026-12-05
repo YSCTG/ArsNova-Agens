@@ -180,8 +180,11 @@ interface Rows { row(...); toggle(...); divider(); }
 
 可选包现在跑在 `:plugin` 独立进程里，主进程只留"名字 + 说明 + schema"，调用转发：
 
+可选包目前有两个：`goal`（目标）与 `schedule`（定时任务），各自一个独立 dex。
+加一个包 = 构建脚本的 `$optPkgs` 里加一行 + 启动处加一行 `HostedPkg.installAsync`。
+
 ```
-主进程：HostedPkg 注册 3 个工具（PkgTool 壳），call() → RemoteCtxBridge
+主进程：HostedPkg 注册该包的工具（PkgTool 壳），call() → RemoteCtxBridge
 插件进程：PluginHostService 收 MSG_PKG_LIST / MSG_PKG_CALL
         → 读 assets/pkgdex/goal.dex → DexClassLoader → 反射 install()
         → 用 RemoteCtx（app/workspace 真实，其余空动作）执行工具

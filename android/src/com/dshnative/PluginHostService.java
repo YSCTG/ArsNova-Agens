@@ -131,8 +131,19 @@ public class PluginHostService extends Service {
     private final java.util.Set<String> installed = new java.util.HashSet<>();
 
     /** 把可选能力包装进本进程（同一进程只装一次）。 */
+    /** 本次装载新注册的包（插件进程里可能装了好几个，清单必须按包过滤）。 */
+    private final java.util.List<Kernel.Pkg> justAdded = new java.util.ArrayList<>();
+
     private void ensurePkg(String assetDex, String cls) throws Exception {
-        if (installed.contains(cls)) return;
+        justAdded.clear();
+        if (installed.contains(cls)) {
+            // 已装过：同样要能列出这个包的工具，按类名反查
+            for (Kernel.Pkg p : Kernel.packages()) {
+                if (cls.endsWith(p.id) || cls.toLowerCase().contains(p.id)) justAdded.add(p);
+            }
+            return;
+        }
+        int before = Kernel.packages().size();
         File dir = new File(getFilesDir(), "pkgdex");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
@@ -153,12 +164,17 @@ public class PluginHostService extends Service {
                 null, PluginHostService.class.getClassLoader());
         cl.loadClass(cls).getMethod("install").invoke(null);
         installed.add(cls);
+        java.util.List<Kernel.Pkg> all = Kernel.packages();
+        for (int i = before; i < all.size(); i++) justAdded.add(all.get(i));
     }
 
     /** 本进程内核里的全部工具（只有被托管的那几个）。 */
     private String listTools() throws Exception {
         org.json.JSONArray arr = new org.json.JSONArray();
+        java.util.Set<String> mine = new java.util.HashSet<>();
+        for (Kernel.Pkg p : justAdded) for (Kernel.PkgTool t : p.tools) mine.add(t.name());
         for (Kernel.PkgTool t : Kernel.tools(this)) {
+            if (!mine.isEmpty() && !mine.contains(t.name())) continue;
             org.json.JSONObject o = new org.json.JSONObject();
             o.put("name", t.name());
             o.put("capability", t.capability());

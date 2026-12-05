@@ -55,8 +55,8 @@ final class Pkgs {
         // —— 智能体团队（team_spawn 之外的 9 个已搬） ——
         PkgTeam.install();
 
-        // —— 定时任务（实现已搬进包） ——
-        PkgSchedule.install();
+        // —— 定时任务：独立 dex，运行时按需装载（见 HostedPkg） ——
+        // PkgSchedule.install() 不在这里调用。
 
         // —— 开发工具（selfcheck / webui 已搬实现） ——
         PkgDev.install();

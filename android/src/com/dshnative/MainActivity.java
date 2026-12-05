@@ -1003,6 +1003,10 @@ Runtime rt = Runtime.getRuntime();
             if (Kernel.pkg("goal") == null || Kernel.isOn(this, Kernel.pkg("goal"))) {
                 HostedPkg.installAsync(this, "goal", "目标", "pkgdex/goal.dex", "com.dshnative.PkgGoal");
             }
+            if (Kernel.pkg("schedule") == null || Kernel.isOn(this, Kernel.pkg("schedule"))) {
+                HostedPkg.installAsync(this, "schedule", "定时任务",
+                        "pkgdex/schedule.dex", "com.dshnative.PkgSchedule");
+            }
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
