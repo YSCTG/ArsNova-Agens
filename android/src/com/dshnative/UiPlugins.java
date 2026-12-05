@@ -184,6 +184,23 @@ final class UiPlugins {
         return sb.toString();
     }
 
+    /** 校验签名：签名对象是 "dex 的 sha256 十六进制字符串"，算法 SHA256withECDSA。 */
+    static boolean verifySig(String dexSha256, String pubKeyB64, String sigB64) {
+        try {
+            byte[] key = android.util.Base64.decode(pubKeyB64, android.util.Base64.NO_WRAP);
+            byte[] sig = android.util.Base64.decode(sigB64, android.util.Base64.NO_WRAP);
+            java.security.PublicKey pk = java.security.KeyFactory.getInstance("EC")
+                    .generatePublic(new java.security.spec.X509EncodedKeySpec(key));
+            java.security.Signature s = java.security.Signature.getInstance("SHA256withECDSA");
+            s.initVerify(pk);
+            s.update(dexSha256.getBytes("UTF-8"));
+            return s.verify(sig);
+        } catch (Throwable e) {
+            android.util.Log.w("DSHUI", "验签异常：" + e);
+            return false;
+        }
+    }
+
     private static Loaded loadOne(Context c, File dir) throws Exception {
         File mf = new File(dir, "plugin.json");
         File dex = new File(dir, "classes.dex");
@@ -207,6 +224,27 @@ final class UiPlugins {
                         + got.substring(0, 8) + "…），拒绝加载");
                 return null;
             }
+        }
+
+        // 来源签名：签的是 dex 的 sha256。首装信任（TOFU），之后换 key 就拒绝。
+        String pub = m.optString("pubkey", "").trim();
+        String sig = m.optString("sig", "").trim();
+        if (!pub.isEmpty() && !sig.isEmpty()) {
+            if (!verifySig(sha256(dex), pub, sig)) {
+                android.util.Log.w("DSHUI", "插件 " + id + " 签名不匹配，拒绝加载");
+                return null;
+            }
+            String trusted = Prefs.get(c).getString("uiplug_key_" + id, "");
+            if (trusted.isEmpty()) {
+                Prefs.get(c).edit().putString("uiplug_key_" + id, pub).apply();
+                android.util.Log.i("DSHUI", "插件 " + id + " 首次安装，信任其签名 key");
+            } else if (!trusted.equals(pub)) {
+                android.util.Log.w("DSHUI", "插件 " + id + " 换了签名 key（已信任 "
+                        + trusted.substring(0, Math.min(12, trusted.length())) + "…），拒绝加载");
+                return null;
+            }
+        } else {
+            android.util.Log.w("DSHUI", "插件 " + id + " 未签名（可安装，但来源不可验证）");
         }
 
         File optDir = new File(c.getCodeCacheDir(), "uiplug");

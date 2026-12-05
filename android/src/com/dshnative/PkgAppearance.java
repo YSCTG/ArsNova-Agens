@@ -42,6 +42,9 @@ final class PkgAppearance {
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
+        public int bubbleRadiusDp() { return 2; }
+        public int bubblePadXDp() { return 14; }
+        public int bubblePadYDp() { return 10; }
         public int labelPrimary() { return 0xFF1B1B1C; }
         public int labelSecondary() { return 0xFF5C5C60; }
         public int labelTertiary() { return 0xFF8A8A8E; }
@@ -98,5 +101,8 @@ final class PkgAppearance {
         public int labelSecondary() { return 0xFF5C5C60; }
         public int labelTertiary() { return 0xFF8A8A8E; }
         public int labelCaption() { return 0xFFA9A9AD; }
+        public int bubbleRadiusDp() { return 2; }
+        public int bubblePadXDp() { return 14; }
+        public int bubblePadYDp() { return 10; }
     }
 }
