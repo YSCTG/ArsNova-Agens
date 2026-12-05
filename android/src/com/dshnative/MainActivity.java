@@ -600,6 +600,20 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 聊天外壳包：用户气泡由服务产出
+                                try {
+                                    Object chatSvc = Kernel.service(MainActivity.this, "chat");
+                                    android.view.View bub = PkgChat.of(MainActivity.this)
+                                            .userBubble(MainActivity.this, "自检气泡", "12:00");
+                                    int kids = bub instanceof android.view.ViewGroup
+                                            ? ((android.view.ViewGroup) bub).getChildCount() : -1;
+                                    writeTestLog("chat ui   -> svc=" + (chatSvc != null)
+                                            + " view=" + bub.getClass().getSimpleName()
+                                            + " 子视图 " + kids + " 个（应 2：气泡行 + 元信息行）");
+                                } catch (Throwable e) {
+                                    writeTestLog("chat ui err=" + e);
+                                }
+
                                 // MCP 端到端：加一个本地 server，看它能不能变成包
                                 try {
                                     Mcp.add(MainActivity.this, "testmcp", "http://127.0.0.1:39251/mcp");
@@ -917,6 +931,7 @@ Runtime rt = Runtime.getRuntime();
             PkgMcp.installSection(this);
             PkgAbout.install(this);
             PkgMode.install(this);
+            PkgChat.install(this);
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
@@ -1736,66 +1751,8 @@ Runtime rt = Runtime.getRuntime();
 
     /** 用户消息：右对齐气泡，和桌面版一致（浅蓝底，不是自己的头像）。 */
     private void addUserBubble(String text) {
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int maxW = (int) (screenW * 0.86f) - dp(40);
-
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.HORIZONTAL);
-        row.setGravity(Gravity.END);
-
-        TextView bubble = new TextView(this);
-        bubble.setText(text);
-        bubble.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        // 用户消息＝反白墨块：在满屏纸色里，这是一次明确的"我说了"
-        bubble.setTextColor(Skin.PAPER);
-        bubble.setLineSpacing(dp(5), 1f);
-        android.graphics.drawable.GradientDrawable ub = new android.graphics.drawable.GradientDrawable();
-        ub.setColor(Skin.INK);
-        Ui ui = PkgAppearance.of(this);   // 形状参数来自外观服务
-        ub.setCornerRadius(dp(ui.bubbleRadiusDp()));
-        bubble.setBackground(ub);
-        bubble.setPadding(dp(ui.bubblePadXDp()), dp(ui.bubblePadYDp()),
-                dp(ui.bubblePadXDp()), dp(ui.bubblePadYDp()));
-        bubble.setTextIsSelectable(true);
-        // 用 setMaxWidth 而不是事后改 LayoutParams：后者不会触发重新测量，文字会被裁掉
-        bubble.setMaxWidth(maxW);
-
-        row.addView(bubble, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-        row.setTag("user");
-        addView(row);
-
-        // 气泡下面右侧一行小字：时间 + 复制（桌面版就是这样排的）
-        LinearLayout meta = new LinearLayout(this);
-        meta.setOrientation(LinearLayout.HORIZONTAL);
-        meta.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
-        LinearLayout.LayoutParams metaLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        metaLp.topMargin = dp(4);
-
-        TextView time = new TextView(this);
-        time.setText(nowLabel());
-        time.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        time.setTextColor(getColor(R.color.label_caption));
-        meta.addView(time);
-
-        TextView copy = new TextView(this);
-        copy.setText("⧉");
-        copy.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        copy.setTextColor(getColor(R.color.label_caption));
-        LinearLayout.LayoutParams copyLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        copyLp.leftMargin = dp(10);
-        meta.addView(copy, copyLp);
-        copy.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                android.content.ClipboardManager cm =
-                        (android.content.ClipboardManager) getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("text", text));
-                toast("已复制");
-            }
-        });
-        addView(meta);
+        // 外观由 chat 包提供：宿主只说"来一条用户消息"，怎么画由包决定
+        addView(PkgChat.of(this).userBubble(this, text, nowLabel()));
     }
 
     /** 桌面版那行「11月23日 23:59」。 */
