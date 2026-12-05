@@ -28,12 +28,8 @@ final class Pkgs {
         Kernel.register(core);
         Kernel.declare("core", "ask_user", "todo", "notify");
 
-        // —— 文件 ——
-        Kernel.Pkg fs = new Kernel.Pkg("fs", "文件");
-        fs.version = "1.0";
-        Kernel.register(fs);
-        Kernel.declare("fs", "fs_read", "fs_write", "fs_edit", "fs_list", "fs_glob",
-                "fs_grep", "clip_read", "clip_write");
+        // —— 文件（实现已搬进包） ——
+        PkgFs.install();
 
         // —— 命令行与运行时 ——
         Kernel.Pkg shell = new Kernel.Pkg("shell", "命令行与运行时");

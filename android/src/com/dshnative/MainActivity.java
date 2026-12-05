@@ -529,6 +529,9 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public android.content.Context app() { return MainActivity.this; }
                                     @Override public java.io.File workspace() { return dir; }
                                     @Override public void onTool(String n, String d) {}
+                                    @Override public boolean gate(String cap, String target) { return true; }
+                                    @Override public String denied(String cap) { return "denied:" + cap; }
+                                    @Override public void onMessage(String text) {}
                                     @Override public void attachImage(java.io.File f) {}
                                 };
                                 java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
@@ -557,6 +560,21 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 writeTestLog("shell off -> tools " + before + " -> " + after + "  sh=" + blocked);
                                 Kernel.setOn(MainActivity.this, "shell", true);
                                 writeTestLog("shell on  -> tools " + ToolCatalog.count(MainActivity.this));
+
+                                // fs 包：实现已搬进包，这里直接走内核调用验证
+                                org.json.JSONObject fw = new org.json.JSONObject();
+                                fw.put("path", "kernel-fs-test.txt");
+                                fw.put("content", "从内核写入\n第二行");
+                                writeTestLog("fs_write -> " + Kernel.call("fs_write", fw, kc));
+                                org.json.JSONObject fr = new org.json.JSONObject();
+                                fr.put("path", "kernel-fs-test.txt");
+                                String rr = Kernel.call("fs_read", fr, kc);
+                                writeTestLog("fs_read  -> " + (rr == null ? "null"
+                                        : rr.replace("\n", " | ").substring(0, Math.min(40, rr.length()))));
+                                org.json.JSONObject g = new org.json.JSONObject();
+                                g.put("pattern", "*.txt");
+                                String gr = Kernel.call("fs_glob", g, kc);
+                                writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
                             } catch (Throwable e) {
                                 writeTestLog("kernel test error=" + e);
                             }
