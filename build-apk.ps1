@@ -118,34 +118,45 @@ $Jar = Join-Path $Jdk.FullName "bin\jar.exe"
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
 # ---- 4b. 可选包 dex（不属于主 dex） ----
-# PkgGoal 从主 dex 里剔除，单独打成 assets/pkgdex/goal.dex：
-# 关掉这个包时它根本不会被加载，类也不在进程里。
+# 每个包单独一个 dex：assets/pkgdex/<名字>.dex。
+# 关掉这个包时它不会被加载；装在独立进程里跑，关掉后进程可被回收。
 $pkgDex = Join-Path $Out "pkgdex"
 New-Item -ItemType Directory -Force -Path $pkgDex | Out-Null
-$optSrc = Join-Path $Out "optpkg"
-New-Item -ItemType Directory -Force -Path $optSrc | Out-Null
-$optPkgDir = Join-Path $optSrc "com\dshnative"
-New-Item -ItemType Directory -Force -Path $optPkgDir | Out-Null
-$moved = @()
-foreach ($f in (Get-ChildItem $Cls -Recurse -Filter "PkgGoal*.class")) {
-    $dest = Join-Path $optPkgDir $f.Name
-    Move-Item $f.FullName $dest -Force
-    $moved += $dest
-}
-if ($moved.Count -gt 0) {
-    # 主 dex 必须在剔除之后再打 jar，所以这里重打一次 classes.jar
+# 要拆成独立 dex 的包（加一项就多一个可选包）
+$optPkgs = @(
+    @{ Name = "PkgGoal";     Dex = "goal" },
+    @{ Name = "PkgSchedule"; Dex = "schedule" }
+)
+foreach ($pk in $optPkgs) {
+    $optSrc = Join-Path $Out ("optpkg_" + $pk.Dex)
+    $optPkgDir = Join-Path $optSrc "com\dshnative"
+    New-Item -ItemType Directory -Force -Path $optPkgDir | Out-Null
+    $tmpOut = Join-Path $Out ("optout_" + $pk.Dex)
+    New-Item -ItemType Directory -Force -Path $tmpOut | Out-Null
+
+    $moved = @()
+    foreach ($f in (Get-ChildItem $Cls -Recurse -Filter ($pk.Name + "*.class"))) {
+        $dest = Join-Path $optPkgDir $f.Name
+        Move-Item $f.FullName $dest -Force
+        $moved += $dest
+    }
+    if ($moved.Count -eq 0) { continue }
+
+    # 主 dex 必须在剔除之后重打
     & $Jar cf $clsJar -C $Cls .
     & $D8 --lib $AndroidJar --min-api $MinSdk --output $Dex $clsJar @LibsJars 2>&1 |
         Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
     if ($LASTEXITCODE -ne 0) { throw "d8 (main, minus optional) failed" }
 
-    $optJar = Join-Path $Out "optpkg.jar"
+    $optJar = Join-Path $Out ("optpkg_" + $pk.Dex + ".jar")
     & $Jar cf $optJar -C $optSrc .
-    & $D8 --lib $AndroidJar --min-api $MinSdk --classpath $clsJar --output $pkgDex $optJar 2>&1 |
+    & $D8 --lib $AndroidJar --min-api $MinSdk --classpath $clsJar --output $tmpOut $optJar 2>&1 |
         Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
-    if ($LASTEXITCODE -ne 0) { throw "d8 (optional package) failed" }
-    Write-Host "   + assets/pkgdex/goal.dex ($([math]::Round((Get-Item (Join-Path $pkgDex 'classes.dex')).Length/1KB,0)) KB)"
+    if ($LASTEXITCODE -ne 0) { throw ("d8 optional " + $pk.Dex + " failed") }
+    Move-Item (Join-Path $tmpOut "classes.dex") (Join-Path $pkgDex ($pk.Dex + ".dex")) -Force
+    Write-Host ("   + assets/pkgdex/" + $pk.Dex + ".dex")
 }
+
 
 # ---- 5. package ----
 Write-Host "[6/7] package"
@@ -206,12 +217,13 @@ if (Test-Path $nativeDir) {
     }
 }
 # 可选包 dex 作为 assets 塞进包（不走 aapt2，避免构建顺序依赖）
-if (Test-Path (Join-Path $pkgDex "classes.dex")) {
-    $e = $zip.GetEntry("assets/pkgdex/goal.dex"); if ($e) { $e.Delete() }
+foreach ($p in (Get-ChildItem $pkgDex -Filter "*.dex" -ErrorAction SilentlyContinue)) {
+    $entry = "assets/pkgdex/" + $p.Name
+    $e = $zip.GetEntry($entry); if ($e) { $e.Delete() }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
-        $zip, (Join-Path $pkgDex "classes.dex"), "assets/pkgdex/goal.dex",
+        $zip, $p.FullName, $entry,
         [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
-    Write-Host "   + assets/pkgdex/goal.dex"
+    Write-Host "   + $entry"
 }
 $zip.Dispose()
 
