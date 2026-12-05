@@ -348,6 +348,11 @@ public final class Agent {
             @Override public android.content.Context app() { return ctx; }
             @Override public File workspace() { return Ws.active(ctx); }
             @Override public void onTool(String n, String d) { listener.onTool(n, d); }
+            @Override public boolean gate(String cap, String target) { return Agent.this.gate(cap, target); }
+            @Override public String denied(String cap) { return Agent.this.denied(cap); }
+            @Override public void onMessage(String text) {
+                try { listener.onAssistant(text); } catch (Throwable ignored) {}
+            }
             @Override public void attachImage(File f) { pendingShots.add(f.getAbsolutePath()); }
         };
     }
@@ -1285,17 +1290,9 @@ public final class Agent {
                 }
                 return "错误：action 只能是 status / connect / pair / shell";
             }
-            if ("fs_list".equals(name)) return fsList(a.optString("path", ""));
-            if ("fs_read".equals(name)) return fsRead(a.optString("path", ""), a.optInt("offset", 1), a.optInt("limit", READ_LIMIT));
-            if ("fs_glob".equals(name)) return fsGlob(a.optString("pattern", ""), a.optString("path", ""));
-            if ("fs_grep".equals(name)) return fsGrep(a.optString("pattern", ""), a.optString("path", ""), a.optString("include", ""));
-            if ("fs_write".equals(name)) return fsWrite(a.optString("path", ""), a.optString("content", ""));
-            if ("fs_edit".equals(name)) return fsEdit(a.optString("path", ""), a.optString("old", ""), a.optString("new", ""));
             if ("net_fetch".equals(name)) return netFetch(a.optString("url", ""));
             if ("app_list".equals(name)) return appList(a.optString("query", ""));
             if ("app_launch".equals(name)) return appLaunch(a.optString("package", ""));
-            if ("clip_read".equals(name)) return clipRead();
-            if ("clip_write".equals(name)) return clipWrite(a.optString("text", ""));
             if ("notify".equals(name)) return notifyUser(a.optString("title", "DSH Native"), a.optString("body", ""));
             if ("app_new".equals(name)) {
                 String nm = a.optString("name", "myapp");
@@ -2216,24 +2213,6 @@ public final class Agent {
         }
     }
 
-    private String fsEdit(String path, String oldText, String newText) {
-        File f = resolve(path);
-        if (oldText == null || oldText.isEmpty()) return "错误：old 不能为空";
-        if (!f.isFile()) return "错误：不是文件：" + f.getAbsolutePath();
-        if (!gate("fs.write", "edit " + f.getAbsolutePath())) return denied("fs.write");
-        listener.onTool("fs_edit", f.getAbsolutePath());
-        try {
-            String content = readText(f);
-            int at = content.indexOf(oldText);
-            if (at < 0) return "错误：文件里找不到这段原文，未做修改。先用 fs_read 确认。";
-            String updated = content.substring(0, at) + newText + content.substring(at + oldText.length());
-            boolean more = updated.indexOf(oldText, at + newText.length()) >= 0;
-            writeText(f, updated);
-            return "已替换 1 处" + (more ? "（还有相同原文未动）" : "") + "，文件现在 " + updated.length() + " 字符。";
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-    }
 
     private String netFetch(String url) {
         if (url == null || url.isEmpty()) return "错误：空 URL";
@@ -2264,14 +2243,6 @@ public final class Agent {
         }
     }
 
-    private static String readText(File f) throws Exception {
-        BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-        StringBuilder sb = new StringBuilder();
-        String line; boolean first = true;
-        while ((line = r.readLine()) != null) { if (!first) sb.append('\n'); sb.append(line); first = false; }
-        r.close();
-        return sb.toString();
-    }
 
     private static String readText(InputStream in) throws Exception {
         if (in == null) return "";
@@ -2283,131 +2254,13 @@ public final class Agent {
         return sb.toString();
     }
 
-    private static void writeText(File f, String s) throws Exception {
-        File parent = f.getParentFile();
-        if (parent != null && !parent.isDirectory()) parent.mkdirs();
-        FileOutputStream os = new FileOutputStream(f);
-        os.write(s.getBytes(StandardCharsets.UTF_8));
-        os.flush();
-        os.close();
-    }
 
     // ---------------- 查找：glob / grep ----------------
 
-    private static java.util.regex.Pattern globToRegex(String glob) {
-        StringBuilder sb = new StringBuilder();
-        for (int i = 0; i < glob.length(); i++) {
-            char c = glob.charAt(i);
-            if (c == '*') {
-                if (i + 1 < glob.length() && glob.charAt(i + 1) == '*') {
-                    i++;
-                    // **/ 要能匹配"零层目录"：**/*.txt 应当匹配根目录下的 a.txt
-                    if (i + 1 < glob.length() && glob.charAt(i + 1) == '/') {
-                        sb.append("(?:.*/)?");
-                        i++;
-                    } else {
-                        sb.append(".*");
-                    }
-                } else {
-                    sb.append("[^/]*");
-                }
-            } else if (c == '?') {
-                sb.append("[^/]");
-            } else if (".()+|^$@%{}[]".indexOf(c) >= 0) {
-                sb.append('\\').append(c);
-            } else {
-                sb.append(c);
-            }
-        }
-        return java.util.regex.Pattern.compile(sb.toString());
-    }
 
-    private static void walkFiles(File dir, java.util.List<File> out, int cap) {
-        if (out.size() >= cap) return;
-        File[] kids = dir.listFiles();
-        if (kids == null) return;
-        for (File f : kids) {
-            if (out.size() >= cap) return;
-            if (f.isDirectory()) walkFiles(f, out, cap);
-            else if (f.isFile()) out.add(f);
-        }
-    }
 
-    private static String rel(File base, File f) {
-        try {
-            return base.toURI().relativize(f.toURI()).getPath();
-        } catch (Exception e) {
-            return f.getName();
-        }
-    }
 
-    private String fsGlob(String pattern, String path) {
-        if (pattern == null || pattern.isEmpty()) return "错误：空 pattern";
-        File base = resolve(path == null || path.isEmpty() ? "." : path);
-        if (!base.isDirectory()) return "错误：不是目录：" + base.getAbsolutePath();
-        if (!gate("fs.read", "glob " + pattern)) return denied("fs.read");
-        listener.onTool("fs_glob", pattern);
 
-        java.util.regex.Pattern re = globToRegex(pattern);
-        java.util.List<File> all = new java.util.ArrayList<>();
-        walkFiles(base, all, 5000);
-
-        StringBuilder sb = new StringBuilder();
-        int n = 0;
-        for (File f : all) {
-            String r = rel(base, f);
-            if (!re.matcher(r).matches() && !re.matcher(f.getName()).matches()) continue;
-            n++;
-            if (n <= 200) sb.append(r).append("  ").append(f.length()).append("B\n");
-        }
-        if (n == 0) return "没有匹配 " + pattern + "（扫了 " + all.size() + " 个文件）";
-        return "匹配 " + n + " 个" + (n > 200 ? "（只列前 200）" : "") + "：\n" + sb;
-    }
-
-    private String fsGrep(String pattern, String path, String include) {
-        if (pattern == null || pattern.isEmpty()) return "错误：空正则";
-        File base = resolve(path == null || path.isEmpty() ? "." : path);
-        if (!base.isDirectory()) return "错误：不是目录：" + base.getAbsolutePath();
-        if (!gate("fs.read", "grep " + pattern)) return denied("fs.read");
-        listener.onTool("fs_grep", pattern);
-
-        java.util.regex.Pattern re;
-        try {
-            re = java.util.regex.Pattern.compile(pattern);
-        } catch (Exception e) {
-            return "错误：正则不合法：" + e.getMessage();
-        }
-        java.util.regex.Pattern inc = (include == null || include.isEmpty())
-                ? null : globToRegex(include);
-
-        java.util.List<File> all = new java.util.ArrayList<>();
-        walkFiles(base, all, 5000);
-
-        StringBuilder sb = new StringBuilder();
-        int hits = 0;
-        for (File f : all) {
-            if (hits >= 100) break;
-            if (inc != null && !inc.matcher(f.getName()).matches() && !inc.matcher(rel(base, f)).matches()) continue;
-            if (f.length() > 512 * 1024) continue;      // 大文件跳过，别把上下文撑爆
-            try {
-                BufferedReader r = new BufferedReader(
-                        new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-                String line;
-                int no = 0;
-                while ((line = r.readLine()) != null) {
-                    no++;
-                    if (!re.matcher(line).find()) continue;
-                    String t = line.length() > 160 ? line.substring(0, 160) + "…" : line;
-                    sb.append(rel(base, f)).append(':').append(no).append(": ").append(t).append('\n');
-                    hits++;
-                    if (hits >= 100) break;
-                }
-                r.close();
-            } catch (Exception ignored) {}
-        }
-        if (hits == 0) return "没有匹配（扫了 " + all.size() + " 个文件）";
-        return hits + " 处命中" + (hits >= 100 ? "（上限 100）" : "") + "：\n" + sb;
-    }
     // ---------------- 网页搜索 / 子智能体 / 循环 ----------------
 
     /** 搜索源按可达性排序：国内 cn.bing 最稳，其次 bing，最后 duckduckgo。 */
@@ -2794,87 +2647,8 @@ public final class Agent {
         return f.isAbsolute() ? f : new File(workspace, path);
     }
 
-    private String fsList(String path) {
-        File dir = resolve(path == null || path.isEmpty() ? "." : path);
-        if (!gate("fs.read", "list " + dir.getAbsolutePath())) return denied("fs.read");
-        listener.onTool("fs_list", dir.getAbsolutePath());
-        File[] list = dir.listFiles();
-        if (list == null) return "错误：不是目录或不可读：" + dir.getAbsolutePath();
-        Arrays.sort(list, new Comparator<File>() {
-            @Override public int compare(File x, File y) { return x.getName().compareToIgnoreCase(y.getName()); }
-        });
-        StringBuilder sb = new StringBuilder();
-        sb.append(dir.getAbsolutePath()).append("  (").append(list.length).append(" 项)\n");
-        int n = 0;
-        for (File f : list) {
-            if (n++ >= 200) { sb.append("… 已截断，共 ").append(list.length).append(" 项\n"); break; }
-            sb.append(f.isDirectory() ? "d " : "- ").append(f.getName());
-            if (f.isFile()) sb.append("  ").append(f.length()).append("B");
-            sb.append('\n');
-        }
-        return sb.toString();
-    }
 
-    private String fsRead(String path, int offset, int limit) {
-        File f = resolve(path);
-        if (!gate("fs.read", "read " + f.getAbsolutePath())) return denied("fs.read");
-        listener.onTool("fs_read", f.getAbsolutePath() + " @" + offset);
-        if (!f.isFile()) return "错误：不是文件：" + f.getAbsolutePath();
-        if (offset < 1) offset = 1;
-        if (limit <= 0 || limit > 2000) limit = READ_LIMIT;
-        StringBuilder sb = new StringBuilder();
-        long consumed = 0;
-        int lineNo = 0, emitted = 0;
-        try {
-            BufferedReader r = new BufferedReader(
-                    new InputStreamReader(new FileInputStream(f), StandardCharsets.UTF_8));
-            String line;
-            while ((line = r.readLine()) != null) {
-                lineNo++;
-                if (lineNo < offset) continue;
-                if (emitted >= limit) break;
-                consumed += line.length() + 1;
-                if (consumed > READ_MAX_BYTES) { sb.append("… 已达单次上限，请用 offset ").append(lineNo).append(" 继续\n"); break; }
-                // 单行太长（压缩过的 JS/JSON 常见）时截断这一行：
-                // 整行进上下文等于一次把预算烧光，而且对模型也没用。
-                if (line.length() > 2000) {
-                    sb.append(lineNo).append('\t').append(line, 0, 2000)
-                      .append("…（本行共 ").append(line.length()).append(" 字符，已截断）\n");
-                } else {
-                    sb.append(lineNo).append('\t').append(line).append('\n');
-                }
-                emitted++;
-            }
-            r.close();
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-        if (emitted == 0) return "（偏移 " + offset + " 之后没有内容，文件共 " + lineNo + " 行）";
-        if (lineNo > offset + emitted - 1) {
-            sb.append("…（文件共 ").append(lineNo).append(" 行，还有 ")
-              .append(lineNo - (offset + emitted - 1)).append(" 行未读，用 offset ")
-              .append(offset + emitted).append(" 继续）\n");
-        }
-        return sb.toString();
-    }
 
-    private String fsWrite(String path, String content) {
-        File f = resolve(path);
-        int bytes = content.getBytes(StandardCharsets.UTF_8).length;
-        if (!gate("fs.write", f.getAbsolutePath() + "  (" + bytes + " 字节)")) return denied("fs.write");
-        listener.onTool("fs_write", f.getAbsolutePath());
-        try {
-            File parent = f.getParentFile();
-            if (parent != null && !parent.isDirectory()) parent.mkdirs();
-            FileOutputStream os = new FileOutputStream(f);
-            os.write(content.getBytes(StandardCharsets.UTF_8));
-            os.flush();
-            os.close();
-            return "已写入 " + f.getAbsolutePath() + "（" + bytes + " 字节）";
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-    }
 
     private String appList(String query) {
         if (!gate("app.list", "query=" + query)) return denied("app.list");
@@ -2912,32 +2686,7 @@ public final class Agent {
         }
     }
 
-    private String clipRead() {
-        if (!gate("clip.read", "read")) return denied("clip.read");
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null || !cm.hasPrimaryClip()) return "（剪贴板为空）";
-            ClipData d = cm.getPrimaryClip();
-            if (d == null || d.getItemCount() == 0) return "（剪贴板为空）";
-            CharSequence cs = d.getItemAt(0).coerceToText(ctx);
-            String s = cs == null ? "" : cs.toString();
-            return s.isEmpty() ? "（剪贴板里没有文字）" : s;
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-    }
 
-    private String clipWrite(String text) {
-        if (!gate("clip.write", text.length() + " 字")) return denied("clip.write");
-        try {
-            ClipboardManager cm = (ClipboardManager) ctx.getSystemService(Context.CLIPBOARD_SERVICE);
-            if (cm == null) return "错误：没有剪贴板服务";
-            cm.setPrimaryClip(ClipData.newPlainText("DSH Native", text));
-            return "已写入剪贴板（" + text.length() + " 字）";
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-    }
 
     private String notifyUser(String title, String body) {
         if (!gate("notify", title)) return denied("notify");
@@ -3071,6 +2820,17 @@ public final class Agent {
         String body = r.out == null ? "" : r.out;
         if (body.length() > 24000) body = body.substring(0, 24000) + "\n…已截断";
         return "exit=" + r.code + "  (" + r.ms + "ms)\n" + body;
+    }
+
+
+    /** 读整个文件为文本（其它工具仍在用；文件包里有同名的一份）。 */
+    private static String readText(File f) throws Exception {
+        return new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8");
+    }
+
+    /** 整体覆盖写文本。 */
+    private static void writeText(File f, String s) throws Exception {
+        java.nio.file.Files.write(f.toPath(), s.getBytes("UTF-8"));
     }
 
     private String denied(String cap) {

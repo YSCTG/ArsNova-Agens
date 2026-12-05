@@ -34,6 +34,12 @@ public final class Kernel {
         File workspace();
         /** 通知界面"正在调用某工具"。 */
         void onTool(String name, String detail);
+        /** 过策略闸门（必要时弹确认）。 */
+        boolean gate(String cap, String target);
+        /** 被拒绝时给模型看的那句话。 */
+        String denied(String cap);
+        /** 往对话里追加一条助手消息（少数工具要报告进度）。 */
+        void onMessage(String text);
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }
