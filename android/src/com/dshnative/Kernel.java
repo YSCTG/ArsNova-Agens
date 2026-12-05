@@ -151,7 +151,7 @@ public final class Kernel {
         void status(String label, String sub, boolean ok, android.view.View.OnClickListener click);
 
         /** 一个可展开的多字段表单：包给字段，编辑与保存由宿主负责。 */
-        void form(String title, java.util.List<Field> fields, String openLabel, OnFormSave onSave);
+        void form(String label, String sub, String title, java.util.List<Field> fields, OnFormSave onSave);
     }
 
     /** 表单字段（给 form 用）。 */

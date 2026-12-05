@@ -91,8 +91,12 @@ final class UiPlugins {
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             writeOut(new File(dir, "classes.dex"), zf.getInputStream(zf.getEntry(dexPath)));
+            // 记下 dex 指纹：以后被替换就能发现
+            File dexFile = new File(dir, "classes.dex");
+            JSONObject withHash = new JSONObject(json);
+            withHash.put("sha256", sha256(dexFile));
             java.io.FileOutputStream fo = new java.io.FileOutputStream(new File(dir, "plugin.json"));
-            fo.write(json.getBytes("UTF-8"));
+            fo.write(withHash.toString().getBytes("UTF-8"));
             fo.close();
 
             // 立刻试加载一次：坏的插件不该"装上了但点开报错"
@@ -167,6 +171,19 @@ final class UiPlugins {
         return out;
     }
 
+    /** 文件的 sha256（十六进制小写）。 */
+    static String sha256(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+        in.close();
+        StringBuilder sb = new StringBuilder();
+        for (byte b : md.digest()) sb.append(String.format("%02x", b));
+        return sb.toString();
+    }
+
     private static Loaded loadOne(Context c, File dir) throws Exception {
         File mf = new File(dir, "plugin.json");
         File dex = new File(dir, "classes.dex");
@@ -178,6 +195,18 @@ final class UiPlugins {
         if (id.isEmpty() || cls.isEmpty()) {
             android.util.Log.w("DSHUI", "插件 " + dir.getName() + " 缺 id 或 class");
             return null;
+        }
+
+        // 指纹校验：plugin.json 里带 sha256 就核对，防止装上之后被替换
+        String want = m.optString("sha256", "").trim();
+        if (!want.isEmpty()) {
+            String got = sha256(dex);
+            if (!want.equalsIgnoreCase(got)) {
+                android.util.Log.w("DSHUI", "插件 " + id + " 的 dex 指纹不匹配（期望 "
+                        + want.substring(0, Math.min(8, want.length())) + "…，实际 "
+                        + got.substring(0, 8) + "…），拒绝加载");
+                return null;
+            }
         }
 
         File optDir = new File(c.getCodeCacheDir(), "uiplug");

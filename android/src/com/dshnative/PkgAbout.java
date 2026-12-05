@@ -54,8 +54,8 @@ final class PkgAbout {
             List<Kernel.Field> gh = new ArrayList<>();
             gh.add(new Kernel.Field("github_token", "ghp_… 或 github_pat_…",
                     sp.getString("github_token", ""), true));
-            r.form("GitHub token", gh,
-                    hasGh ? "GitHub token：已配置" : "GitHub token：未配置",
+            r.form(hasGh ? "GitHub token：已配置" : "GitHub token：未配置",
+                    "给 gh / git 用（GH_TOKEN），PR 类技能靠它", "GitHub token", gh,
                     new Kernel.OnFormSave() {
                         @Override public void save(Map<String, String> v) {
                             sp.edit().putString("github_token", v.get("github_token")).apply();
@@ -65,7 +65,8 @@ final class PkgAbout {
             // API key：一个字段（打码由宿主按 secret 处理）
             List<Kernel.Field> key = new ArrayList<>();
             key.add(new Kernel.Field("api_key", "sk-…", Secret.get(sp), true));
-            r.form("换 API key", key, "换 API key", new Kernel.OnFormSave() {
+            r.form("换 API key", "改完直接生效，不用重开 App", "换 API key", key,
+                    new Kernel.OnFormSave() {
                 @Override public void save(Map<String, String> v) {
                     String k = v.get("api_key");
                     if (k == null || k.trim().isEmpty()) return;

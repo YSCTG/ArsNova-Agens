@@ -1356,10 +1356,11 @@ public class SettingsActivity extends Activity {
                         envRow(c2, ok, label, sub, click);
                         first[0] = false;
                     }
-                    @Override public void form(String title, final java.util.List<Kernel.Field> fields,
-                                               String openLabel, final Kernel.OnFormSave onSave) {
+                    @Override public void form(String label, String sub, final String title,
+                                               final java.util.List<Kernel.Field> fields,
+                                               final Kernel.OnFormSave onSave) {
                         if (!first[0]) SettingsActivity.this.divider(c2);
-                        actionRow(c2, openLabel, title, new View.OnClickListener() {
+                        actionRow(c2, label, sub, new View.OnClickListener() {
                             @Override public void onClick(View v) {
                                 LinearLayout box = new LinearLayout(SettingsActivity.this);
                                 box.setOrientation(LinearLayout.VERTICAL);
