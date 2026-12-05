@@ -1131,19 +1131,21 @@ public class SettingsActivity extends Activity {
         content.addView(Skin.header(this, "设置", "SETTINGS · PREFERENCES"));
 
         // 模式
-        section("模式");
-        LinearLayout modeCard = card();
-        final Mode cur = Mode.byId(getSharedPreferences("dshnative", MODE_PRIVATE).getString("mode", "standard"));
-        actionRow(modeCard, "✓  " + cur.label, "当前模式 · " + cur.hint, null);
-        for (Mode m : Mode.ALL) {
-            if (m.id.equals(cur.id)) continue;
-            divider(modeCard);
-            actionRow(modeCard, m.label, m.hint, new View.OnClickListener() {
-                @Override public void onClick(View v) { setMode(m); }
-            });
+        // 包贡献的小节，按 order 排序；插件列表（order 20）夹在中间
+        java.util.List<Kernel.SettingsSection> pkgSecs = new java.util.ArrayList<>();
+        for (Kernel.Pkg pk : Kernel.packages()) {
+            if (Kernel.isOn(this, pk)) pkgSecs.addAll(pk.sections);
+        }
+        java.util.Collections.sort(pkgSecs, new java.util.Comparator<Kernel.SettingsSection>() {
+            @Override public int compare(Kernel.SettingsSection a, Kernel.SettingsSection b) {
+                return a.order() - b.order();
+            }
+        });
+        for (Kernel.SettingsSection sec : pkgSecs) {
+            if (sec.order() >= 20) continue;
+            renderPkgSection(sec);
         }
 
-        // 插件（内置）
         section("插件");
         LinearLayout plugCard = card();
         // 内置能力列表来自内核里"声明了 label 的包"：
@@ -1235,6 +1237,9 @@ public class SettingsActivity extends Activity {
         } else {
             for (int i = 0; i < ds.size(); i++) {
                 final Plugin p = ds.get(i);
+                // 已经作为内核包出现在上面的「插件」列表里了，别再重复一行
+                Kernel.Pkg kp0 = Kernel.pkg("dshp:" + p.id);
+                if (kp0 != null && kp0.label != null) continue;
                 LinearLayout row = switchRow(dshpCard, p.name, p.id + " · " + p.summary(),
                         Plugin.isOn(this, "dshp:" + p.id),
                         new CompoundButton.OnCheckedChangeListener() {
@@ -1281,38 +1286,6 @@ public class SettingsActivity extends Activity {
         });
 
         // Python 包索引（给 py_install 装依赖用）
-        section("Python 包索引");
-        LinearLayout indexCard = card();
-        String idxNow = getSharedPreferences("dshnative", MODE_PRIVATE)
-                .getString("py_index", PyDeps.DEFAULT_INDEX);
-        actionRow(indexCard, idxNow, "py_install 从这里找纯 Python 轮子（点按更换）",
-                new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        final String[][] choices = {
-                                {"PyPI（官方）", PyDeps.DEFAULT_INDEX},
-                                {"清华镜像", "https://pypi.tuna.tsinghua.edu.cn/simple"},
-                                {"阿里云镜像", "https://mirrors.aliyun.com/pypi/simple"},
-                                {"恢复默认", PyDeps.DEFAULT_INDEX},
-                        };
-                        String[] labels = new String[choices.length];
-                        for (int i = 0; i < choices.length; i++) labels[i] = choices[i][0];
-                        android.content.DialogInterface.OnClickListener pyl =
-                                new android.content.DialogInterface.OnClickListener() {
-                            @Override public void onClick(android.content.DialogInterface d, int which) {
-                                getSharedPreferences("dshnative", MODE_PRIVATE).edit()
-                                        .putString("py_index", choices[which][1]).apply();
-                                toast("已设为 " + choices[which][0]);
-                                build();
-                            }
-                        };
-                        final DossierDialog[] pyref = new DossierDialog[1];
-                        pyref[0] = DossierDialog.build(SettingsActivity.this, "Python 包索引", "PIP INDEX",
-                                dlgMenu(labels, pyl, pyref), "取消", null);
-                        pyref[0].onNegative(null);
-                        pyref[0].show();
-                    }
-                });
-
         // MCP
         // 定时
 
@@ -1327,100 +1300,10 @@ public class SettingsActivity extends Activity {
         // 内置项和插件项走同一个渲染器，再标一个来源计数只是噪音。
         int extCount = Ext.list(Ext.SETTINGS).size();
 
-        // 包贡献的设置小节：没有包贡献时这一段什么也不做，界面与之前一致
-        try {
-            java.util.List<Kernel.SettingsSection> pkgSections = new java.util.ArrayList<>();
-            for (Kernel.Pkg pk : Kernel.packages()) {
-                if (Kernel.isOn(this, pk)) pkgSections.addAll(pk.sections);
-            }
-            for (final Kernel.SettingsSection sec : pkgSections) {
-                section(sec.title());
-                final LinearLayout c2 = card();
-                final boolean[] first = {true};
-                sec.fill(this, c2, new Kernel.Rows() {
-                    @Override public void row(String label, String sub, View.OnClickListener click) {
-                        if (!first[0]) SettingsActivity.this.divider(c2);
-                        actionRow(c2, label, sub, click);
-                        first[0] = false;
-                    }
-                    @Override public void toggle(String label, String sub, boolean on,
-                                                  CompoundButton.OnCheckedChangeListener l) {
-                        if (!first[0]) SettingsActivity.this.divider(c2);
-                        switchRow(c2, label, sub, on, l);
-                        first[0] = false;
-                    }
-                    @Override public void divider() { SettingsActivity.this.divider(c2); }
-                    @Override public void status(String label, String sub, boolean ok,
-                                                  View.OnClickListener click) {
-                        if (!first[0]) SettingsActivity.this.divider(c2);
-                        envRow(c2, ok, label, sub, click);
-                        first[0] = false;
-                    }
-                    @Override public void form(String label, String sub, final String title,
-                                               final java.util.List<Kernel.Field> fields,
-                                               final Kernel.OnFormSave onSave) {
-                        if (!first[0]) SettingsActivity.this.divider(c2);
-                        actionRow(c2, label, sub, new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                LinearLayout box = new LinearLayout(SettingsActivity.this);
-                                box.setOrientation(LinearLayout.VERTICAL);
-                                final java.util.List<EditText> inputs = new java.util.ArrayList<>();
-                                for (Kernel.Field fd : fields) {
-                                    EditText e = field(box, fd.label, false, false);
-                                    e.setText(fd.value);
-                                    if (fd.secret) {
-                                        e.setTransformationMethod(
-                                                android.text.method.PasswordTransformationMethod.getInstance());
-                                    }
-                                    inputs.add(e);
-                                }
-                                new AlertDialog.Builder(SettingsActivity.this)
-                                        .setTitle(title)
-                                        .setView(box)
-                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                                            @Override public void onClick(DialogInterface d, int w) {
-                                                java.util.Map<String, String> vals = new java.util.LinkedHashMap<>();
-                                                for (int i = 0; i < fields.size(); i++) {
-                                                    vals.put(fields.get(i).key,
-                                                            inputs.get(i).getText().toString().trim());
-                                                }
-                                                onSave.save(vals);
-                                                toast("已保存");
-                                                recreate();
-                                            }
-                                        })
-                                        .setNegativeButton("取消", null)
-                                        .show();
-                            }
-                        });
-                        first[0] = false;
-                    }
-                    @Override public void input(String label, String sub, String value,
-                                                final Kernel.OnSave save) {
-                        if (!first[0]) SettingsActivity.this.divider(c2);
-                        actionRow(c2, label, sub, new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
-                                in.setText(value);
-                                in.setSingleLine(true);
-                                new AlertDialog.Builder(SettingsActivity.this)
-                                        .setTitle(label)
-                                        .setView(in)
-                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
-                                            @Override public void onClick(DialogInterface d, int w) {
-                                                save.save(in.getText().toString());
-                                                toast("已保存");
-                                            }
-                                        })
-                                        .setNegativeButton("取消", null)
-                                        .show();
-                            }
-                        });
-                        first[0] = false;
-                    }
-                });
-            }
-        } catch (Throwable ignored) {}
+        for (Kernel.SettingsSection sec : pkgSecs) {
+            if (sec.order() < 20) continue;
+            renderPkgSection(sec);
+        }
 
         if (scrollView != null) {
             scrollView.post(new Runnable() {
@@ -1508,11 +1391,105 @@ public class SettingsActivity extends Activity {
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
     void helpA11y() { a11yHelp(); }
+    void setModePub(Mode m) { setMode(m); }
     void askMcpPub() { askMcp(); }
     void toastPub(String s) { toast(s); }
     void showDiagPub() { showDiag(); }
     void adbDialogPub() { adbDialog(); }
     void rebuildUi() { recreate(); }
+
+    /** 按契约把一个包小节渲染出来（宿主只做这一件事）。 */
+    private void renderPkgSection(final Kernel.SettingsSection sec) {
+        section(sec.title());
+        final LinearLayout c2 = card();
+        final boolean[] first = {true};
+        sec.fill(this, c2, new Kernel.Rows() {
+            @Override public void row(String label, String sub, View.OnClickListener click) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                actionRow(c2, label, sub, click);
+                first[0] = false;
+            }
+            @Override public void toggle(String label, String sub, boolean on,
+                                          CompoundButton.OnCheckedChangeListener l) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                switchRow(c2, label, sub, on, l);
+                first[0] = false;
+            }
+            @Override public void divider() { SettingsActivity.this.divider(c2); }
+            @Override public void status(String label, String sub, boolean ok, View.OnClickListener click) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                envRow(c2, ok, label, sub, click);
+                first[0] = false;
+            }
+            @Override public void input(String label, String sub, String value, final Kernel.OnSave save) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                actionRow(c2, label, sub, new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
+                        in.setText(value);
+                        in.setSingleLine(true);
+                        new AlertDialog.Builder(SettingsActivity.this).setTitle(label).setView(in)
+                                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d, int w) {
+                                        save.save(in.getText().toString());
+                                        toast("已保存");
+                                    }
+                                }).setNegativeButton("取消", null).show();
+                    }
+                });
+                first[0] = false;
+            }
+            @Override public void choose(String label, String sub, final String[] options,
+                                         final Kernel.OnPick onPick) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                actionRow(c2, label, sub, new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        new AlertDialog.Builder(SettingsActivity.this).setTitle(label)
+                                .setItems(options, new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d, int which) {
+                                        onPick.pick(which);
+                                        toast("已保存");
+                                        recreate();
+                                    }
+                                }).show();
+                    }
+                });
+                first[0] = false;
+            }
+            @Override public void form(String label, String sub, final String title,
+                                       final java.util.List<Kernel.Field> fields,
+                                       final Kernel.OnFormSave onSave) {
+                if (!first[0]) SettingsActivity.this.divider(c2);
+                actionRow(c2, label, sub, new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        LinearLayout box = new LinearLayout(SettingsActivity.this);
+                        box.setOrientation(LinearLayout.VERTICAL);
+                        final java.util.List<EditText> inputs = new java.util.ArrayList<>();
+                        for (Kernel.Field fd : fields) {
+                            EditText e = field(box, fd.label, false, false);
+                            e.setText(fd.value);
+                            if (fd.secret) e.setTransformationMethod(
+                                    android.text.method.PasswordTransformationMethod.getInstance());
+                            inputs.add(e);
+                        }
+                        new AlertDialog.Builder(SettingsActivity.this).setTitle(title).setView(box)
+                                .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                    @Override public void onClick(DialogInterface d, int w) {
+                                        java.util.Map<String, String> vals = new java.util.LinkedHashMap<>();
+                                        for (int i = 0; i < fields.size(); i++) {
+                                            vals.put(fields.get(i).key, inputs.get(i).getText().toString().trim());
+                                        }
+                                        onSave.save(vals);
+                                        toast("已保存");
+                                        recreate();
+                                    }
+                                }).setNegativeButton("取消", null).show();
+                    }
+                });
+                first[0] = false;
+            }
+        });
+    }
 
     private void toast(String s) {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();

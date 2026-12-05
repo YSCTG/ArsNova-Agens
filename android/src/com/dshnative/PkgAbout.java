@@ -31,6 +31,7 @@ final class PkgAbout {
     static final class AboutSection implements Kernel.SettingsSection {
         public String id() { return "about"; }
         public String title() { return "关于"; }
+        public int order() { return 60; }
 
         public void fill(Context c, LinearLayout card, final Kernel.Rows r) {
             String ver = "?";

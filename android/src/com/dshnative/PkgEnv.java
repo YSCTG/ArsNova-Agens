@@ -30,6 +30,7 @@ final class PkgEnv {
     static final class EnvSection implements Kernel.SettingsSection {
         public String id() { return "env"; }
         public String title() { return "环境"; }
+        public int order() { return 40; }
 
         public void fill(final Context c, LinearLayout card, final Kernel.Rows r) {
             final SettingsActivity a = (SettingsActivity) c;
