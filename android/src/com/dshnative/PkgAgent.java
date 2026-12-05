@@ -98,6 +98,19 @@ public final class PkgAgent {
                     new String[]{});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) {
+            String which = a.optString("lint", "").trim();
+            if (!which.isEmpty()) {
+                java.io.File d = new java.io.File(Plugin.root(ctx.app()), which);
+                if (!d.isDirectory()) return "错误：没有这个插件目录 " + which;
+                java.io.File mf = new java.io.File(d, "manifest.json");
+                try {
+                    org.json.JSONObject m = new org.json.JSONObject(Plugin.readText(mf));
+                    return PluginLint.report(PluginLint.check(d, m));
+                } catch (Exception e) {
+                    return "错误：manifest.json 读不出来（" + e.getMessage() + "）";
+                }
+            }
+
             StringBuilder sb = new StringBuilder();
             sb.append("扩展点：\n");
             for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,

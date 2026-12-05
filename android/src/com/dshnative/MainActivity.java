@@ -606,6 +606,33 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 writeTestLog("llm svc  -> on=" + (llmOn != null) + " off=" + (llmOff != null));
                                 Object storeOn = Kernel.service(MainActivity.this, "store");
                                 writeTestLog("store svc-> " + (storeOn != null ? "present" : "missing"));
+
+                                // 插件校验：自己造一个坏清单，看它能不能说清楚错在哪
+                                java.io.File pdir = new java.io.File(Plugin.root(MainActivity.this), "com.test.bad");
+                                try {
+                                    pdir.mkdirs();
+                                    String badJson = "{\"id\":\"com.test.bad\",\"capabilities\":[\"network\"],"
+                                            + "\"tools\":[{\"name\":\"Bad Tool!\",\"impl\":{\"kind\":\"fetch\"}}]}";
+                                    java.io.FileOutputStream fo = new java.io.FileOutputStream(
+                                            new java.io.File(pdir, "manifest.json"));
+                                    fo.write(badJson.getBytes("UTF-8"));
+                                    fo.close();
+                                } catch (Throwable ignored) {}
+                                if (pdir.isDirectory()) {
+                                    try {
+                                        org.json.JSONObject pm = new org.json.JSONObject(
+                                                Plugin.readText(new java.io.File(pdir, "manifest.json")));
+                                        java.util.List<PluginLint.Issue> issues = PluginLint.check(pdir, pm);
+                                        writeTestLog("lint issues=" + issues.size());
+                                        for (PluginLint.Issue is : issues) {
+                                            writeTestLog("  " + is.toString());
+                                        }
+                                    } catch (Throwable e) {
+                                        writeTestLog("lint err=" + e);
+                                    }
+                                } else {
+                                    writeTestLog("lint: 没找到测试插件目录");
+                                }
                                 Kernel.setOn(MainActivity.this, "llm", true);
                             } catch (Throwable e) {
                                 writeTestLog("kernel test error=" + e);
