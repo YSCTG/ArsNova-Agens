@@ -537,6 +537,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public void noteImageLabel(String label) {}
                                     @Override public void onTodo(String summary) {}
                                     @Override public String askChoice(String t, String[] o, boolean m) { return null; }
+                                    @Override public String modelName() { return "selftest"; }
                                     @Override public Kernel.AgentService agent() {
                                         return new Kernel.AgentService() {
                                             @Override public String spawn(String t, String m) { return "（自检里不起子代理）"; }

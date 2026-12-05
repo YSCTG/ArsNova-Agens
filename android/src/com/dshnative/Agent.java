@@ -353,6 +353,7 @@ public final class Agent {
             @Override public String sessionId() { return session == null ? "" : session.id; }
             @Override public void onRender(String html, String url) { listener.onRender(html, url); }
             @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
+            @Override public String modelName() { return model; }
             @Override public Kernel.AgentService agent() {
                 return new Kernel.AgentService() {
                     @Override public String spawn(String task, String model) {
@@ -1328,33 +1329,6 @@ public final class Agent {
                 return Mcp.readResource(ctx, a.optString("server", ""), a.optString("uri", ""));
             }
 
-            if ("jury".equals(name)) {
-                String task = a.optString("task", "").trim();
-                if (task.isEmpty()) return "错误：缺少 task";
-                java.util.List<String> models = juryModels(a.optString("models", ""));
-                if (models.size() < 2) {
-                    return "错误：至少需要两个模型才有\"评审\"的意义；"
-                            + "可在参数里给 models（逗号分隔），或在设置里填 jury_models";
-                }
-                listener.onTool("jury", models.size() + " 个模型");
-                StringBuilder sb = new StringBuilder();
-                java.util.List<String> answers = new java.util.ArrayList<>();
-                for (String m : models) {
-                    String ans = runSubAgent(task, 1, m);
-                    answers.add(ans);
-                    sb.append("【").append(m).append("】\n").append(ans).append("\n\n");
-                }
-                // 合成：让主模型读各方答案，给出一份合并结论
-                StringBuilder ask = new StringBuilder();
-                ask.append("下面是同一个问题由不同模型给出的回答。请合并成一份更好的结论：")
-                   .append("保留各自正确的部分，明确指出分歧，不要罗列来源。\n\n问题：")
-                   .append(task).append("\n\n");
-                for (int i = 0; i < answers.size(); i++) {
-                    ask.append("回答").append(i + 1).append("：\n").append(answers.get(i)).append("\n\n");
-                }
-                String merged = runSubAgent(ask.toString(), 1, null);
-                return "各家结论：\n\n" + sb + "合并后：\n" + merged;
-            }
 
 
             if ("workflow_script".equals(name)) {

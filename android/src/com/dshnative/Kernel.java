@@ -73,6 +73,8 @@ public final class Kernel {
         boolean root();
         /** 让用户确认一件危险操作。 */
         boolean confirm(String title, String text);
+        /** 当前主模型名（评审类工具要拿它兜底）。 */
+        String modelName();
         /** 子代理服务（起一个子代理跑完再回来）。 */
         AgentService agent();
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
