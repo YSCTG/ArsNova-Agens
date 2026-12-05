@@ -191,7 +191,10 @@ public final class Agent {
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
         PkgLlm.install(ctx, this.client);
         PkgStore.install(ctx);
+        PkgLoop.install(ctx);
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
+        Object lp = Kernel.service(ctx, "loop");
+        if (lp instanceof Loop) this.maxTurns = ((Loop) lp).maxTurns();
         this.client.effort(Prefs.get(ctx).getString("reasoning_effort", "high"));
         this.listener = listener;
         this.plugins = Plugin.installed(this.ctx);
@@ -716,7 +719,9 @@ public final class Agent {
                     } catch (Exception ignored) {}
                     // 最多续 2 轮：一次断掉很常见（锁屏、切网），两次还断才认输
                     DeepSeekClient.Result r2 = null;
-                    for (int again = 1; again <= 2; again++) {
+                    Object lsvc = Kernel.service(ctx, "loop");
+                    int tries = lsvc instanceof Loop ? ((Loop) lsvc).streamRetries() : 2;
+                    for (int again = 1; again <= Math.max(1, tries); again++) {
                         listener.onStatus("连接中断，正在接着写（第 " + again + " 次）…");
                         try {
                             r2 = llm.complete(messages, tools, new DeepSeekClient.Hooks() {
@@ -726,7 +731,7 @@ public final class Agent {
                             });
                             break;
                         } catch (Exception e2) {
-                            if (cancelled || again == 2) throw e2;
+                            if (cancelled || again >= Math.max(1, tries)) throw e2;
                         }
                     }
                     // 合并两次的文本，字数与花销都算在一起
