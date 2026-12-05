@@ -18,6 +18,40 @@ final class PkgMcp {
     private PkgMcp() {}
 
     /** 把所有启用的 MCP 服务器注册成包。连不上的服务器自动没有工具（失败即关闭）。 */
+    /** 设置页「MCP」这一节：服务器列表 + 添加入口，全部由包描述。 */
+    static void installSection(Context c) {
+        Kernel.Pkg p = new Kernel.Pkg("mcp", "MCP");
+        p.version = "1.0";
+        p.sections.add(new McpSection());
+        Kernel.register(p);
+    }
+
+    static final class McpSection implements Kernel.SettingsSection {
+        public String id() { return "mcp"; }
+        public String title() { return "MCP"; }
+
+        public void fill(Context c, android.widget.LinearLayout card, Kernel.Rows r) {
+            final SettingsActivity a = (SettingsActivity) c;
+            java.util.List<Mcp.Server> ms = Mcp.servers(c);
+            if (ms.isEmpty()) {
+                r.row("还没有 server", "支持 HTTP 传输的 MCP server", null);
+            } else {
+                for (final Mcp.Server s : ms) {
+                    r.toggle(s.name, s.isStdio() ? ("命令：" + s.command) : s.url, s.enabled,
+                            new android.widget.CompoundButton.OnCheckedChangeListener() {
+                                @Override public void onCheckedChanged(android.widget.CompoundButton btn, boolean on) {
+                                    Mcp.setEnabled(c, s.name, on);
+                                }
+                            });
+                }
+            }
+            r.row("添加 MCP server", "名字 + URL（HTTP）或本地命令（stdio）",
+                    new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) { a.askMcpPub(); }
+                    });
+        }
+    }
+
     static void registerAll(Context c) {
         for (Mcp.Server s : Mcp.all(c)) {
             if (!s.enabled) continue;

@@ -804,6 +804,7 @@ Runtime rt = Runtime.getRuntime();
             PkgSkills.install(this);
             PkgLoop.install(this);
             PkgEnv.install(this);
+            PkgMcp.installSection(this);
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {

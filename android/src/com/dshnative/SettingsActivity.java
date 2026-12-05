@@ -1314,50 +1314,6 @@ public class SettingsActivity extends Activity {
                 });
 
         // MCP
-        section("MCP");
-        LinearLayout mcpCard = card();
-        List<Mcp.Server> ms = Mcp.servers(this);
-        if (ms.isEmpty()) {
-            actionRow(mcpCard, "还没有 server", "支持 HTTP 传输的 MCP server", null);
-        } else {
-            for (int i = 0; i < ms.size(); i++) {
-                final Mcp.Server s = ms.get(i);
-                switchRow(mcpCard, s.name, s.isStdio() ? ("命令：" + s.command) : s.url, s.enabled,
-                        new CompoundButton.OnCheckedChangeListener() {
-                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                                Mcp.setEnabled(SettingsActivity.this, s.name, on);
-                            }
-                        });
-                if (i < ms.size() - 1) divider(mcpCard);
-            }
-        }
-        if (showMcpForm) {
-            LinearLayout f = card();
-            fA = field(f, "名字，如 studio", false, false);
-            fB = field(f, "http://host:port/mcp 或本地命令 sh mcp.sh", false, false);
-            formButtons(f, "添加", new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    String n = fA.getText().toString().trim();
-                    String u = fB.getText().toString().trim();
-                    if (n.isEmpty() || u.isEmpty()) { toast("名字和目标都要填"); return; }
-                    // 像 URL 走 HTTP，否则当本地命令（stdio）：两种完全不同的传输
-                    if (u.startsWith("http://") || u.startsWith("https://")) {
-                        Mcp.add(SettingsActivity.this, n, u);
-                    } else {
-                        Mcp.addCommand(SettingsActivity.this, n, u);
-                    }
-                    showMcpForm = false;
-                    build();
-                }
-            }, new Runnable() { @Override public void run() { showMcpForm = false; build(); } });
-        } else {
-            LinearLayout mcpAdd = card();
-            actionRow(mcpAdd, "添加 MCP server", "名字 + URL（HTTP）或本地命令（stdio）",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) { askMcp(); }
-                    });
-        }
-
         // 定时
 
         // 关于
@@ -1634,6 +1590,7 @@ public class SettingsActivity extends Activity {
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
     void helpA11y() { a11yHelp(); }
+    void askMcpPub() { askMcp(); }
     void toastPub(String s) { toast(s); }
     void showDiagPub() { showDiag(); }
     void adbDialogPub() { adbDialog(); }
