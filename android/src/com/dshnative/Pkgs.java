@@ -50,13 +50,8 @@ final class Pkgs {
         PkgOffice.install();
         Kernel.declare("office", "office_write", "office_read", "office_template", "office_restyle");
 
-        // —— 安卓应用 ——
-        Kernel.Pkg app = new Kernel.Pkg("app", "安卓应用与构建");
-        app.version = "1.0";
-        app.requires.add("fs");
-        Kernel.register(app);
-        Kernel.declare("app", "app_list", "app_launch", "app_new", "app_run", "app_build",
-                "apk_install", "adb", "game_new", "game_build");
+        // —— 安卓应用与构建（实现已搬进包） ——
+        PkgApp.install();
 
         // —— 界面控制（实现已搬进包） ——
         PkgUi.install();

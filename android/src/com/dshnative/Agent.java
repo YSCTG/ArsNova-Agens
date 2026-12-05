@@ -1275,68 +1275,7 @@ public final class Agent {
     private String execute(String name, String argsJson) {
         try {
             JSONObject a = new JSONObject(argsJson);
-            if ("adb".equals(name)) {
-                String act = a.optString("action", "status").trim();
-                if ("status".equals(act)) return AdbCli.status(ctx);
-                if ("connect".equals(act)) return AdbCli.connect(ctx, a.optString("host", ""));
-                if ("pair".equals(act)) {
-                    return AdbCli.pair(ctx, a.optString("host", ""), a.optString("code", ""));
-                }
-                if ("install".equals(act)) {
-                    return AdbCli.install(ctx, a.optString("path", ""));
-                }
-                if ("import_key".equals(act)) {
-                    return AdbCli.importKey(ctx, a.optString("path", ""));
-                }
-                if ("shell".equals(act)) {
-                    return AdbCli.shell(ctx, a.optString("command", ""), a.optInt("timeout", 20000));
-                }
-                return "错误：action 只能是 status / connect / pair / shell";
-            }
-            if ("app_list".equals(name)) return appList(a.optString("query", ""));
-            if ("app_launch".equals(name)) return appLaunch(a.optString("package", ""));
             if ("notify".equals(name)) return notifyUser(a.optString("title", "DSH Native"), a.optString("body", ""));
-            if ("app_new".equals(name)) {
-                String nm = a.optString("name", "myapp");
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                return ApkBuilder.scaffold(ctx, ws, nm);
-            }
-            if ("app_run".equals(name)) {
-                String nm = a.optString("name", "myapp");
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                return ApkBuilder.runApp(ctx, ws, nm);
-            }
-            if ("app_build".equals(name)) {
-                String nm = a.optString("name", "myapp");
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                // 构建要几十秒，别让 UI 线程等
-                return ApkBuilder.build(ctx, ws, nm);
-            }
-            if ("game_new".equals(name)) {
-                String nm = a.optString("name", "game");
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                return Game.scaffold(ctx, ws, nm);
-            }
-            if ("game_build".equals(name)) {
-                String nm = a.optString("name", "game");
-                String ws = a.optString("workspace", "").trim();
-                if (ws.isEmpty()) {
-                    try { ws = Workspaces.currentDir(ctx).getAbsolutePath(); } catch (Throwable ignored) {}
-                }
-                return Game.buildSingle(ws, nm);
-            }
 
             // 包被关掉时，工具既然不在清单里，模型也不该能调到；这里兜一次底
             if (!Kernel.allowed(ctx, name)) {
@@ -1535,20 +1474,6 @@ public final class Agent {
                 return runWorkflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
             }
 
-            if ("apk_install".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path";
-                File apk = new File(rel);
-                if (!apk.isAbsolute()) apk = new File(Ws.active(ctx), rel);
-                if (!apk.isFile()) return "错误：找不到 " + rel;
-                if (!apk.getName().toLowerCase().endsWith(".apk")) return "错误：不是 .apk 文件";
-                String err = Apks.install(ctx, apk);
-                listener.onTool("apk_install", apk.getName());
-                return err == null
-                        ? "已调用系统安装器，请在弹窗里点「安装」（约 "
-                          + (apk.length() / 1024 / 1024) + " MB）。装完可以用 app_list 确认。"
-                        : err;
-            }
             if ("plan_submit".equals(name)) {
                 // 计划模式：把计划摆给用户看一眼，批准了才继续（对齐桌面 exit_plan_mode 的闸）
                 String plan = a.optString("plan", "").trim();
@@ -2390,41 +2315,7 @@ public final class Agent {
 
 
 
-    private String appList(String query) {
-        if (!gate("app.list", "query=" + query)) return denied("app.list");
-        listener.onTool("app_list", query == null || query.isEmpty() ? "" : query);
-        PackageManager pm = ctx.getPackageManager();
-        List<ApplicationInfo> apps = pm.getInstalledApplications(0);
-        List<String> lines = new ArrayList<>();
-        String q = query == null ? "" : query.toLowerCase();
-        for (ApplicationInfo ai : apps) {
-            String label;
-            try { label = String.valueOf(pm.getApplicationLabel(ai)); } catch (Exception e) { label = ai.packageName; }
-            boolean system = (ai.flags & ApplicationInfo.FLAG_SYSTEM) != 0;
-            if (!q.isEmpty() && !label.toLowerCase().contains(q) && !ai.packageName.toLowerCase().contains(q)) continue;
-            lines.add((system ? "· " : "* ") + label + "  " + ai.packageName);
-            if (lines.size() >= 120) break;
-        }
-        Collections.sort(lines);
-        StringBuilder sb = new StringBuilder();
-        sb.append("共 ").append(apps.size()).append(" 个，列出 ").append(lines.size()).append(" 条（* 为用户应用）\n");
-        for (String l : lines) sb.append(l).append('\n');
-        return sb.toString();
-    }
 
-    private String appLaunch(String pkg) {
-        if (!gate("app.launch", pkg)) return denied("app.launch");
-        listener.onTool("app_launch", pkg);
-        try {
-            Intent i = ctx.getPackageManager().getLaunchIntentForPackage(pkg);
-            if (i == null) return "错误：找不到可启动的入口：" + pkg + "（可能不是可选启动的应用）";
-            i.addFlags(Intent.FLAG_ACTIVITY_NEW_TASK);
-            ctx.startActivity(i);
-            return "已请求启动 " + pkg + "。稍等一秒再 ui_dump 看它起来了没有。";
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        }
-    }
 
 
 
