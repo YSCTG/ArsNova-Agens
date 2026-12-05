@@ -14,6 +14,7 @@ public final class PkgTeam {
         Kernel.Pkg p = new Kernel.Pkg("team", "智能体团队");
         p.version = "1.1";
         p.requires.add("agent");
+        p.tools.add(new Spawn());
         p.tools.add(new List());
         p.tools.add(new Collect());
         p.tools.add(new Send());
@@ -24,8 +25,7 @@ public final class PkgTeam {
         p.tools.add(new TaskGet());
         p.tools.add(new TaskUpdate());
         Kernel.register(p);
-        // team_spawn 仍是"只登记归属"，实现在 Agent 里（要 AgentService 才能搬）
-        Kernel.declare("team", "team_list", "team_collect", "team_send", "team_wait", "team_stop",
+        Kernel.declare("team", "team_spawn", "team_list", "team_collect", "team_send", "team_wait", "team_stop",
                 "task_create", "task_list", "task_get", "task_update", "team_spawn");
     }
 
@@ -153,6 +153,28 @@ public final class PkgTeam {
             return TeamBoard.update(ctx.app(), a.optString("id", ""), a.optString("action", ""),
                     a.optInt("expectedRevision", 0), a.optString("owner", ""),
                     a.optString("subject", ""), a.optString("description", ""));
+        }
+    }
+
+    /** 起一个团队成员：有名字，之后能 send / collect / stop。 */
+    static final class Spawn extends Kernel.PkgTool {
+        public String name() { return "team_spawn"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "起一个团队成员去做一件事。成员有名字，之后可以 team_send 追加消息、team_collect 取结果。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"name", "task"}, new String[]{"string", "string"},
+                    new String[]{"成员名（小写短横线）", "交给它的任务"}),
+                    new String[]{"name", "task"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String nm = a.optString("name", "").trim();
+            String task = a.optString("task", "").trim();
+            if (nm.isEmpty() || task.isEmpty()) return "错误：name 和 task 都要给";
+            ctx.onTool("team_spawn", nm);
+            return ctx.agent().spawnMember(nm, task);
         }
     }
 }

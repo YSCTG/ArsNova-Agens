@@ -540,6 +540,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public Kernel.AgentService agent() {
                                         return new Kernel.AgentService() {
                                             @Override public String spawn(String t, String m) { return "（自检里不起子代理）"; }
+                                            @Override public String loop(String i, int n) { return "（自检）"; }
+                                            @Override public String spawnMember(String n, String t) { return "（自检）"; }
                                         };
                                     }
                                     @Override public boolean root() { return false; }

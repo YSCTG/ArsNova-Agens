@@ -358,6 +358,12 @@ public final class Agent {
                     @Override public String spawn(String task, String model) {
                         return Agent.this.runSubAgent(task, 1, model);
                     }
+                    @Override public String loop(String instruction, int rounds) {
+                        return Agent.this.runLoop(instruction, rounds);
+                    }
+                    @Override public String spawnMember(String name, String task) {
+                        return Agent.this.teamSpawn(name, task);
+                    }
                 };
             }
             @Override public boolean root() { return Agent.this.root; }

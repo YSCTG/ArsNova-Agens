@@ -41,6 +41,10 @@ public final class Kernel {
     public interface AgentService {
         /** 跑一个子代理，直到它给出结论。model 为空则用默认模型。 */
         String spawn(String task, String model);
+        /** 同一件事做 N 轮（每轮基于上一轮的结论改进）。 */
+        String loop(String instruction, int rounds);
+        /** 起一个团队成员（有名字、可被 send / collect）。 */
+        String spawnMember(String name, String task);
     }
 
     /** 工具的运行上下文：包只能通过这些钩子碰宿主，不直接依赖 Agent。 */
