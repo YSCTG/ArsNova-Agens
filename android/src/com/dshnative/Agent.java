@@ -1438,17 +1438,6 @@ public final class Agent {
             }
             if ("loop".equals(name)) return runLoop(a.optString("instruction", ""), a.optInt("rounds", 3));
             if ("team_spawn".equals(name)) return teamSpawn(a.optString("name", ""), a.optString("task", ""));
-            if ("team_list".equals(name)) return Team.list();
-            if ("team_collect".equals(name)) return Team.collect(a.optString("name", ""));
-            if ("team_send".equals(name)) return Team.send(a.optString("to", ""), a.optString("message", ""));
-            if ("team_wait".equals(name)) return Team.waitChange(a.optInt("timeout", 60));
-            if ("team_stop".equals(name)) return Team.interrupt(a.optString("name", ""));
-            if ("task_create".equals(name)) {
-                String bl = a.optString("blockedBy", "");
-                java.util.List<String> deps = new java.util.ArrayList<>();
-                for (String x : bl.split(",")) if (!x.trim().isEmpty()) deps.add(x.trim());
-                return TeamBoard.create(ctx, a.optString("subject", ""), a.optString("description", ""), deps);
-            }
             if ("task_list".equals(name)) return TeamBoard.list(ctx, a.optString("status", ""));
             if ("task_get".equals(name)) return TeamBoard.get(ctx, a.optString("id", ""));
             if ("task_update".equals(name)) return TeamBoard.update(ctx,
