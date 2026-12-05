@@ -600,6 +600,27 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // MCP 端到端：加一个本地 server，看它能不能变成包
+                                try {
+                                    Mcp.add(MainActivity.this, "testmcp", "http://127.0.0.1:39251/mcp");
+                                    PkgMcp.registerAll(MainActivity.this);
+                                    Kernel.Pkg mp = Kernel.pkg("mcp:testmcp");
+                                    writeTestLog("mcp pkg   -> " + (mp == null ? "未注册"
+                                            : ("已注册，工具 " + mp.tools.size() + " 个")));
+                                    if (mp != null && !mp.tools.isEmpty()) {
+                                        String toolName = mp.tools.get(0).name();
+                                        org.json.JSONObject margs = new org.json.JSONObject();
+                                        margs.put("text", "hello-mcp");
+                                        String mr = Kernel.call(toolName, margs, kc);
+                                        writeTestLog("mcp call  -> " + (mr == null ? "null"
+                                                : mr.replace("\n", " ").substring(0, Math.min(60, mr.length()))));
+                                    }
+                                    Mcp.remove(MainActivity.this, "testmcp");
+                                    Kernel.unregister("mcp:testmcp");
+                                } catch (Throwable e) {
+                                    writeTestLog("mcp err=" + e);
+                                }
+
                                 // 服务包：llm 关掉之后，取不到服务
                                 Object llmOn = Kernel.service(MainActivity.this, "llm");
                                 Kernel.setOn(MainActivity.this, "llm", false);
