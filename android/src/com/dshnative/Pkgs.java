@@ -27,14 +27,8 @@ final class Pkgs {
         // —— 文件（实现已搬进包） ——
         PkgFs.install();
 
-        // —— 命令行与运行时（实现仍在 Agent；这一族依赖 sh/runProcess/downloadBytes
-        //    等私有辅助，要先把它们抽成公共工具再搬，否则搬不干净） ——
-        Kernel.Pkg shell = new Kernel.Pkg("shell", "命令行与运行时");
-        shell.version = "1.0";
-        shell.requires.add("fs");
-        Kernel.register(shell);
-        Kernel.declare("shell", "sh", "python", "node", "npm", "py_install", "py_packages",
-                "job_start", "job_list", "job_output", "job_kill");
+        // —— 命令行与运行时（job_* 已搬；其余 6 个待抽 Run.java） ——
+        PkgShell.install();
 
         // —— 网络与浏览器（实现已搬进包） ——
         PkgWeb.install();
