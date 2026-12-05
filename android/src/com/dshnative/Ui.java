@@ -20,4 +20,19 @@ public interface Ui {
     int ink();
     int accent();
     int line();
+
+    /** 次级文字（说明、时间戳）。 */
+    int muted();
+
+    /** 卡片底色（比纸略亮或略暗）。 */
+    int card();
+
+    /** 圆角（dp）。 */
+    int radiusDp();
+
+    /** 栅格间距（dp），设计系统是 4dp 的倍数。 */
+    int gapDp();
+
+    /** 正文字号（sp）。 */
+    int textSp();
 }

@@ -67,6 +67,7 @@ public class MainActivity extends Activity implements Agent.Listener {
     private View drawerScrim;
     private LinearLayout drawerPanel;
     private LinearLayout drawerBody;
+    private java.util.List<UiPlugins.Loaded> uiPlugins = new java.util.ArrayList<>();
     private int drawerWidth;
     private TextView envBanner;
     private TextView chipTier;
@@ -612,6 +613,21 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 writeTestLog("switch uni-> pkg off=" + (loopSvc == null)
                                         + " isOn " + loopBefore + "->" + loopAfter);
                                 Plugin.setOn(MainActivity.this, "builtin.loop", true);
+                                // 原生 UI 插件：真加载一次，看看能不能拿到 View
+                                java.util.List<UiPlugins.Loaded> ups = UiPlugins.load(MainActivity.this);
+                                writeTestLog("uiplug    -> " + ups.size() + " 个");
+                                for (UiPlugins.Loaded up : ups) {
+                                    String r;
+                                    try {
+                                        org.json.JSONObject pr = new org.json.JSONObject();
+                                        pr.put("workspace", dir.getAbsolutePath());
+                                        android.view.View v = up.impl.build(MainActivity.this, pr);
+                                        r = v == null ? "null view" : v.getClass().getName();
+                                    } catch (Throwable e) {
+                                        r = "build 出错：" + e;
+                                    }
+                                    writeTestLog("  " + up.id + " → " + r);
+                                }
                                 Object uiSvc = Kernel.service(MainActivity.this, "ui");
                                 writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
                                         + " title=" + PkgAppearance.of(MainActivity.this).title());
@@ -732,6 +748,8 @@ Runtime rt = Runtime.getRuntime();
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
         getWindow().setBackgroundDrawableResource(R.color.bg_base);
         setContentView(withDrawer(buildUi()));
+        uiPlugins = UiPlugins.load(this);
+        refreshDrawer();
         Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
         ExtRenderer.setHost(hostActions);
         ExtRenderer.setHostOwner("main");
@@ -4226,6 +4244,17 @@ Runtime rt = Runtime.getRuntime();
                         parent.addView(drawerRow(label, sub, click));
                     }
                 }, false);
+
+        // 原生 UI 插件：每个插件一行，点开是插件自己 new 出来的原生界面
+        for (final UiPlugins.Loaded up : uiPlugins) {
+            View row = drawerRow(up.title, up.subtitle, new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    closeDrawer();
+                    UiPlugins.show(MainActivity.this, up);
+                }
+            });
+            drawerBody.addView(row);
+        }
 
         // 定时任务从设置里挪到抽屉：它是"日常要用的东西"，不是配置项
         View sched = drawerActionRow("定时任务");
