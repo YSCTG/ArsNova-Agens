@@ -45,6 +45,10 @@ public final class Kernel {
         String loop(String instruction, int rounds);
         /** 起一个团队成员（有名字、可被 send / collect）。 */
         String spawnMember(String name, String task);
+        /** JS 脚本编排（workflow_script）。 */
+        String workflowScript(String code, int maxRounds);
+        /** 声明式编排（workflow）：tasks 串行，或 stages × items 流水线。 */
+        String workflow(org.json.JSONObject spec);
     }
 
     /** 工具的运行上下文：包只能通过这些钩子碰宿主，不直接依赖 Agent。 */
@@ -75,10 +79,20 @@ public final class Kernel {
         boolean confirm(String title, String text);
         /** 当前主模型名（评审类工具要拿它兜底）。 */
         String modelName();
+        /** 宿主信息（版本、日志、会话）——诊断类工具用。 */
+        HostService host();
         /** 子代理服务（起一个子代理跑完再回来）。 */
         AgentService agent();
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
+    }
+
+    /** 宿主信息：诊断类工具只读不写。 */
+    public interface HostService {
+        /** 版本、设备、工作区、会话等一眼能看的自检信息。 */
+        String info();
+        /** 把最近的审计日志导出成可读文本。 */
+        String exportLog();
     }
 
     /** 一个工具：名字、能力档位、说明、参数 schema、实现。 */
