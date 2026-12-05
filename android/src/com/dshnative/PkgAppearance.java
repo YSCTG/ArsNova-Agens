@@ -1,0 +1,61 @@
+package com.dshnative;
+
+import android.content.Context;
+
+/**
+ * 服务包：外观。
+ *
+ * 主题色是包配置，不是硬编码常量。默认值就是设计系统 v2「技术图纸」那套：
+ * 纸 #F4F3F1 · 墨 #1B1B1C · 橙 #E46F24。
+ */
+final class PkgAppearance {
+
+    private PkgAppearance() {}
+
+    static void install(Context c) {
+        Kernel.Pkg p = new Kernel.Pkg("appearance", "界面外观");
+        p.version = "1.0";
+        p.kind = Kernel.Pkg.KIND_SERVICE;
+        p.config.add(new Kernel.Conf("title", "string", "应用显示名", "DSH Native"));
+        p.config.add(new Kernel.Conf("accent", "string", "强调色（#RRGGBB）", "#E46F24"));
+        p.services.add(new Kernel.Service("ui", new Impl(c)));
+        Kernel.register(p);
+    }
+
+    static final class Impl implements Ui {
+        private final Context app;
+        Impl(Context c) { this.app = c.getApplicationContext(); }
+
+        public String title() {
+            String t = Kernel.conf(app, "appearance", "title");
+            return t == null || t.trim().isEmpty() ? "DSH Native" : t.trim();
+        }
+        public int paper() { return 0xFFF4F3F1; }
+        public int ink() { return 0xFF1B1B1C; }
+        public int accent() { return color(Kernel.conf(app, "appearance", "accent"), 0xFFE46F24); }
+        public int line() { return 0xFFE2E0DC; }
+
+        private static int color(String hex, int def) {
+            if (hex == null) return def;
+            String h = hex.trim();
+            if (h.startsWith("#")) h = h.substring(1);
+            if (h.length() != 6) return def;
+            try { return (int) (0xFF000000L | Long.parseLong(h, 16)); }
+            catch (Exception e) { return def; }
+        }
+    }
+
+    /** 取界面外观；包关掉时用代码里的默认值，界面不会崩。 */
+    static Ui of(Context c) {
+        Object s = Kernel.service(c, "ui");
+        return s instanceof Ui ? (Ui) s : new Fallback();
+    }
+
+    static final class Fallback implements Ui {
+        public String title() { return "DSH Native"; }
+        public int paper() { return 0xFFF4F3F1; }
+        public int ink() { return 0xFF1B1B1C; }
+        public int accent() { return 0xFFE46F24; }
+        public int line() { return 0xFFE2E0DC; }
+    }
+}
