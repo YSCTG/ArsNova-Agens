@@ -649,6 +649,32 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 } catch (Throwable e) {
                                     writeTestLog("zip inst err=" + e);
                                 }
+                                // 独立进程：向 :plugin 要一页描述，能手到就证明隔离链路通了
+                                RemoteUi.installSample(MainActivity.this);
+                                final java.util.concurrent.CountDownLatch latch =
+                                        new java.util.concurrent.CountDownLatch(1);
+                                final String[] got = new String[1];
+                                RemoteUi.page(MainActivity.this, "com.example.rplug", new RemoteUi.Callback() {
+                                    @Override public void ok(String pageJson) {
+                                        got[0] = pageJson;
+                                        latch.countDown();
+                                    }
+                                    @Override public void fail(String why) {
+                                        got[0] = "FAIL:" + why;
+                                        latch.countDown();
+                                    }
+                                });
+                                latch.await(8, java.util.concurrent.TimeUnit.SECONDS);
+                                String pg = got[0] == null ? "超时（没有回包）" : got[0];
+                                writeTestLog("rplug     -> " + (pg.length() > 90 ? pg.substring(0, 90) + "…" : pg));
+                                try {
+                                    org.json.JSONObject pj = new org.json.JSONObject(pg);
+                                    android.view.View pv = PageSpec.render(MainActivity.this, pj);
+                                    writeTestLog("rplug view-> " + pv.getClass().getSimpleName()
+                                            + " 子视图 " + ((android.view.ViewGroup) pv).getChildCount() + " 个");
+                                } catch (Throwable e) {
+                                    writeTestLog("rplug view-> 渲染失败 " + e);
+                                }
                                 Object uiSvc = Kernel.service(MainActivity.this, "ui");
                                 writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
                                         + " title=" + PkgAppearance.of(MainActivity.this).title());
@@ -1279,6 +1305,28 @@ Runtime rt = Runtime.getRuntime();
                 ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
         lp.rightMargin = dp(7);
         return lp;
+    }
+
+    /** 显示一页隔离插件渲染出来的界面。 */
+    private void showPageView(android.view.View body, String title) {
+        android.widget.LinearLayout box = new android.widget.LinearLayout(this);
+        box.setOrientation(android.widget.LinearLayout.VERTICAL);
+        box.setBackgroundColor(0xFFF4F3F1);
+        android.widget.TextView h = new android.widget.TextView(this);
+        h.setText(title);
+        h.setTextSize(17);
+        h.setTextColor(0xFF1B1B1C);
+        int pad = (int) (18 * getResources().getDisplayMetrics().density);
+        h.setPadding(pad, pad, pad, pad / 2);
+        box.addView(h);
+        android.widget.ScrollView sv = new android.widget.ScrollView(this);
+        sv.addView(body);
+        box.addView(sv, new android.widget.LinearLayout.LayoutParams(
+                android.widget.LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f));
+        new android.app.AlertDialog.Builder(this)
+                .setView(box)
+                .setPositiveButton("关闭", null)
+                .show();
     }
 
     private void toast(String s) {
@@ -4265,6 +4313,35 @@ Runtime rt = Runtime.getRuntime();
                         parent.addView(drawerRow(label, sub, click));
                     }
                 }, false);
+
+        // 隔离进程插件：点开时向 :plugin 要一页描述，主进程画
+        for (final String[] rp : RemoteUi.list(this)) {
+            View row = drawerRow(rp[1], "独立进程 · " + rp[0], new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    closeDrawer();
+                    RemoteUi.page(MainActivity.this, rp[0], new RemoteUi.Callback() {
+                        @Override public void ok(final String json) {
+                            runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    try {
+                                        showPageView(PageSpec.render(MainActivity.this,
+                                                new org.json.JSONObject(json)), rp[1]);
+                                    } catch (Throwable e) {
+                                        toast("页面解析失败");
+                                    }
+                                }
+                            });
+                        }
+                        @Override public void fail(final String why) {
+                            runOnUiThread(new Runnable() {
+                                @Override public void run() { toast("插件失败：" + why); }
+                            });
+                        }
+                    });
+                }
+            });
+            drawerBody.addView(row);
+        }
 
         // 原生 UI 插件：每个插件一行，点开是插件自己 new 出来的原生界面
         for (final UiPlugins.Loaded up : uiPlugins) {
