@@ -1146,20 +1146,24 @@ public class SettingsActivity extends Activity {
         // 插件（内置）
         section("插件");
         LinearLayout plugCard = card();
-        for (int i = 0; i < Plugin.BUILTINS.length; i++) {
-            final String[] b = Plugin.BUILTINS[i];
-            String sub = "builtin.skills".equals(b[0])
-                    ? Skill.all(this).size() + " 个技能 · 一个开关" : b[2];
-            switchRow(plugCard, b[1], sub, Plugin.isOn(this, b[0]),
+        // 内置能力列表来自内核里"声明了 label 的包"：
+        // 加一个包、给它 label，这里就自动多一行——不再有第二份硬编码清单。
+        java.util.List<Kernel.Pkg> shown = new java.util.ArrayList<>();
+        for (Kernel.Pkg pk : Kernel.packages()) {
+            if (pk.label != null && !pk.core) shown.add(pk);
+        }
+        for (int i = 0; i < shown.size(); i++) {
+            final Kernel.Pkg pk = shown.get(i);
+            switchRow(plugCard, pk.label, pk.hint == null ? pk.name : pk.hint,
+                    Kernel.isOn(this, pk),
                     new CompoundButton.OnCheckedChangeListener() {
                         @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
-                            Plugin.setOn(SettingsActivity.this, b[0], on);
-                            // 开关必须当场生效：之前只在新建会话时读一次，看起来很假
+                            Kernel.setOn(SettingsActivity.this, pk.id, on);
                             Agent.rebuildActiveTools();
                             toast(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
                         }
                     });
-            if (i < Plugin.BUILTINS.length - 1) divider(plugCard);
+            if (i < shown.size() - 1) divider(plugCard);
         }
 
         // 目录缓存超过 10 分钟就悄悄刷一次：

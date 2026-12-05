@@ -61,5 +61,27 @@ final class Pkgs {
         // —— 开发工具（selfcheck / webui 已搬实现） ——
         PkgDev.install();
         Kernel.declare("devtools", "dev_diag", "dev_info", "dev_export");
+
+        labelBuiltins();
+    }
+
+    /** 给一个包打上"设置页里的显示名"；等价于原来的内置能力列表。 */
+    static void show(String pkgId, String label, String hint) {
+        Kernel.Pkg p = Kernel.pkg(pkgId);
+        if (p == null) return;
+        p.label = label;
+        p.hint = hint;
+    }
+
+    /** 原来 Plugin.BUILTINS 里那 8 项，现在由包自己声明。 */
+    static void labelBuiltins() {
+        show("agent",    "子智能体",   "独立上下文跑一件事，只回结论");
+        show("web",      "网页搜索",   "Bing RSS，返回标题 + 链接");
+        show("loop",     "agent 循环", "同一件事反复做，见「完成」即停");
+        show("shell",    "终端",       "/system/bin/sh（app 身份）");
+        show("team",     "智能体团队", "并行派多个 teammate，共享工作区");
+        show("devtools", "开发者工具", "诊断信息 / 导出会话");
+        show("media",    "预览渲染",   "把 HTML / 网页渲染成卡片");
+        show("skills",   "DSH Workflow", "工作流全面优化");
     }
 }
