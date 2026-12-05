@@ -22,8 +22,11 @@ public final class PkgAgent {
         p.tools.add(new McpResources());
         p.tools.add(new McpRead());
         p.tools.add(new PluginInspect());
+        p.tools.add(new PlanPresent());
+        p.tools.add(new PlanSubmit());
         Kernel.register(p);
-        Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect");
+        Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
+                "plan_present", "plan_submit");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -124,6 +127,41 @@ public final class PkgAgent {
                 sb.append("\n");
             }
             return sb.toString();
+        }
+    }
+
+    static final class PlanPresent extends Kernel.PkgTool {
+        public String name() { return "plan_present"; }
+        public String capability() { return "ui.inspect"; }
+        public String description() { return "把计划摆给用户看一眼，他同意才继续。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"plan"}, new String[]{"string"}, new String[]{"计划正文"}),
+                    new String[]{"plan"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String plan = a.optString("plan", "").trim();
+            if (plan.isEmpty()) return "错误：plan 不能为空";
+            boolean go = ctx.confirm("计划确认", plan);
+            return go ? "用户同意，按计划执行。" : "用户没有同意，先别动手——问清楚要改哪里。";
+        }
+    }
+
+    static final class PlanSubmit extends Kernel.PkgTool {
+        public String name() { return "plan_submit"; }
+        public String capability() { return "ui.inspect"; }
+        public String description() { return "计划模式的闸：提交计划，批准了才继续。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"plan"}, new String[]{"string"}, new String[]{"计划正文"}),
+                    new String[]{"plan"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String plan = a.optString("plan", "").trim();
+            if (plan.isEmpty()) return "错误：plan 不能为空";
+            boolean ok = ctx.confirm("plan", plan);
+            if (!ok) return "用户没有批准这个计划。不要执行，先问清他要改哪里。";
+            return "计划已批准。按计划执行；中途要改主意就再交一份新计划。";
         }
     }
 }
