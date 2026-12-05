@@ -1,0 +1,129 @@
+package com.dshnative;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+/**
+ * 能力包：智能体与工作流。
+ *
+ * 这一族先搬"只读、不碰会话状态"的工具，验证服务层的最小形态：
+ * skill（读技能正文）、mcp_resources / mcp_read（读 MCP）、plugin_inspect（看扩展点）。
+ *
+ * 剩下的 subagent / workflow / team_* 要操作会话与子代理队列，
+ * 得等 Kernel 里的 agent / session 服务定下来再搬——硬搬只会把 Agent 的
+ * 内部结构原样复制一份，那不叫解耦。
+ */
+public final class PkgAgent {
+
+    public static void install() {
+        Kernel.Pkg p = new Kernel.Pkg("agent", "智能体与工作流");
+        p.version = "1.1";
+        p.tools.add(new SkillTool());
+        p.tools.add(new McpResources());
+        p.tools.add(new McpRead());
+        p.tools.add(new PluginInspect());
+        Kernel.register(p);
+        Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect");
+    }
+
+    static final class SkillTool extends Kernel.PkgTool {
+        public String name() { return "skill"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "读一个技能的正文（不给 name 就列目录）。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"name"}, new String[]{"string"}, new String[]{"技能 id"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String sid = a.optString("name", "").trim();
+            if (sid.isEmpty()) return "错误：缺少 name";
+            Skill.S s = Skill.byId(ctx.app(), sid);
+            if (s == null) return "错误：没有 " + sid + " 这个技能。可用：" + Skill.catalog(ctx.app());
+            if (!ctx.gate("fs.read", "skill " + s.id)) return ctx.denied("fs.read");
+            ctx.onTool("skill", s.id);
+            String body = s.body == null ? "" : s.body;
+            if (body.length() > 9000) body = body.substring(0, 9000) + "\n…（技能正文已截断）";
+            return body;
+        }
+    }
+
+    static final class McpResources extends Kernel.PkgTool {
+        public String name() { return "mcp_resources"; }
+        public String capability() { return "mcp.call"; }
+        public String description() { return "列某个 MCP 服务器提供的资源。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"server"}, new String[]{"string"}, new String[]{"服务器名"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            return Mcp.listResources(ctx.app(), a.optString("server", ""));
+        }
+    }
+
+    static final class McpRead extends Kernel.PkgTool {
+        public String name() { return "mcp_read"; }
+        public String capability() { return "mcp.call"; }
+        public String description() { return "读一个 MCP 资源。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"server", "uri"}, new String[]{"string", "string"},
+                    new String[]{"服务器名", "资源 uri"}),
+                    new String[]{"uri"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            return Mcp.readResource(ctx.app(), a.optString("server", ""), a.optString("uri", ""));
+        }
+    }
+
+    static final class PluginInspect extends Kernel.PkgTool {
+        public String name() { return "plugin_inspect"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "看扩展点里各注册了多少条（detail=true 列明细）。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"detail"}, new String[]{"boolean"}, new String[]{"是否列明细"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            StringBuilder sb = new StringBuilder();
+            sb.append("扩展点：\n");
+            for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
+                    Ext.PROMPT, Ext.TOOL, Ext.MESSAGE, Ext.TOOLSTYLE}) {
+                java.util.List<Ext.Contribution> l = Ext.list(pt);
+                sb.append("  ").append(pt).append("：").append(l.size()).append(" 条");
+                if (a.optBoolean("detail", false)) {
+                    for (Ext.Contribution c : l) {
+                        sb.append("\n    · ").append(c.id)
+                          .append("  「").append(c.label).append("」  来自 ").append(c.pluginId);
+                    }
+                }
+                sb.append("\n");
+            }
+            sb.append("\n插件：\n");
+            java.util.List<Plugin> ps = Plugin.installed(ctx.app());
+            if (ps.isEmpty()) sb.append("  （无）\n");
+            for (Plugin p : ps) {
+                sb.append("  · ").append(p.manifest.optString("id", "?"))
+                  .append("  ").append(p.manifest.optString("name", ""))
+                  .append(Plugin.isOn(ctx.app(), p.id) ? "  [启用]" : "  [停用]");
+                JSONObject con = p.manifest.optJSONObject("contributes");
+                if (con != null) {
+                    StringBuilder parts = new StringBuilder();
+                    for (String k : new String[]{"sidebar", "settings", "panel", "prompt",
+                            "message", "toolstyle"}) {
+                        JSONArray arr = con.optJSONArray(k);
+                        if (arr != null && arr.length() > 0) {
+                            if (parts.length() > 0) parts.append(" ");
+                            parts.append(k).append("=").append(arr.length());
+                        }
+                    }
+                    if (parts.length() > 0) sb.append("  {").append(parts).append("}");
+                }
+                sb.append("\n");
+            }
+            return sb.toString();
+        }
+    }
+}

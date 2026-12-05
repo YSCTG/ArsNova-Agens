@@ -47,13 +47,8 @@ final class Pkgs {
         // —— 界面控制（实现已搬进包） ——
         PkgUi.install();
 
-        // —— 智能体 ——
-        Kernel.Pkg agent = new Kernel.Pkg("agent", "智能体与工作流");
-        agent.version = "1.0";
-        Kernel.register(agent);
-        Kernel.declare("agent", "subagent", "loop", "jury", "best_of", "workflow",
-                "workflow_script", "plan_present", "plan_submit", "skill",
-                "mcp_read", "mcp_resources", "plugin_inspect");
+        // —— 智能体（只读那四个已搬；其余要等 agent/session 服务） ——
+        PkgAgent.install();
 
         // —— 目标（实现已搬进包） ——
         PkgGoal.install();

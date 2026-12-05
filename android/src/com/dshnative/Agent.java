@@ -1348,45 +1348,6 @@ public final class Agent {
             if ("mcp_read".equals(name)) {
                 return Mcp.readResource(ctx, a.optString("server", ""), a.optString("uri", ""));
             }
-            if ("plugin_inspect".equals(name)) {
-                StringBuilder sb = new StringBuilder();
-                sb.append("扩展点：\n");
-                for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
-                        Ext.PROMPT, Ext.TOOL, Ext.MESSAGE, Ext.TOOLSTYLE}) {
-                    java.util.List<Ext.Contribution> l = Ext.list(pt);
-                    sb.append("  ").append(pt).append("：").append(l.size()).append(" 条");
-                    if (a.optBoolean("detail", false)) {
-                        for (Ext.Contribution c : l) {
-                            sb.append("\n    · ").append(c.id)
-                              .append("  「").append(c.label).append("」  来自 ").append(c.pluginId);
-                        }
-                    }
-                    sb.append("\n");
-                }
-                sb.append("\n插件：\n");
-                java.util.List<Plugin> ps = Plugin.installed(ctx);
-                if (ps.isEmpty()) sb.append("  （无）\n");
-                for (Plugin p : ps) {
-                    sb.append("  · ").append(p.manifest.optString("id", "?"))
-                      .append("  ").append(p.manifest.optString("name", ""))
-                      .append(Plugin.isOn(ctx, p.id) ? "  [启用]" : "  [停用]");
-                    JSONObject con = p.manifest.optJSONObject("contributes");
-                    if (con != null) {
-                        StringBuilder parts = new StringBuilder();
-                        for (String k : new String[]{"sidebar", "settings", "panel", "prompt",
-                                "message", "toolstyle"}) {
-                            JSONArray arr = con.optJSONArray(k);
-                            if (arr != null && arr.length() > 0) {
-                                if (parts.length() > 0) parts.append(" ");
-                                parts.append(k).append("=").append(arr.length());
-                            }
-                        }
-                        if (parts.length() > 0) sb.append("  {").append(parts).append("}");
-                    }
-                    sb.append("\n");
-                }
-                return sb.toString();
-            }
 
             if ("jury".equals(name)) {
                 String task = a.optString("task", "").trim();
@@ -1885,17 +1846,6 @@ public final class Agent {
                 listener.onTodo(Todo.summary(ctx, session == null ? "" : session.id));
                 return "清单已更新（" + done + "/" + list.size() + " 完成）：\n"
                         + Todo.render(ctx, session == null ? "" : session.id);
-            }
-            if ("skill".equals(name)) {
-                String sid = a.optString("name", "").trim();
-                if (sid.isEmpty()) return "错误：缺少 name";
-                Skill.S s = Skill.byId(ctx, sid);
-                if (s == null) return "错误：没有 " + sid + " 这个技能。可用：" + Skill.catalog(ctx);
-                if (!gate("fs.read", "skill " + s.id)) return denied("fs.read");
-                listener.onTool("skill", s.id);
-                String body = s.body == null ? "" : s.body;
-                if (body.length() > 9000) body = body.substring(0, 9000) + "\n…（技能正文已截断）";
-                return body;
             }
             if ("dev_info".equals(name)) return devInfo();
             if ("dev_export".equals(name)) return devExport();
