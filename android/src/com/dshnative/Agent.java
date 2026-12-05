@@ -1337,35 +1337,6 @@ public final class Agent {
                 }
                 return Game.buildSingle(ws, nm);
             }
-            if ("ui_dump".equals(name)) {
-                String dump = uiDump(a.optInt("max_nodes", UI_MAX_NODES));
-                if (a.optBoolean("image", false)) {
-                    UiAgentService svc0 = UiAgentService.get();
-                    if (svc0 == null) return dump + "\n（截图：无障碍服务没开，跳过）";
-                    String snap = svc0.captureObservation(ctx.getFilesDir());
-                    return dump + "\n截图：" + snap;
-                }
-                return dump;
-            }
-            if ("ui_gesture".equals(name)) {
-                UiAgentService svc = UiAgentService.get();
-                if (svc == null) return "错误：无障碍服务没开";
-                org.json.JSONArray st = a.optJSONArray("steps");
-                if (st == null) return "错误：需要 steps 数组";
-                String cg = svc.checkObservation(a.optString("observation", ""), 0, 0);
-                if (cg != null && !cg.contains("不在")) return cg;
-                return svc.gestureScript(st, a.optInt("gap", 120));
-            }
-            if ("ui_input".equals(name)) {
-                UiAgentService svc = UiAgentService.get();
-                if (svc == null) return "错误：无障碍服务没开";
-                String chk = svc.checkObservation(a.optString("observation", ""),
-                        a.optInt("x", 0), a.optInt("y", 0));
-                if (chk != null) return chk;
-                return svc.input(a.optInt("x", 0), a.optInt("y", 0),
-                        a.optString("text", ""), a.optBoolean("submit", false));
-            }
-            if ("ui_tap".equals(name)) return uiTap(a);
 
             // 包被关掉时，工具既然不在清单里，模型也不该能调到；这里兜一次底
             if (!Kernel.allowed(ctx, name)) {
@@ -2482,60 +2453,7 @@ public final class Agent {
     // ---------------- Shizuku（shell）后备：读界面 / 点击 ----------------
 
     /** 用 shell 跑 uiautomator dump，解析成 {text,x1,y1,x2,y2} 列表。 */
-    private String uiDump(int max) {
-        if (!gate("ui.read", "dump")) return denied("ui.read");
-        if (max <= 0 || max > 300) max = UI_MAX_NODES;
-        UiAgentService svc = UiAgentService.get();
-        // 进程刚起来时服务可能还没连上（onServiceConnected 是异步的）。
-        // 系统里明明开着，就别急着退化到 shell。
-        if (svc == null && a11y()) {
-            for (int i = 0; i < 20 && svc == null; i++) {
-                try { Thread.sleep(100); } catch (InterruptedException ignored) {}
-                svc = UiAgentService.get();
-            }
-        }
-        String s;
-        if (svc != null) {
-            s = svc.dump(max);
-        } else {
-            return "错误：既没有无障碍，也没有 Shizuku（设置 → 环境 → Shizuku）";
-        }
-        // 把节点数打进工具卡：回灌给模型的正文不上屏，但"这次读到多少"应该看得见
-        int nodes = 0;
-        for (int i = 0; i < s.length(); i++) if (s.charAt(i) == '\n') nodes++;
-        listener.onTool("ui_dump", nodes + " 节点");
-        return "点哪一项就用 ui_tap text=\"那句话\" 或 index=N\n" + s;
-    }
 
-    private String uiTap(JSONObject a) {
-        UiAgentService svc = UiAgentService.get();
-
-        if (svc == null) return "错误：既没有无障碍，也没有 Shizuku";
-        String text = a.optString("text", "");
-        int index = a.has("index") ? a.optInt("index", -1) : -1;
-        boolean hasXY = a.has("x") && a.has("y");
-
-        String target = !text.isEmpty() ? ("text=" + text)
-                : (index >= 0 ? ("index=" + index) : (hasXY ? ("(" + a.optInt("x") + "," + a.optInt("y") + ")") : "?"));
-        if (!gate("ui.act", "tap " + target)) return denied("ui.act");
-
-        // 用坐标时，若带了 observation 就先核对界面没变
-        if (hasXY && a.has("observation")) {
-            String chk = svc.checkObservation(a.optString("observation", ""),
-                    a.optInt("x", 0), a.optInt("y", 0));
-            if (chk != null) return chk;
-        }
-
-        listener.onTool("ui_tap", target);
-        boolean done;
-        if (!text.isEmpty()) done = svc.tapText(text);
-        else if (index >= 0) done = svc.tapIndex(index);
-        else if (hasXY) done = svc.tap(a.optInt("x"), a.optInt("y"));
-        else return "错误：要给出 text、index 或 x/y 之一";
-
-        if (!done) return "点击失败。" + (text.isEmpty() ? "" : "界面里没找到包含 \"" + text + "\" 的节点。") + "先 ui_dump 看一遍再决定。";
-        return "已点击 " + target + "。界面可能变了，ui_dump 再看一次。";
-    }
 
     /**
      * 终端默认不打扰用户。只有"不可回滚"的那几条仍然问一次：
