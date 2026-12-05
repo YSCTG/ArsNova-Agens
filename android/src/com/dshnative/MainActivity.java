@@ -794,7 +794,10 @@ Runtime rt = Runtime.getRuntime();
         // 冷启动底色：主题是 Material.Light，窗口先白一下再被内容盖住，
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
         getWindow().setBackgroundDrawableResource(R.color.bg_base);
-        setContentView(withDrawer(buildUi()));
+        // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方
+        View rootView = withDrawer(buildUi());
+        rootView.setBackgroundColor(PkgAppearance.of(this).paper());
+        setContentView(rootView);
         uiPlugins = UiPlugins.load(this);
         refreshDrawer();
         Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
