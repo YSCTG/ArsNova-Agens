@@ -58,11 +58,8 @@ final class Pkgs {
         Kernel.declare("app", "app_list", "app_launch", "app_new", "app_run", "app_build",
                 "apk_install", "adb", "game_new", "game_build");
 
-        // —— 界面控制 ——
-        Kernel.Pkg ui = new Kernel.Pkg("ui", "无障碍界面控制");
-        ui.version = "1.0";
-        Kernel.register(ui);
-        Kernel.declare("ui", "ui_dump", "ui_tap", "ui_input", "ui_type", "ui_gesture");
+        // —— 界面控制（实现已搬进包） ——
+        PkgUi.install();
 
         // —— 智能体 ——
         Kernel.Pkg agent = new Kernel.Pkg("agent", "智能体与工作流");
