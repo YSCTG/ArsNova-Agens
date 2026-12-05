@@ -192,6 +192,7 @@ public final class Agent {
         PkgLlm.install(ctx, this.client);
         PkgStore.install(ctx);
         PkgLoop.install(ctx);
+        PkgSkills.install(ctx);
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
         Object lp = Kernel.service(ctx, "loop");
         if (lp instanceof Loop) this.maxTurns = ((Loop) lp).maxTurns();
