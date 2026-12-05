@@ -537,6 +537,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public void noteImageLabel(String label) {}
                                     @Override public void onTodo(String summary) {}
                                     @Override public String askChoice(String t, String[] o, boolean m) { return null; }
+                                    @Override public boolean root() { return false; }
+                                    @Override public boolean confirm(String t, String s) { return true; }
                                     @Override public void attachImage(java.io.File f) {}
                                 };
                                 java.util.List<Kernel.Pkg> pkgs = Kernel.packages();

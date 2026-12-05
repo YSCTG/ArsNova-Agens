@@ -353,6 +353,8 @@ public final class Agent {
             @Override public String sessionId() { return session == null ? "" : session.id; }
             @Override public void onRender(String html, String url) { listener.onRender(html, url); }
             @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
+            @Override public boolean root() { return Agent.this.root; }
+            @Override public boolean confirm(String title, String text) { return listener.confirm(title, text); }
             @Override public void onTodo(String summary) { listener.onTodo(summary); }
             @Override public String askChoice(String title, String[] options, boolean multi) {
                 return listener.askChoice(title, options, multi);
@@ -883,41 +885,8 @@ public final class Agent {
 
 
     /** 跑一个子进程，合并 stdout/stderr，按时限强杀。node / npm 共用。 */
-    private String runProcess(ProcessBuilder pb, int timeoutMs, String label) {
-        StringBuilder sb = new StringBuilder();
-        Process proc = null;
-        try {
-            proc = pb.start();
-            final Process p = proc;
-            final StringBuilder buf = sb;
-            Thread reader = new Thread(new Runnable() {
-                @Override public void run() {
-                    try {
-                        java.io.BufferedReader br = new java.io.BufferedReader(
-                                new java.io.InputStreamReader(p.getInputStream(), "UTF-8"));
-                        String line;
-                        while ((line = br.readLine()) != null) {
-                            buf.append(line).append('\n');
-                            if (buf.length() > 60000) break;   // 别把上下文撑爆
-                        }
-                    } catch (Throwable ignored) {}
-                }
-            });
-            reader.start();
-            boolean done = proc.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
-            if (!done) {
-                proc.destroyForcibly();
-                return "（" + label + " 超时 " + (timeoutMs / 1000) + " 秒，已终止）\n" + sb;
-            }
-            reader.join(2000);
-            String out = sb.toString().trim();
-            if (out.isEmpty()) out = "（无输出，退出码 " + proc.exitValue() + "）";
-            return out;
-        } catch (Exception e) {
-            return "错误：启动失败 " + e.getMessage();
-        } finally {
-            if (proc != null && proc.isAlive()) proc.destroyForcibly();
-        }
+    private String runProcess(java.lang.ProcessBuilder pb, int timeoutMs, String label) {
+        return Run.runProcess(pb, timeoutMs, label);
     }
 
 
@@ -2355,14 +2324,6 @@ public final class Agent {
      * 删根、格式化、写块设备、卸应用、清数据、重启、改安全设置。
      * 宁可多问一句，也不要让一条误生成的命令把手机搞掉。
      */
-    private static final String[] DANGEROUS = {
-            "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)*/(\\s|$|\\*)",
-            "(?i)\\bmkfs\\.", "(?i)\\bdd\\b.*of=/dev/",
-            "(?i)\\bpm\\s+uninstall\\b", "(?i)\\bpm\\s+clear\\b",
-            "(?i)\\bam\\s+force-stop\\s+com\\.android", "(?i)\\breboot\\b",
-            "(?i)factory_reset", "(?i)\\bsettings\\s+put\\s+secure\\b",
-            "(?i)\\bsu\\s+-c\\b.*\\brm\\b",
-    };
 
     private static String joinOr(java.util.List<String> xs, String sep) {
         if (xs == null || xs.isEmpty()) return "（无）";
@@ -2375,12 +2336,7 @@ public final class Agent {
     }
 
     private static boolean dangerousCommand(String cmd) {
-        for (String p : DANGEROUS) {
-            try {
-                if (java.util.regex.Pattern.compile("(?s).*" + p + ".*").matcher(cmd).matches()) return true;
-            } catch (Exception ignored) {}
-        }
-        return false;
+        return Run.dangerousCommand(cmd);
     }
 
     private String sh(String command, String description, int timeoutSec) {
@@ -2460,29 +2416,7 @@ public final class Agent {
 
     /** 下载到字节数组（轮子安装用）。失败返回 null。 */
     private static byte[] downloadBytes(String url) {
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(20000);
-            c.setReadTimeout(60000);
-            c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", "DSHNative");
-            if (c.getResponseCode() >= 400) return null;
-            java.io.InputStream in = c.getInputStream();
-            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
-            byte[] buf = new byte[8192];
-            int n;
-            while ((n = in.read(buf)) > 0) {
-                bo.write(buf, 0, n);
-                if (bo.size() > 40 * 1024 * 1024) break;   // 40 MB 上限
-            }
-            in.close();
-            return bo.toByteArray();
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) c.disconnect();
-        }
+        return Run.downloadBytes(url);
     }
 
 }
