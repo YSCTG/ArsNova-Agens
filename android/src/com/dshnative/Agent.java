@@ -351,6 +351,8 @@ public final class Agent {
             @Override public boolean gate(String cap, String target) { return Agent.this.gate(cap, target); }
             @Override public String denied(String cap) { return Agent.this.denied(cap); }
             @Override public String sessionId() { return session == null ? "" : session.id; }
+            @Override public void onRender(String html, String url) { listener.onRender(html, url); }
+            @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
             @Override public void onMessage(String text) {
                 try { listener.onAssistant(text); } catch (Throwable ignored) {}
             }
@@ -1291,7 +1293,6 @@ public final class Agent {
                 }
                 return "错误：action 只能是 status / connect / pair / shell";
             }
-            if ("net_fetch".equals(name)) return netFetch(a.optString("url", ""));
             if ("app_list".equals(name)) return appList(a.optString("query", ""));
             if ("app_launch".equals(name)) return appLaunch(a.optString("package", ""));
             if ("notify".equals(name)) return notifyUser(a.optString("title", "DSH Native"), a.optString("body", ""));
@@ -1406,7 +1407,6 @@ public final class Agent {
             }
             if ("sh".equals(name)) return sh(a.optString("command", ""),
                     a.optString("description", ""), a.optInt("timeout", 120));
-            if ("web_search".equals(name)) return webSearch(a.optString("query", ""));
             if ("browser_open".equals(name)) {
                 String url = a.optString("url", "").trim();
                 if (url.startsWith("/")) url = "file://" + url;
@@ -1761,34 +1761,6 @@ public final class Agent {
                 for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
                 return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
             }
-            if ("image_read".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path";
-                File img = new File(rel);
-                if (!img.isAbsolute()) img = new File(Ws.active(ctx), rel);
-                if (!img.isFile()) return "错误：找不到图片 " + rel;
-                String low = img.getName().toLowerCase();
-                if (!(low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg")
-                        || low.endsWith(".webp"))) {
-                    return "错误：只支持 png / jpg / webp（这个是 " + img.getName() + "）";
-                }
-                if (img.length() > 8L * 1024 * 1024) {
-                    return "错误：图片 " + (img.length() / 1024 / 1024)
-                            + " MB，超过 8 MB 上限（先缩小再读）";
-                }
-                android.graphics.BitmapFactory.Options opt =
-                        new android.graphics.BitmapFactory.Options();
-                opt.inJustDecodeBounds = true;
-                android.graphics.BitmapFactory.decodeFile(img.getAbsolutePath(), opt);
-                if (opt.outWidth <= 0 || opt.outHeight <= 0) {
-                    return "错误：这不是一张能解码的图片（文件可能损坏）";
-                }
-                pendingShots.add(img.getAbsolutePath());
-                pendingShotLabel = "这是用户让你看的图片：" + img.getName();
-                listener.onTool("image_read", img.getName());
-                return "图片 " + opt.outWidth + "x" + opt.outHeight
-                        + "，" + (img.length() / 1024) + " KB。下一轮你会直接看到它。";
-            }
             if ("video_frame".equals(name)) {
                 String rel = a.optString("path", "").trim();
                 if (rel.isEmpty()) return "错误：需要 path（视频文件）";
@@ -2056,37 +2028,6 @@ public final class Agent {
                 if (body.length() > 9000) body = body.substring(0, 9000) + "\n…（技能正文已截断）";
                 return body;
             }
-            if ("render".equals(name)) {
-                String html = a.optString("html", "");
-                String url = a.optString("url", "");
-                if (html.isEmpty() && url.isEmpty()) return "错误：html 和 url 至少给一个";
-                if (html.length() > 200000) return "错误：HTML 太大（上限 200KB）";
-                // 模型有时会把 < 转义成 &lt;，WebView 就会把源码当文本显示。没有真尖括号时反转义。
-                if (!html.contains("<") && html.contains("&lt;")) {
-                    html = html.replace("&lt;", "<").replace("&gt;", ">")
-                               .replace("&quot;", "\"").replace("&#39;", "'")
-                               .replace("&amp;", "&");
-                }
-                if (!gate("agent.render", html.isEmpty() ? url : "html")) return denied("agent.render");
-                listener.onRender(html.isEmpty() ? null : html, html.isEmpty() ? url : null);
-                listener.onTool("render", html.isEmpty() ? url : (html.length() + " 字符 HTML"));
-                return html.isEmpty() ? "已渲染网页卡片：" + url : "已渲染 HTML 卡片（" + html.length() + " 字符）";
-            }
-            if ("dev_webui".equals(name)) {
-                if (a.optBoolean("traffic", false)) {
-                    java.io.File out = new java.io.File(Ws.active(ctx), "webui-traffic.log");
-                    String where = WebUi.dumpTo(ctx, out);
-                    return "前端请求记录已写入 " + where + "：\n" + WebUi.traffic();
-                }
-                int port = WebUi.start(ctx);
-                if (port == 0) return "错误：本地 http 服务起不来";
-                return "本地 UI 已启动：" + WebUi.url()
-                        + "\n用 browser_open 打开它就能看到真实前端。";
-            }
-            if ("dev_selfcheck".equals(name)) {
-                listener.onTool("dev_selfcheck", "端上自检");
-                return SelfCheck.report(ctx);
-            }
             if ("dev_info".equals(name)) return devInfo();
             if ("dev_export".equals(name)) return devExport();
             String[] mt = mcpIndex.get(name);
@@ -2150,34 +2091,6 @@ public final class Agent {
     }
 
 
-    private String netFetch(String url) {
-        if (url == null || url.isEmpty()) return "错误：空 URL";
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return "错误：只支持 http/https";
-        String host;
-        try {
-            host = new java.net.URI(url).getHost();
-        } catch (Exception e) {
-            return "错误：URL 解析失败：" + e.getMessage();
-        }
-        if (host == null) return "错误：URL 解析失败";
-        if (!gate("net.fetch", host)) return denied("net.fetch");
-        listener.onTool("net_fetch", host);
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", "DSH Native/0.6");
-            int code = c.getResponseCode();
-            String body = readText(code >= 400 ? c.getErrorStream() : c.getInputStream());
-            if (body.length() > 20000) body = body.substring(0, 20000) + "\n…已截断";
-            return "HTTP " + code + "  " + c.getContentType() + "\n" + body;
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        } finally {
-            if (c != null) { try { c.disconnect(); } catch (Exception ignored) {} }
-        }
-    }
 
 
     private static String readText(InputStream in) throws Exception {
@@ -2201,92 +2114,12 @@ public final class Agent {
 
     /** 搜索源按可达性排序：国内 cn.bing 最稳，其次 bing，最后 duckduckgo。 */
     // 用 Bing 的 RSS 输出，不抠 HTML：结构稳定、体积小、不受前端改版影响
-    private static final String[] SEARCH_ENGINES = {
-            "https://cn.bing.com/search?format=rss&q=",
-            "https://www.bing.com/search?format=rss&q=",
-    };
 
-    private String webSearch(String query) {
-        if (query == null || query.trim().isEmpty()) return "错误：空查询";
-        if (!gate("net.fetch", "search: " + query)) return denied("net.fetch");
-        listener.onTool("web_search", query);
 
-        String q;
-        try { q = java.net.URLEncoder.encode(query, "UTF-8"); }
-        catch (Exception e) { return "错误：查询编码失败"; }
-
-        StringBuilder errs = new StringBuilder();
-        long started = System.currentTimeMillis();
-        for (String engine : SEARCH_ENGINES) {
-            if (System.currentTimeMillis() - started > 16000) {
-                errs.append("· 搜索链超时，停止尝试\n");
-                break;
-            }
-            try {
-                String html = httpText(engine + q);
-                if (html == null) { errs.append("· ").append(engine).append(" 无响应\n"); continue; }
-                String parsed = parseResults(html);
-                if (parsed != null && !parsed.isEmpty()) return parsed;
-                errs.append("· ").append(engine).append(" 没解析到结果\n");
-            } catch (Exception e) {
-                errs.append("· ").append(engine).append(" ").append(e.getMessage()).append('\n');
-            }
-        }
-        return "所有搜索源都失败：\n" + errs
-                + "可以用 net_fetch 直接打开你知道的网址。";
-    }
-
-    private String httpText(String url) {
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(8000);
-            c.setRequestProperty("User-Agent",
-                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 DSH Native/0.6");
-            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-            int code = c.getResponseCode();
-            if (code >= 400) return null;
-            return readText(c.getInputStream());
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) { try { c.disconnect(); } catch (Exception ignored) {} }
-        }
-    }
 
     /** 解析 Bing RSS：<item><title>..</title><link>..</link></item>。 */
-    private static String parseResults(String xml) {
-        StringBuilder sb = new StringBuilder();
-        int n = 0;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "<item>([\\s\\S]*?)</item>", java.util.regex.Pattern.DOTALL).matcher(xml);
-        while (m.find() && n < 6) {
-            String item = m.group(1);
-            String title = xmlText(item, "title");
-            String link = xmlText(item, "link");
-            if (title.isEmpty() || link.isEmpty()) continue;
-            n++;
-            sb.append(n).append(". ").append(title).append('\n')
-              .append("   ").append(link).append('\n');
-        }
-        return n > 0 ? sb.toString() : null;
-    }
 
-    private static String xmlText(String item, String tag) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "<" + tag + ">([\\s\\S]*?)</" + tag + ">").matcher(item);
-        if (!m.find()) return "";
-        String v = m.group(1);
-        v = v.replace("<![CDATA[", "").replace("]]>", "");
-        v = v.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-             .replace("&quot;", "\"").replace("&#39;", "'");
-        return stripTags(v);
-    }
 
-    private static String stripTags(String s) {
-        return s.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
-    }
 
     /** 并行跑多个子任务，各自独立上下文，只回收结论。 */
     private String runFanOut(JSONArray tasks) {

@@ -533,6 +533,8 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public String denied(String cap) { return "denied:" + cap; }
                                     @Override public void onMessage(String text) {}
                                     @Override public String sessionId() { return "selftest"; }
+                                    @Override public void onRender(String html, String url) {}
+                                    @Override public void noteImageLabel(String label) {}
                                     @Override public void attachImage(java.io.File f) {}
                                 };
                                 java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
