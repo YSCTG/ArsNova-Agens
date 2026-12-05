@@ -20,6 +20,14 @@ final class HostedPkg {
 
     private HostedPkg() {}
 
+    /** 落盘打点：这一轮的教训是"看不见的失败"没法救，所以全程写文件。 */
+    static void trace(String line) {
+        try (java.io.FileOutputStream fo =
+                     new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
+            fo.write(("hosted: " + line + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
+
     /**
      * 后台装载：启动时不能阻塞主线程去等 IPC（主线程在等 = 回调也进不来 = 死等）。
      * 内核的工具清单是每次对话现取的，所以晚几百毫秒注册没有副作用。
@@ -39,9 +47,11 @@ final class HostedPkg {
      * @return 注册成功返回包 id；失败返回 null（启动阶段失败就当这个能力不存在）
      */
     static String install(Context c, String pkgId, String label, String dexName, String cls) {
+        trace("install 开始 " + pkgId + " dex=" + dexName);
         String listJson = RemoteCtxBridge.list(c, dexName, cls);
+        trace("list 返回 " + (listJson == null ? "null" : listJson.length() + " 字节"));
         if (listJson == null) {
-            android.util.Log.w("DSH", "托管包列表取不到：" + pkgId);
+            trace("列表取不到 " + pkgId);
             return null;
         }
         try {
@@ -53,10 +63,10 @@ final class HostedPkg {
                 p.tools.add(new HostedTool(c, dexName, cls, o));
             }
             Kernel.register(p);
-            android.util.Log.i("DSH", "托管包已注册：" + pkgId + "（" + p.tools.size() + " 个工具）");
+            trace("已注册 " + pkgId + " 工具 " + p.tools.size() + " 个");
             return pkgId;
         } catch (Throwable e) {
-            android.util.Log.w("DSH", "托管包注册失败：" + pkgId + "：" + e);
+            trace("注册失败 " + pkgId + "：" + e);
             return null;
         }
     }

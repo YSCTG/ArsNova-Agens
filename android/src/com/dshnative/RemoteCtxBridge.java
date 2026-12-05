@@ -48,12 +48,14 @@ final class RemoteCtxBridge {
         final ServiceConnection[] holder = new ServiceConnection[1];
         final ServiceConnection conn = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                HostedPkg.trace("bind 成功");
                 Messenger svc = new Messenger(binder);
                 // 回调必须挂在主线程的 Looper 上：调用方是后台线程（没有 Looper），
                 // 直接 new Handler() 会抛"不在 Looper 线程"。
                 Messenger reply = new Messenger(new Handler(android.os.Looper.getMainLooper(),
                         new Handler.Callback() {
                     @Override public boolean handleMessage(Message msg) {
+                        HostedPkg.trace("收到回包 what=" + msg.what);
                         box[0] = msg.getData();
                         try { if (holder[0] != null) app.unbindService(holder[0]); } catch (Throwable ignored) {}
                         done.countDown();
@@ -74,18 +76,21 @@ final class RemoteCtxBridge {
                     done.countDown();
                 }
             }
-            @Override public void onServiceDisconnected(ComponentName name) { done.countDown(); }
+            @Override public void onServiceDisconnected(ComponentName name) {
+                HostedPkg.trace("服务断开");
+                done.countDown();
+            }
         };
         holder[0] = conn;
         try {
             app.bindService(it, conn, Context.BIND_AUTO_CREATE);
             if (!done.await(20, TimeUnit.SECONDS)) {
                 try { if (holder[0] != null) app.unbindService(holder[0]); } catch (Throwable ignored) {}
-                android.util.Log.w("DSH", "托管包 IPC 超时：" + dexName);
+                HostedPkg.trace("IPC 超时 " + dexName);
                 return null;
             }
         } catch (Throwable e) {
-            android.util.Log.w("DSH", "托管包 IPC 失败：" + e);
+            HostedPkg.trace("IPC 抛异常：" + e);
             return null;
         }
         return box[0];

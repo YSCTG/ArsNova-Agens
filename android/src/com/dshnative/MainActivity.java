@@ -626,7 +626,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     Agent.rebuildActiveTools();
                                     // 真正调一次：调用会跨进程走到 :plugin
                                     org.json.JSONObject ga = new org.json.JSONObject();
-                                    ga.put("objective", "验证托管包能跨进程调用");
+                                    ga.put("text", "验证托管包能跨进程调用");
                                     String hres = Kernel.call("goal_set", ga, kc);
                                     writeTestLog("hosted call-> " + (hres == null ? "null"
                                             : hres.replace("\n", " ").substring(0, Math.min(50, hres.length()))));
@@ -999,8 +999,10 @@ Runtime rt = Runtime.getRuntime();
             PkgMode.install(this);
             PkgChat.install(this);
             PkgPlugins.install(this);
-            // 可选包：主进程按需装载（运行时卸载未解决前，先用这条已验证的路径）
-            PkgDex.loadOptional(this, "pkgdex/goal.dex", "goal", "com.dshnative.PkgGoal");
+            // 可选包跑在 :plugin 独立进程（第一版：先把流程跑通并全程打点）
+            if (Kernel.pkg("goal") == null || Kernel.isOn(this, Kernel.pkg("goal"))) {
+                HostedPkg.installAsync(this, "goal", "目标", "pkgdex/goal.dex", "com.dshnative.PkgGoal");
+            }
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {

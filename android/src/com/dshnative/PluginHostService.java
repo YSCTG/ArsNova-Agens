@@ -46,9 +46,13 @@ public class PluginHostService extends Service {
                 try {
                     String dex = in == null ? "" : in.getString(K_DEX, "");
                     String cls = in == null ? "" : in.getString(K_CLASS, "");
+                    trace("取请求 dex=" + dex + " cls=" + cls + " what=" + msg.what);
                     ensurePkg(dex, cls);
+                    trace("ensurePkg ok");
                     if (msg.what == MSG_PKG_LIST) {
-                        out.putString(K_LIST, listTools());
+                        String list = listTools();
+                        trace("工具清单 " + list.length() + " 字节");
+                        out.putString(K_LIST, list);
                     } else {
                         String tool = in.getString(K_TOOL, "");
                         String args = in.getString(K_ARGS, "{}");
@@ -56,6 +60,7 @@ public class PluginHostService extends Service {
                                 new RemoteCtx(PluginHostService.this)));
                     }
                 } catch (Throwable e) {
+                    trace("异常 " + e);
                     out.putString(K_ERR, String.valueOf(e));
                 }
                 if (msg.replyTo != null) {
@@ -89,6 +94,14 @@ public class PluginHostService extends Service {
     }));
 
     @Override public IBinder onBind(Intent intent) { return messenger.getBinder(); }
+
+    /** 落盘打点（和主进程同一个文件，方便对照）。 */
+    private static void trace(String line) {
+        try (java.io.FileOutputStream fo =
+                     new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
+            fo.write(("hsvc: " + line + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
 
     /** 加载并调用插件；失败返回一段错误页描述，而不是抛出去。 */
     private String renderPage(String id, String ws) throws Exception {
