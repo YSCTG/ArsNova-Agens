@@ -28,6 +28,21 @@ public final class Kernel {
 
     private Kernel() {}
 
+    /**
+     * 子代理服务。
+     *
+     * 这是"能力包需要宿主提供什么"里最难的一块：创建子代理要碰会话、模型、额度，
+     * 它天生属于宿主。所以不搬实现，只搬**接口**——包说"给我起一个子代理"，
+     * 宿主自己决定怎么起。
+     *
+     * 设计上刻意保持同步：`spawn` 阻塞到子代理跑完并返回结果。
+     * 异步句柄（id + 轮询 + 状态机）现在没有真实需求，先不发明。
+     */
+    public interface AgentService {
+        /** 跑一个子代理，直到它给出结论。model 为空则用默认模型。 */
+        String spawn(String task, String model);
+    }
+
     /** 工具的运行上下文：包只能通过这些钩子碰宿主，不直接依赖 Agent。 */
     public interface Ctx {
         Context app();
@@ -54,6 +69,8 @@ public final class Kernel {
         boolean root();
         /** 让用户确认一件危险操作。 */
         boolean confirm(String title, String text);
+        /** 子代理服务（起一个子代理跑完再回来）。 */
+        AgentService agent();
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }
