@@ -1164,6 +1164,43 @@ public class SettingsActivity extends Activity {
                                     toast(on ? "已启用 · 立即生效" : "已停用 · 工具真的消失了");
                                 }
                             });
+                    // 包自己的配置项：声明在包里，这里按声明渲染（没有配置的包不会多出假开关）
+                    for (final Kernel.Conf cf : pk.config) {
+                        final String pkgId = pk.id;
+                        // 配置不是布尔值：只放一行可点的文字，不做假开关
+                        final android.widget.LinearLayout host = pkgCard;
+                        android.widget.TextView cfg = new android.widget.TextView(this);
+                        cfg.setText(cf.title + "  ·  " + Kernel.conf(this, pkgId, cf.key));
+                        cfg.setTextSize(13);
+                        cfg.setPadding(0, 10, 0, 10);
+                        cfg.setOnClickListener(new android.view.View.OnClickListener() {
+                            @Override public void onClick(android.view.View v) {
+                                final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
+                                in.setText(Kernel.conf(SettingsActivity.this, pkgId, cf.key));
+                                in.setSingleLine(true);
+                                new AlertDialog.Builder(SettingsActivity.this)
+                                        .setTitle(cf.title)
+                                        .setView(in)
+                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                Kernel.setConf(SettingsActivity.this, pkgId, cf.key,
+                                                        in.getText().toString().trim());
+                                                toast("已保存 · 立即生效");
+                                                recreate();
+                                            }
+                                        })
+                                        .setNegativeButton("取消", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                Kernel.setConf(SettingsActivity.this, pkgId, cf.key, "");
+                                                toast("已清空");
+                                                recreate();
+                                            }
+                                        })
+                                        .show();
+                            }
+                        });
+                        host.addView(cfg);
+                    }
                     if (shown++ > 0) divider(pkgCard);
                 }
             }
