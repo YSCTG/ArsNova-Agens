@@ -67,7 +67,6 @@ public class MainActivity extends Activity implements Agent.Listener {
     private View drawerScrim;
     private LinearLayout drawerPanel;
     private LinearLayout drawerBody;
-    static String FORCE_THEME = null;
     private java.util.List<UiPlugins.Loaded> uiPlugins = new java.util.ArrayList<>();
     private int drawerWidth;
     private TextView envBanner;
@@ -795,12 +794,7 @@ Runtime rt = Runtime.getRuntime();
         // 冷启动底色：主题是 Material.Light，窗口先白一下再被内容盖住，
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
         getWindow().getDecorView().setBackgroundColor(PkgAppearance.of(this).paper());
-        // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方
-        // 验收用：--es theme dark 可以直接切主题（不动设置里的开关）
-        try {
-            String t = getIntent() == null ? null : getIntent().getStringExtra("theme");
-            if (t != null && !t.isEmpty()) { /* 仅本次进程生效，不落盘 */ FORCE_THEME = t; }
-        } catch (Throwable ignored) {}
+        // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方 catch (Throwable ignored) {}
         // 能力包必须在界面之前装好：外观服务在 Agent 构造时才注册的话，
         // 这里取到的是 Fallback（浅色），改主题等于没改。
         try {
