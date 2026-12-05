@@ -144,13 +144,11 @@ public final class Plugin {
     }
 
     private boolean valid() {
-        if (id == null || id.isEmpty()) return false;
-        for (String cap : capabilities) {
-            if (Policy.cap(cap) == null) return false;   // 申请不存在的能力 → 拒绝装载
+        // 用校验器判断：致命项为 0 才装载。宁可拒绝，也不要装上一个"看起来在、其实调不动"的工具。
+        for (PluginLint.Issue is : PluginLint.check(dir, manifest)) {
+            if (is.fatal) return false;
         }
-        // 只要带了东西就算有效：工具、技能、面板都行。
-        // （之前要求必须有工具，导致"纯界面插件"被判无效、面板永远出不来。）
-        return tools.length() > 0 || skills.length() > 0 || panels.length() > 0;
+        return true;
     }
 
     public String summary() {
