@@ -405,6 +405,12 @@ public final class Agent {
     }
     void add(String cap, JSONObject tool) throws Exception {
         String name = tool.optJSONObject("function").optString("name");
+        // 能力包关掉 = 工具真的不存在（不是画个删除线）
+        if (!Kernel.allowed(ctx, name)) {
+            android.util.Log.i("DSHN", "能力包已关，工具不注册：" + name
+                    + "（包 " + Kernel.ownerOf(name) + "）");
+            return;
+        }
         // 能力名写错会让工具凭空消失——这个坑踩过两次（job_* 一次、todo 一次）。
         // 未知名字、被模式拦、被策略拦，三种情况分开报，别再静默。
         if (Policy.cap(cap) == null) {
@@ -1362,6 +1368,11 @@ public final class Agent {
             }
             if ("ui_tap".equals(name)) return uiTap(a);
 
+            // 包被关掉时，工具既然不在清单里，模型也不该能调到；这里兜一次底
+            if (!Kernel.allowed(ctx, name)) {
+                return "错误：" + name + " 属于已关闭的能力包（"
+                        + Kernel.ownerOf(name) + "），可在设置 → 能力包 里打开";
+            }
             // —— 内核分发：已经搬进能力包的工具从这里走，不再落到下面的旧分支 ——
             if (Kernel.handles(name)) {
                 String r = Kernel.call(name, a, kernelCtx());
