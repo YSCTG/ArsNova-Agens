@@ -17,6 +17,11 @@ final class ToolCatalog {
     private ToolCatalog() {}
 
     static void fill(Agent a) throws Exception {
+        // —— 能力包（内核注册）：每个包自带工具、说明与 schema ——
+        for (Kernel.PkgTool t : Kernel.tools(a.ctx)) {
+            a.add(t.capability(), tool(t.name(), t.description(), t.schema()));
+        }
+
 
         try {
             a.add("fs.read", tool("fs_list", "列目录：名字、类型、字节数。",
@@ -71,16 +76,7 @@ final class ToolCatalog {
                                      new String[]{"路径", "要被替换的原文", "替换成什么"}),
                                new String[]{"path", "old", "new"})));
 
-            a.add("fs.write", tool("office_preview",
-                    "把刚生成的 pdf / html 渲染成图，**直接把图给你看**，用来检查排版效果。\n"
-                            + "不要为了看效果去起本地服务器（http.server 这类命令永不返回，会把任务挂死）。\n"
-                            + "pdf 渲染指定页（默认第 1 页）；html 整页截图。渲染完这张图会在下一轮作为图片给你。\n"
-                            + "同类文件（docx/xlsx/pptx）无法渲染，直接用 browser_open 或让用户打开即可。",
-                    schema(props(new String[]{"path", "page", "pages"},
-                                 new String[]{"string", "integer", "string"},
-                                 new String[]{"pdf / html / pptx 的路径", "PDF 页码，1 起，默认 1",
-                                              "多页对照：\"1-3\" / \"1,3,5\" / \"all\"，给这个就忽略 page"}),
-                           new String[]{"path"})));
+            
             a.add("fs.write", tool("office_write",
                     "生成文档与媒体文件：docx / xlsx / pptx / pdf / wav / m4a / mp4。纯本地生成，不需要联网，不用 ffmpeg。\n"
                             + "docx: spec={title, blocks:[{type:'h1|h2|p|bullet',text} | {type:'table',rows:[[..],[..]]}]}\n"
@@ -510,13 +506,7 @@ final class ToolCatalog {
                                         "占位符 → 文本，例如 {\"客户\":\"某某公司\"}"}),
                                 new String[]{"template", "out", "values"})));
 
-                a.add("fs.read", tool("office_pdf",
-   "内置 LibreOffice 引擎（与电脑版同一套排版）导出矢量 PDF：文字可选可搜、表格按内容分页。",
-                        schema(props(new String[]{"path", "out"},
-                                     new String[]{"string", "string"},
-                                     new String[]{"docx / xlsx / pptx 路径",
-                                             "输出 PDF 路径（默认同名 .pdf）"}),
-                               new String[]{"path"})));
+                
 
                 a.add("fs.read", tool("video_scan",
                         "扫一遍视频，挑出画面变化明显的若干帧（自带廉价镜头切换检测），"

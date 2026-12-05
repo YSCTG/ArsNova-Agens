@@ -522,6 +522,38 @@ public class MainActivity extends Activity implements Agent.Listener {
                             writeTestLog("read docx=" + (System.currentTimeMillis() - t4) + "ms chars="
                                     + (readTxt == null ? -1 : readTxt.length()));
 
+                            // —— 内核分发验证：不经过模型，直接走注册表调用 ——
+                            try {
+                                Pkgs.installAll();
+                                Kernel.Ctx kc = new Kernel.Ctx() {
+                                    @Override public android.content.Context app() { return MainActivity.this; }
+                                    @Override public java.io.File workspace() { return dir; }
+                                    @Override public void onTool(String n, String d) {}
+                                    @Override public void attachImage(java.io.File f) {}
+                                };
+                                java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
+                                StringBuilder names = new StringBuilder();
+                                for (Kernel.Pkg pk : pkgs) {
+                                    names.append(pk.name).append("(").append(pk.tools.size()).append(") ");
+                                }
+                                writeTestLog("kernel pkgs=" + pkgs.size() + " [" + names.toString().trim() + "]");
+
+                                org.json.JSONObject kargs = new org.json.JSONObject();
+                                kargs.put("path", docx.getAbsolutePath());
+                                String kr = Kernel.call("office_pdf", kargs, kc);
+                                writeTestLog("kernel on  -> " + (kr == null ? "null"
+                                        : kr.replace("\n", " ").substring(0, Math.min(46, kr.length()))));
+
+                                Kernel.setOn(MainActivity.this, "office", false);
+                                String kr2 = Kernel.call("office_pdf", kargs, kc);
+                                writeTestLog("kernel off -> " + (kr2 == null ? "null"
+                                        : kr2.replace("\n", " ").substring(0, Math.min(46, kr2.length()))));
+                                Kernel.setOn(MainActivity.this, "office", true);
+                            } catch (Throwable e) {
+                                writeTestLog("kernel test error=" + e);
+                            }
+
+
 Runtime rt = Runtime.getRuntime();
                             writeTestLog("mem used=" + ((rt.totalMemory() - rt.freeMemory()) / 1048576)
                                     + "MB max=" + (rt.maxMemory() / 1048576) + "MB");

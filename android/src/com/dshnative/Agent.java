@@ -205,6 +205,7 @@ public final class Agent {
         }
         repairHistory();
         ACTIVE = this;
+        Pkgs.installAll();
         buildTools();
         buildPluginTools();
         Mcp.setAppContext(ctx.getApplicationContext());
@@ -340,6 +341,17 @@ public final class Agent {
      * 任何一道不过，这个工具就不出现在清单里 —— 和内置工具同一套规则。
      */
     /** 内置工具清单；定义在 ToolCatalog，这里保留能力门禁与委托。 */
+
+    /** 内核运行时上下文：把 Agent 的钩子暴露给能力包。 */
+    private Kernel.Ctx kernelCtx() {
+        return new Kernel.Ctx() {
+            @Override public android.content.Context app() { return ctx; }
+            @Override public File workspace() { return Ws.active(ctx); }
+            @Override public void onTool(String n, String d) { listener.onTool(n, d); }
+            @Override public void attachImage(File f) { pendingShots.add(f.getAbsolutePath()); }
+        };
+    }
+
     private void buildTools() {
         try {
             ToolCatalog.fill(this);
@@ -1350,26 +1362,10 @@ public final class Agent {
             }
             if ("ui_tap".equals(name)) return uiTap(a);
 
-            if ("office_preview".equals(name)) {
-                String p = a.optString("path", "");
-                if (p.isEmpty()) return "错误：path 不能为空";
-                File src = new File(p);
-                if (!src.isAbsolute()) src = new File(Ws.active(ctx), p);
-                if (!src.isFile()) return "错误：文件不存在 " + src.getAbsolutePath();
-                int page = a.optInt("page", 1);
-                String pages = a.optString("pages", "").trim();
-                boolean multi = !pages.isEmpty();
-                File out = new File(Ws.active(ctx),
-                        "preview-" + src.getName().replaceAll("\\.[^.]+$", "")
-                                + (multi ? "-multi" : (page > 1 ? "-p" + page : "")) + ".png");
-                listener.onTool("office_preview", src.getName());
-                String err = multi
-                        ? Preview.renderMulti(ctx, src, pages, out)
-                        : Preview.render(ctx, src, page, out);
-                if (err != null) return "错误：" + err;
-                pendingShots.add(out.getAbsolutePath());
-                return "已渲染：" + out.getAbsolutePath()
-                        + "（下一轮你会直接看到这张图，可据此调整排版）";
+            // —— 内核分发：已经搬进能力包的工具从这里走，不再落到下面的旧分支 ——
+            if (Kernel.handles(name)) {
+                String r = Kernel.call(name, a, kernelCtx());
+                if (r != null) return r;
             }
             if ("office_write".equals(name)) {
                 String fmt = a.optString("format", "");
@@ -1738,29 +1734,6 @@ public final class Agent {
                 } catch (Exception e) {
                     return "填充失败：" + e.getMessage();
                 }
-            }
-            if ("office_pdf".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path";
-                File srcF = new File(rel);
-                if (!srcF.isAbsolute()) srcF = new File(Ws.active(ctx), rel);
-                if (!srcF.isFile()) return "错误：找不到 " + rel;
-                String outRel = a.optString("out", "").trim();
-                if (outRel.isEmpty()) {
-                    String base = srcF.getName();
-                    int dot = base.lastIndexOf('.');
-                    outRel = (dot > 0 ? base.substring(0, dot) : base) + ".pdf";
-                }
-                File outF = new File(outRel);
-                if (!outF.isAbsolute()) outF = new File(Ws.active(ctx), outRel);
-                listener.onTool("office_pdf", outF.getName());
-                // 只走真引擎：和电脑版同一套 LibreOffice 排版。
-                // 引擎不可用时直接报错，不再输出自己拼的近似 PDF。
-                String err = LokEngine.toPdf(ctx, srcF, outF);
-                if (err != null) return "转 PDF 失败：" + err + "（引擎未就绪，可重开一次 App 再试）";
-                long size = outF.length();
-                return "已生成 " + outRel + "（" + (size / 1024) + " KB）。"
-                        + "矢量 PDF：文字可选可搜，表格按内容分页。";
             }
             if ("video_scan".equals(name)) {
                 String rel = a.optString("path", "").trim();

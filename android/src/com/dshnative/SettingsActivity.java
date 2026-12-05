@@ -1143,6 +1143,31 @@ public class SettingsActivity extends Activity {
             });
         }
 
+        // —— 能力包（内核）：关掉即不存在，和上面那些布尔开关不是一回事 ——
+        try {
+            Pkgs.installAll();
+            java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
+            if (!pkgs.isEmpty()) {
+                section("能力包 · 关掉即不存在");
+                LinearLayout pkgCard = card();
+                int shown = 0;
+                for (final Kernel.Pkg pk : pkgs) {
+                    if (pk.core) continue;                     // 核心包不给开关
+                    String sub = "v" + pk.version + " · " + pk.tools.size() + " 个工具"
+                            + (pk.requires.isEmpty() ? "" : " · 依赖 " + pk.requires);
+                    switchRow(pkgCard, pk.name, sub, Kernel.isOn(this, pk),
+                            new CompoundButton.OnCheckedChangeListener() {
+                                @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
+                                    Kernel.setOn(SettingsActivity.this, pk.id, on);
+                                    Agent.rebuildActiveTools();
+                                    toast(on ? "已启用 · 立即生效" : "已停用 · 工具真的消失了");
+                                }
+                            });
+                    if (shown++ > 0) divider(pkgCard);
+                }
+            }
+        } catch (Throwable ignored) {}
+
         // 插件（内置）
         section("插件 · 内置能力");
         LinearLayout plugCard = card();

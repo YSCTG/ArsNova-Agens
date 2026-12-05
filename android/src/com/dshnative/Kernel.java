@@ -1,0 +1,211 @@
+package com.dshnative;
+
+import android.content.Context;
+
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.File;
+import java.util.ArrayList;
+import java.util.LinkedHashMap;
+import java.util.List;
+import java.util.Map;
+
+/**
+ * 插件内核：把「能力」从代码里拆出来，统一注册。
+ *
+ * 目标对齐电脑版 DSH 的 Cordis 组合模型：每个能力是一个包（内置包也是包），
+ * 有自己的 id、版本、依赖、配置 schema 和生命周期；关掉一个包 = 它的工具真的不存在。
+ *
+ * 和旧的 `Plugin` 什么关系：
+ *   Plugin  = 外部 .dshp 插件的**装载器**（声明式 + python 逃生舱）
+ *   Kernel  = 所有能力（内置 + 外部）的**注册表与生命周期**
+ * 外部插件以后也往 Kernel 里注册工具，两者最终收敛成一套。
+ *
+ * 现在的迁移进度写在 {@link #MIGRATED} 里，没迁移完的工具仍走 Agent 里的旧分发。
+ */
+public final class Kernel {
+
+    private Kernel() {}
+
+    /** 工具的运行上下文：包只能通过这些钩子碰宿主，不直接依赖 Agent。 */
+    public interface Ctx {
+        Context app();
+        File workspace();
+        /** 通知界面"正在调用某工具"。 */
+        void onTool(String name, String detail);
+        /** 把渲染出的图片挂到下一轮对话里给模型看。 */
+        void attachImage(File file);
+    }
+
+    /** 一个工具：名字、能力档位、说明、参数 schema、实现。 */
+    public static abstract class PkgTool {
+        public abstract String name();
+        /** 过 Policy 闸门用的能力名，例如 "fs.read"。 */
+        public abstract String capability();
+        public abstract String description();
+        /** 参数 schema（ToolCatalog.tool 的第三个参数）。 */
+        public abstract JSONObject schema() throws Exception;
+        public abstract String call(JSONObject args, Ctx ctx) throws Exception;
+    }
+
+    /** 一个配置项（给设置页自动渲染用）。 */
+    public static final class Conf {
+        public final String key, type, title, def;
+        public Conf(String key, String type, String title, String def) {
+            this.key = key; this.type = type; this.title = title; this.def = def;
+        }
+    }
+
+    /** 一个能力包。 */
+    public static final class Pkg {
+        public final String id;
+        public String name;
+        public String version = "1.0";
+        /** 核心包不可关闭（例如文件系统、基础会话）。 */
+        public boolean core;
+        /** 依赖的其它包 id。 */
+        public final List<String> requires = new ArrayList<>();
+        public final List<PkgTool> tools = new ArrayList<>();
+        public final List<Conf> config = new ArrayList<>();
+        public final List<String> skills = new ArrayList<>();
+        /** 来自哪里：builtin / dshp / market。 */
+        public String source = "builtin";
+
+        public Pkg(String id, String name) {
+            this.id = id;
+            this.name = name;
+        }
+
+        public JSONObject configSchema() throws Exception {
+            JSONObject o = new JSONObject();
+            for (Conf c : config) {
+                o.put(c.key, new JSONObject().put("type", c.type)
+                        .put("title", c.title).put("default", c.def));
+            }
+            return o;
+        }
+    }
+
+    private static final Map<String, Pkg> REGISTRY = new LinkedHashMap<>();
+
+    /** 已经搬进内核的工具名；Agent 里对应分支会被跳过。 */
+    public static final String[] MIGRATED = {
+            "office_preview", "office_pdf",
+    };
+
+    // ===================== 注册 =====================
+
+    public static synchronized void register(Pkg pkg) {
+        if (pkg == null || pkg.id == null || pkg.id.isEmpty()) return;
+        REGISTRY.put(pkg.id, pkg);
+    }
+
+    public static synchronized void unregister(String pkgId) {
+        REGISTRY.remove(pkgId);
+    }
+
+    public static synchronized List<Pkg> packages() {
+        return new ArrayList<>(REGISTRY.values());
+    }
+
+    public static synchronized Pkg pkg(String id) {
+        return REGISTRY.get(id);
+    }
+
+    public static synchronized List<PkgTool> tools(Context c) {
+        List<PkgTool> out = new ArrayList<>();
+        for (Pkg p : REGISTRY.values()) {
+            if (!isOn(c, p)) continue;
+            out.addAll(p.tools);
+        }
+        return out;
+    }
+
+    public static synchronized PkgTool tool(String name) {
+        for (Pkg p : REGISTRY.values()) {
+            for (PkgTool t : p.tools) {
+                if (t.name().equals(name)) return t;
+            }
+        }
+        return null;
+    }
+
+    /** 该工具是否已经由内核接管（Agent 的分发据此跳过旧分支）。 */
+    public static boolean handles(String name) {
+        for (String m : MIGRATED) if (m.equals(name)) return tool(m) != null;
+        return tool(name) != null;
+    }
+
+    // ===================== 开关 =====================
+
+    public static boolean isOn(Context c, Pkg p) {
+        if (p == null) return false;
+        if (p.core) return true;
+        // 依赖没开，自己也起不来
+        for (String dep : p.requires) {
+            Pkg d = pkg(dep);
+            if (d != null && !isOn(c, d)) return false;
+        }
+        return Prefs.get(c).getBoolean("pkg_on_" + p.id, true);
+    }
+
+    public static void setOn(Context c, String pkgId, boolean on) {
+        Pkg p = pkg(pkgId);
+        if (p == null || p.core) return;
+        Prefs.get(c).edit().putBoolean("pkg_on_" + pkgId, on).apply();
+    }
+
+    // ===================== 调用 =====================
+
+    /**
+     * 调一个已迁移的工具。
+     *
+     * @return 工具的返回值；这个工具不归内核管时返回 null（调用方继续走旧分发）。
+     *         包被关掉时返回一句人话，不要装作成功。
+     */
+    public static String call(String name, JSONObject args, Ctx ctx) {
+        PkgTool t = tool(name);
+        if (t == null) return null;
+
+        Pkg owner = null;
+        for (Pkg p : packages()) {
+            if (p.tools.contains(t)) { owner = p; break; }
+        }
+        if (owner != null && !isOn(ctx.app(), owner)) {
+            return "错误：" + owner.name + " 这个能力包已被关掉（设置 → 能力包 里可以重新打开）";
+        }
+        try {
+            String cap = t.capability();
+            if (cap != null && !cap.isEmpty() && Policy.cap(cap) == null) {
+                return "错误：当前模式不认识能力 " + cap;
+            }
+            ctx.onTool(name, "");
+            String r = t.call(args, ctx);
+            return r == null ? "" : r;
+        } catch (Throwable e) {
+            return "错误：" + (e.getMessage() == null ? e.toString() : e.getMessage());
+        }
+    }
+
+    // ===================== 说明 =====================
+
+    /** 给界面用：列出所有包和它们的开关状态。 */
+    public static JSONArray describe(Context c) throws Exception {
+        JSONArray arr = new JSONArray();
+        for (Pkg p : packages()) {
+            JSONObject o = new JSONObject();
+            o.put("id", p.id);
+            o.put("name", p.name);
+            o.put("version", p.version);
+            o.put("core", p.core);
+            o.put("source", p.source);
+            o.put("on", isOn(c, p));
+            o.put("tools", p.tools.size());
+            o.put("requires", new JSONArray(p.requires));
+            o.put("config", p.configSchema());
+            arr.put(o);
+        }
+        return arr;
+    }
+}
