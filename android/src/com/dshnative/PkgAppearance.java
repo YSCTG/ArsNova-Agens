@@ -34,6 +34,11 @@ final class PkgAppearance {
         public int ink() { return 0xFF1B1B1C; }
         public int accent() { return color(Kernel.conf(app, "appearance", "accent"), 0xFFE46F24); }
         public int line() { return 0xFFE2E0DC; }
+        public int muted() { return 0xFF8A8886; }
+        public int card() { return 0xFFFFFFFF; }
+        public int radiusDp() { return 6; }
+        public int gapDp() { return 8; }
+        public int textSp() { return 15; }
 
         private static int color(String hex, int def) {
             if (hex == null) return def;
@@ -57,5 +62,10 @@ final class PkgAppearance {
         public int ink() { return 0xFF1B1B1C; }
         public int accent() { return 0xFFE46F24; }
         public int line() { return 0xFFE2E0DC; }
+        public int muted() { return 0xFF8A8886; }
+        public int card() { return 0xFFFFFFFF; }
+        public int radiusDp() { return 6; }
+        public int gapDp() { return 8; }
+        public int textSp() { return 15; }
     }
 }
