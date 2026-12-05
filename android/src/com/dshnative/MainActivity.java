@@ -628,6 +628,71 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     }
                                     writeTestLog("  " + up.id + " → " + r);
                                 }
+                                // 签名校验：签名错必须拒绝；签名对必须放行
+                                try {
+                                    java.io.File pd2 = new java.io.File(
+                                            UiPlugins.root(MainActivity.this), "com.example.uiplug");
+                                    java.io.File dex2 = new java.io.File(pd2, "classes.dex");
+                                    java.io.File mf3 = new java.io.File(pd2, "plugin.json");
+                                    if (dex2.isFile()) {
+                                        String hash2 = UiPlugins.sha256(dex2);
+                                        // 生成一对 EC key 并签名
+                                        java.security.KeyPairGenerator kg =
+                                                java.security.KeyPairGenerator.getInstance("EC");
+                                        kg.initialize(256);
+                                        java.security.KeyPair kp = kg.generateKeyPair();
+                                        java.security.Signature sg =
+                                                java.security.Signature.getInstance("SHA256withECDSA");
+                                        sg.initSign(kp.getPrivate());
+                                        sg.update(hash2.getBytes("UTF-8"));
+                                        String sigGood = android.util.Base64.encodeToString(
+                                                sg.sign(), android.util.Base64.NO_WRAP);
+                                        String pub = android.util.Base64.encodeToString(
+                                                kp.getPublic().getEncoded(), android.util.Base64.NO_WRAP);
+
+                                        // 模拟"首次安装"：清掉已信任的 key（TOFU 才成立）
+                                        Prefs.get(MainActivity.this).edit()
+                                                .remove("uiplug_key_com.example.uiplug").apply();
+
+                                        org.json.JSONObject m3 = new org.json.JSONObject(
+                                                Plugin.readText(mf3));
+                                        m3.put("pubkey", pub);
+                                        m3.put("sig", sigGood);
+                                        m3.put("sha256", hash2);
+                                        m3.remove("bad_sig");
+                                        writeJson(mf3, m3);
+                                        int okCount = UiPlugins.load(MainActivity.this).size();
+
+                                        m3.put("sig", sigGood.substring(0, sigGood.length() - 4) + "AAAA");
+                                        writeJson(mf3, m3);
+                                        int badCount = UiPlugins.load(MainActivity.this).size();
+
+                                        writeTestLog("sig chk  -> 正确签名 " + okCount + " 个 / 错误签名 " + badCount + " 个（应 1 / 0）");
+
+                                        // 换一对 key 重签同一个 dex：已信任旧 key，必须拒绝
+                                        java.security.KeyPairGenerator kg2 =
+                                                java.security.KeyPairGenerator.getInstance("EC");
+                                        kg2.initialize(256);
+                                        java.security.KeyPair kp2 = kg2.generateKeyPair();
+                                        java.security.Signature sg2 =
+                                                java.security.Signature.getInstance("SHA256withECDSA");
+                                        sg2.initSign(kp2.getPrivate());
+                                        sg2.update(hash2.getBytes("UTF-8"));
+                                        m3.put("pubkey", android.util.Base64.encodeToString(
+                                                kp2.getPublic().getEncoded(), android.util.Base64.NO_WRAP));
+                                        m3.put("sig", android.util.Base64.encodeToString(
+                                                sg2.sign(), android.util.Base64.NO_WRAP));
+                                        writeJson(mf3, m3);
+                                        int rotate = UiPlugins.load(MainActivity.this).size();
+                                        writeTestLog("key rot   -> 换 key 后加载 " + rotate + " 个（应 0）");
+                                        // 还原成未签名的原始状态
+                                        m3.remove("pubkey"); m3.remove("sig");
+                                        writeJson(mf3, m3);
+                                    }
+                                } catch (Throwable e) {
+                                    writeTestLog("sig chk err=" + e);
+                                }
+
                                 // 指纹校验：把已装插件的 sha256 改错，必须拒绝加载
                                 try {
                                     java.io.File pd = new java.io.File(UiPlugins.root(MainActivity.this), "com.example.uiplug");
@@ -1376,6 +1441,12 @@ Runtime rt = Runtime.getRuntime();
                 .show();
     }
 
+    private void writeJson(java.io.File f, org.json.JSONObject o) throws Exception {
+        java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+        fo.write(o.toString().getBytes("UTF-8"));
+        fo.close();
+    }
+
     private void toast(String s) {
         android.widget.Toast.makeText(this, s, android.widget.Toast.LENGTH_SHORT).show();
     }
@@ -1658,9 +1729,11 @@ Runtime rt = Runtime.getRuntime();
         bubble.setLineSpacing(dp(5), 1f);
         android.graphics.drawable.GradientDrawable ub = new android.graphics.drawable.GradientDrawable();
         ub.setColor(Skin.INK);
-        ub.setCornerRadius(dp(2));
+        Ui ui = PkgAppearance.of(this);   // 形状参数来自外观服务
+        ub.setCornerRadius(dp(ui.bubbleRadiusDp()));
         bubble.setBackground(ub);
-        bubble.setPadding(dp(14), dp(10), dp(14), dp(10));
+        bubble.setPadding(dp(ui.bubblePadXDp()), dp(ui.bubblePadYDp()),
+                dp(ui.bubblePadXDp()), dp(ui.bubblePadYDp()));
         bubble.setTextIsSelectable(true);
         // 用 setMaxWidth 而不是事后改 LayoutParams：后者不会触发重新测量，文字会被裁掉
         bubble.setMaxWidth(maxW);

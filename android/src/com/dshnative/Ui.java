@@ -39,6 +39,12 @@ public interface Ui {
     int labelTertiary();
     int labelCaption();
 
+    /** 气泡圆角（dp）——聊天区的形状参数也归服务，换主题时一并换。 */
+    int bubbleRadiusDp();
+    /** 气泡内边距（dp），横向与纵向分开。 */
+    int bubblePadXDp();
+    int bubblePadYDp();
+
     /** 正文字号（sp）。 */
     int textSp();
 }
