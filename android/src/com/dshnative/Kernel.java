@@ -46,6 +46,10 @@ public final class Kernel {
         void onRender(String html, String url);
         /** 给接下来挂上去的图片写一句说明（"这是用户让你看的图片：x.png"）。 */
         void noteImageLabel(String label);
+        /** 更新侧栏的待办清单。 */
+        void onTodo(String summary);
+        /** 弹选项让用户挑，返回所选项（可能为 null）。 */
+        String askChoice(String title, String[] options, boolean multi);
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }
