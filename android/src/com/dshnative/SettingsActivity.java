@@ -1238,6 +1238,64 @@ public class SettingsActivity extends Activity {
 
         // 插件（.dshp）
         List<Plugin> ds = Plugin.installed(this);
+        // 被拒绝装载的插件：说清楚为什么，不要让作者对着"没出现"猜
+        try {
+            java.io.File root = Plugin.root(this);
+            java.io.File[] dirs = root.listFiles();
+            java.util.List<String> badDirs = new java.util.ArrayList<>();
+            java.util.Set<String> loaded = new java.util.HashSet<>();
+            for (Plugin pl : ds) loaded.add(pl.id);
+            if (dirs != null) {
+                for (java.io.File d : dirs) {
+                    if (!d.isDirectory() || loaded.contains(d.getName())) continue;
+                    java.io.File mf = new java.io.File(d, "manifest.json");
+                    if (!mf.isFile()) continue;
+                    badDirs.add(d.getName());
+                }
+            }
+            if (!badDirs.isEmpty()) {
+                section("插件 · 被拒绝装载");
+                LinearLayout badCard = card();
+                boolean first = true;
+                for (final String id : badDirs) {
+                    java.io.File d = new java.io.File(root, id);
+                    String why = "清单有问题";
+                    try {
+                        org.json.JSONObject m = new org.json.JSONObject(
+                                Plugin.readText(new java.io.File(d, "manifest.json")));
+                        java.util.List<PluginLint.Issue> issues = PluginLint.check(d, m);
+                        for (PluginLint.Issue is : issues) if (is.fatal) { why = is.toString(); break; }
+                    } catch (Throwable e) {
+                        why = "manifest.json 读不出来";
+                    }
+                    switchRow(badCard, id, why, false, null);
+                    if (!first) divider(badCard);
+                    first = false;
+                }
+                badCard.setOnClickListener(new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        StringBuilder all = new StringBuilder();
+                        java.io.File root = Plugin.root(SettingsActivity.this);
+                        java.io.File[] ds2 = root.listFiles();
+                        if (ds2 != null) for (java.io.File d : ds2) {
+                            java.io.File mf2 = new java.io.File(d, "manifest.json");
+                            if (!mf2.isFile()) continue;
+                            try {
+                                org.json.JSONObject m2 = new org.json.JSONObject(Plugin.readText(mf2));
+                                all.append(d.getName()).append('\n')
+                                   .append(PluginLint.report(PluginLint.check(d, m2))).append("\n\n");
+                            } catch (Throwable ignored) {}
+                        }
+                        new AlertDialog.Builder(SettingsActivity.this)
+                                .setTitle("插件校验报告")
+                                .setMessage(all.toString().trim())
+                                .setPositiveButton("知道了", null)
+                                .show();
+                    }
+                });
+            }
+        } catch (Throwable ignored) {}
+
         section("插件 · 已安装");
         LinearLayout dshpCard = card();
 
