@@ -1293,7 +1293,6 @@ public final class Agent {
                 }
                 return "错误：action 只能是 status / connect / pair / shell";
             }
-            if ("net_fetch".equals(name)) return netFetch(a.optString("url", ""));
             if ("app_list".equals(name)) return appList(a.optString("query", ""));
             if ("app_launch".equals(name)) return appLaunch(a.optString("package", ""));
             if ("notify".equals(name)) return notifyUser(a.optString("title", "DSH Native"), a.optString("body", ""));
@@ -1408,7 +1407,6 @@ public final class Agent {
             }
             if ("sh".equals(name)) return sh(a.optString("command", ""),
                     a.optString("description", ""), a.optInt("timeout", 120));
-            if ("web_search".equals(name)) return webSearch(a.optString("query", ""));
             if ("browser_open".equals(name)) {
                 String url = a.optString("url", "").trim();
                 if (url.startsWith("/")) url = "file://" + url;
@@ -2093,34 +2091,6 @@ public final class Agent {
     }
 
 
-    private String netFetch(String url) {
-        if (url == null || url.isEmpty()) return "错误：空 URL";
-        if (!url.startsWith("http://") && !url.startsWith("https://")) return "错误：只支持 http/https";
-        String host;
-        try {
-            host = new java.net.URI(url).getHost();
-        } catch (Exception e) {
-            return "错误：URL 解析失败：" + e.getMessage();
-        }
-        if (host == null) return "错误：URL 解析失败";
-        if (!gate("net.fetch", host)) return denied("net.fetch");
-        listener.onTool("net_fetch", host);
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(8000);
-            c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", "DSH Native/0.6");
-            int code = c.getResponseCode();
-            String body = readText(code >= 400 ? c.getErrorStream() : c.getInputStream());
-            if (body.length() > 20000) body = body.substring(0, 20000) + "\n…已截断";
-            return "HTTP " + code + "  " + c.getContentType() + "\n" + body;
-        } catch (Exception e) {
-            return "错误：" + e.getMessage();
-        } finally {
-            if (c != null) { try { c.disconnect(); } catch (Exception ignored) {} }
-        }
-    }
 
 
     private static String readText(InputStream in) throws Exception {
@@ -2144,92 +2114,12 @@ public final class Agent {
 
     /** 搜索源按可达性排序：国内 cn.bing 最稳，其次 bing，最后 duckduckgo。 */
     // 用 Bing 的 RSS 输出，不抠 HTML：结构稳定、体积小、不受前端改版影响
-    private static final String[] SEARCH_ENGINES = {
-            "https://cn.bing.com/search?format=rss&q=",
-            "https://www.bing.com/search?format=rss&q=",
-    };
 
-    private String webSearch(String query) {
-        if (query == null || query.trim().isEmpty()) return "错误：空查询";
-        if (!gate("net.fetch", "search: " + query)) return denied("net.fetch");
-        listener.onTool("web_search", query);
 
-        String q;
-        try { q = java.net.URLEncoder.encode(query, "UTF-8"); }
-        catch (Exception e) { return "错误：查询编码失败"; }
-
-        StringBuilder errs = new StringBuilder();
-        long started = System.currentTimeMillis();
-        for (String engine : SEARCH_ENGINES) {
-            if (System.currentTimeMillis() - started > 16000) {
-                errs.append("· 搜索链超时，停止尝试\n");
-                break;
-            }
-            try {
-                String html = httpText(engine + q);
-                if (html == null) { errs.append("· ").append(engine).append(" 无响应\n"); continue; }
-                String parsed = parseResults(html);
-                if (parsed != null && !parsed.isEmpty()) return parsed;
-                errs.append("· ").append(engine).append(" 没解析到结果\n");
-            } catch (Exception e) {
-                errs.append("· ").append(engine).append(" ").append(e.getMessage()).append('\n');
-            }
-        }
-        return "所有搜索源都失败：\n" + errs
-                + "可以用 net_fetch 直接打开你知道的网址。";
-    }
-
-    private String httpText(String url) {
-        java.net.HttpURLConnection c = null;
-        try {
-            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
-            c.setConnectTimeout(4000);
-            c.setReadTimeout(8000);
-            c.setRequestProperty("User-Agent",
-                    "Mozilla/5.0 (Linux; Android 12) AppleWebKit/537.36 DSH Native/0.6");
-            c.setRequestProperty("Accept-Language", "zh-CN,zh;q=0.9,en;q=0.8");
-            int code = c.getResponseCode();
-            if (code >= 400) return null;
-            return readText(c.getInputStream());
-        } catch (Exception e) {
-            return null;
-        } finally {
-            if (c != null) { try { c.disconnect(); } catch (Exception ignored) {} }
-        }
-    }
 
     /** 解析 Bing RSS：<item><title>..</title><link>..</link></item>。 */
-    private static String parseResults(String xml) {
-        StringBuilder sb = new StringBuilder();
-        int n = 0;
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "<item>([\\s\\S]*?)</item>", java.util.regex.Pattern.DOTALL).matcher(xml);
-        while (m.find() && n < 6) {
-            String item = m.group(1);
-            String title = xmlText(item, "title");
-            String link = xmlText(item, "link");
-            if (title.isEmpty() || link.isEmpty()) continue;
-            n++;
-            sb.append(n).append(". ").append(title).append('\n')
-              .append("   ").append(link).append('\n');
-        }
-        return n > 0 ? sb.toString() : null;
-    }
 
-    private static String xmlText(String item, String tag) {
-        java.util.regex.Matcher m = java.util.regex.Pattern.compile(
-                "<" + tag + ">([\\s\\S]*?)</" + tag + ">").matcher(item);
-        if (!m.find()) return "";
-        String v = m.group(1);
-        v = v.replace("<![CDATA[", "").replace("]]>", "");
-        v = v.replace("&amp;", "&").replace("&lt;", "<").replace("&gt;", ">")
-             .replace("&quot;", "\"").replace("&#39;", "'");
-        return stripTags(v);
-    }
 
-    private static String stripTags(String s) {
-        return s.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
-    }
 
     /** 并行跑多个子任务，各自独立上下文，只回收结论。 */
     private String runFanOut(JSONArray tasks) {

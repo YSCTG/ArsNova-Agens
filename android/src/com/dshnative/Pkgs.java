@@ -39,12 +39,8 @@ final class Pkgs {
         Kernel.declare("shell", "sh", "python", "node", "npm", "py_install", "py_packages",
                 "job_start", "job_list", "job_output", "job_kill");
 
-        // —— 网络与浏览器 ——
-        Kernel.Pkg web = new Kernel.Pkg("web", "网络与浏览器");
-        web.version = "1.0";
-        Kernel.register(web);
-        Kernel.declare("web", "web_search", "net_fetch", "browser_open", "browser_js",
-                "browser_text", "browser_click", "browser_type", "browser_enter");
+        // —— 网络与浏览器（实现已搬进包） ——
+        PkgWeb.install();
 
         // —— 媒体（image_read / render 已搬实现） ——
         PkgMedia.install();
