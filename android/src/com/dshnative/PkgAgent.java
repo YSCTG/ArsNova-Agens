@@ -25,9 +25,10 @@ public final class PkgAgent {
         p.tools.add(new PlanPresent());
         p.tools.add(new PlanSubmit());
         p.tools.add(new Subagent());
+        p.tools.add(new Loop());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit", "subagent");
+                "plan_present", "plan_submit", "subagent", "loop");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -185,6 +186,28 @@ public final class PkgAgent {
             if (task.isEmpty()) return "错误：task 不能为空";
             ctx.onTool("subagent", task.length() > 24 ? task.substring(0, 24) + "…" : task);
             return ctx.agent().spawn(task, a.optString("model", ""));
+        }
+    }
+
+    /** 同一件事做 N 轮，每轮基于上一轮改进。 */
+    static final class Loop extends Kernel.PkgTool {
+        public String name() { return "loop"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "把同一件事做 N 轮，每一轮基于上一轮的结论继续改进，最后给出终稿。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"instruction", "rounds"}, new String[]{"string", "integer"},
+                    new String[]{"要做的事（写清验收标准）", "轮数，默认 3"}),
+                    new String[]{"instruction"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String ins = a.optString("instruction", "").trim();
+            if (ins.isEmpty()) return "错误：instruction 不能为空";
+            int rounds = Math.max(1, Math.min(8, a.optInt("rounds", 3)));
+            ctx.onTool("loop", rounds + " 轮");
+            return ctx.agent().loop(ins, rounds);
         }
     }
 }
