@@ -38,8 +38,9 @@ final class PkgAppearance {
 
         /** 每次都读配置：构造时缓存过一次，结果改设置不生效（踩过）。 */
         private boolean dark() {
-            if ("dark".equals(MainActivity.FORCE_THEME)) return true;
-            return "dark".equalsIgnoreCase(Kernel.conf(app, "appearance", "theme"));
+            // 深色是 beta：正文颜色没跟上，强行开启会变成深底深字（看不清）。
+            // 所以在修好之前，只有验收用的临时开关能触发它，设置里的开关不生效。
+            return "dark".equals(MainActivity.FORCE_THEME);
         }
 
         public String title() {
