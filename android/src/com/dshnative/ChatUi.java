@@ -14,4 +14,17 @@ public interface ChatUi {
 
     /** 一条用户消息的完整块（气泡 + 时间/复制那一行）。 */
     View userBubble(Context c, String text, String timeLabel);
+
+    /**
+     * 一段助手输出：返回"容器 + 可增量写入的文本控件"。
+     * 宿主拿着 text 句柄边流边改，容器负责把落款、正文摆好。
+     */
+    AssistantBlock assistantBlock(Context c);
+
+    /** 助手输出块的句柄。 */
+    final class AssistantBlock {
+        public final View view;
+        public final android.widget.TextView text;
+        public AssistantBlock(View v, android.widget.TextView t) { this.view = v; this.text = t; }
+    }
 }

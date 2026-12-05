@@ -101,6 +101,33 @@ final class PkgChat {
             return box;
         }
 
+        public AssistantBlock assistantBlock(Context c) {
+            android.widget.TextView tv = new android.widget.TextView(c);
+            tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+            tv.setTextColor(c.getColor(R.color.label_primary));
+            tv.setLineSpacing(dp(c, 5), 1f);
+            tv.setTextIsSelectable(true);
+
+            LinearLayout box = new LinearLayout(c);
+            box.setOrientation(LinearLayout.VERTICAL);
+
+            // 助手回复：橙色起始线 + 等宽落款，读作"档案条目"
+            LinearLayout cap = new LinearLayout(c);
+            cap.setOrientation(LinearLayout.HORIZONTAL);
+            cap.setGravity(Gravity.CENTER_VERTICAL);
+            cap.setPadding(0, 0, 0, dp(c, 6));
+            View capRule = new View(c);
+            capRule.setBackgroundColor(Skin.ACCENT);
+            cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(c, 2)), dp(c, 12)));
+            android.widget.TextView capText = Skin.mono(c, "DSH · OUTPUT");
+            capText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 7.5f);
+            capText.setPadding(dp(c, 8), 0, 0, 0);
+            cap.addView(capText);
+            box.addView(cap);
+            box.addView(tv);
+            return new AssistantBlock(box, tv);
+        }
+
         private static int dp(Context c, int v) {
             return (int) (v * c.getResources().getDisplayMetrics().density);
         }
