@@ -42,6 +42,10 @@ public final class Kernel {
         void onMessage(String text);
         /** 当前会话 id（目标、日程这类按会话存的工具要用）。 */
         String sessionId();
+        /** 让宿主渲染一张 HTML / 网页卡片。 */
+        void onRender(String html, String url);
+        /** 给接下来挂上去的图片写一句说明（"这是用户让你看的图片：x.png"）。 */
+        void noteImageLabel(String label);
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }

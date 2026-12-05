@@ -351,6 +351,8 @@ public final class Agent {
             @Override public boolean gate(String cap, String target) { return Agent.this.gate(cap, target); }
             @Override public String denied(String cap) { return Agent.this.denied(cap); }
             @Override public String sessionId() { return session == null ? "" : session.id; }
+            @Override public void onRender(String html, String url) { listener.onRender(html, url); }
+            @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
             @Override public void onMessage(String text) {
                 try { listener.onAssistant(text); } catch (Throwable ignored) {}
             }
@@ -1761,34 +1763,6 @@ public final class Agent {
                 for (int i = from; i < all.size(); i++) sb.append(all.get(i)).append('\n');
                 return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
             }
-            if ("image_read".equals(name)) {
-                String rel = a.optString("path", "").trim();
-                if (rel.isEmpty()) return "错误：需要 path";
-                File img = new File(rel);
-                if (!img.isAbsolute()) img = new File(Ws.active(ctx), rel);
-                if (!img.isFile()) return "错误：找不到图片 " + rel;
-                String low = img.getName().toLowerCase();
-                if (!(low.endsWith(".png") || low.endsWith(".jpg") || low.endsWith(".jpeg")
-                        || low.endsWith(".webp"))) {
-                    return "错误：只支持 png / jpg / webp（这个是 " + img.getName() + "）";
-                }
-                if (img.length() > 8L * 1024 * 1024) {
-                    return "错误：图片 " + (img.length() / 1024 / 1024)
-                            + " MB，超过 8 MB 上限（先缩小再读）";
-                }
-                android.graphics.BitmapFactory.Options opt =
-                        new android.graphics.BitmapFactory.Options();
-                opt.inJustDecodeBounds = true;
-                android.graphics.BitmapFactory.decodeFile(img.getAbsolutePath(), opt);
-                if (opt.outWidth <= 0 || opt.outHeight <= 0) {
-                    return "错误：这不是一张能解码的图片（文件可能损坏）";
-                }
-                pendingShots.add(img.getAbsolutePath());
-                pendingShotLabel = "这是用户让你看的图片：" + img.getName();
-                listener.onTool("image_read", img.getName());
-                return "图片 " + opt.outWidth + "x" + opt.outHeight
-                        + "，" + (img.length() / 1024) + " KB。下一轮你会直接看到它。";
-            }
             if ("video_frame".equals(name)) {
                 String rel = a.optString("path", "").trim();
                 if (rel.isEmpty()) return "错误：需要 path（视频文件）";
@@ -2055,37 +2029,6 @@ public final class Agent {
                 String body = s.body == null ? "" : s.body;
                 if (body.length() > 9000) body = body.substring(0, 9000) + "\n…（技能正文已截断）";
                 return body;
-            }
-            if ("render".equals(name)) {
-                String html = a.optString("html", "");
-                String url = a.optString("url", "");
-                if (html.isEmpty() && url.isEmpty()) return "错误：html 和 url 至少给一个";
-                if (html.length() > 200000) return "错误：HTML 太大（上限 200KB）";
-                // 模型有时会把 < 转义成 &lt;，WebView 就会把源码当文本显示。没有真尖括号时反转义。
-                if (!html.contains("<") && html.contains("&lt;")) {
-                    html = html.replace("&lt;", "<").replace("&gt;", ">")
-                               .replace("&quot;", "\"").replace("&#39;", "'")
-                               .replace("&amp;", "&");
-                }
-                if (!gate("agent.render", html.isEmpty() ? url : "html")) return denied("agent.render");
-                listener.onRender(html.isEmpty() ? null : html, html.isEmpty() ? url : null);
-                listener.onTool("render", html.isEmpty() ? url : (html.length() + " 字符 HTML"));
-                return html.isEmpty() ? "已渲染网页卡片：" + url : "已渲染 HTML 卡片（" + html.length() + " 字符）";
-            }
-            if ("dev_webui".equals(name)) {
-                if (a.optBoolean("traffic", false)) {
-                    java.io.File out = new java.io.File(Ws.active(ctx), "webui-traffic.log");
-                    String where = WebUi.dumpTo(ctx, out);
-                    return "前端请求记录已写入 " + where + "：\n" + WebUi.traffic();
-                }
-                int port = WebUi.start(ctx);
-                if (port == 0) return "错误：本地 http 服务起不来";
-                return "本地 UI 已启动：" + WebUi.url()
-                        + "\n用 browser_open 打开它就能看到真实前端。";
-            }
-            if ("dev_selfcheck".equals(name)) {
-                listener.onTool("dev_selfcheck", "端上自检");
-                return SelfCheck.report(ctx);
             }
             if ("dev_info".equals(name)) return devInfo();
             if ("dev_export".equals(name)) return devExport();

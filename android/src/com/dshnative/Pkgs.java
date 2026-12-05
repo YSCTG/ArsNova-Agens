@@ -46,13 +46,9 @@ final class Pkgs {
         Kernel.declare("web", "web_search", "net_fetch", "browser_open", "browser_js",
                 "browser_text", "browser_click", "browser_type", "browser_enter");
 
-        // —— 媒体 ——
-        Kernel.Pkg media = new Kernel.Pkg("media", "图像与视频");
-        media.version = "1.0";
-        media.requires.add("fs");
-        Kernel.register(media);
-        Kernel.declare("media", "image_read", "video_scan", "video_audio", "video_frame",
-                "screenshot", "render");
+        // —— 媒体（image_read / render 已搬实现） ——
+        PkgMedia.install();
+        Kernel.declare("media", "video_scan", "video_audio", "video_frame", "screenshot");
 
         // —— 文档（已搬实现） ——
         PkgOffice.install();
@@ -94,10 +90,8 @@ final class Pkgs {
         // —— 定时任务（实现已搬进包） ——
         PkgSchedule.install();
 
-        // —— 开发工具 ——
-        Kernel.Pkg dev = new Kernel.Pkg("devtools", "开发与诊断");
-        dev.version = "1.0";
-        Kernel.register(dev);
-        Kernel.declare("devtools", "dev_diag", "dev_info", "dev_export", "dev_selfcheck", "dev_webui");
+        // —— 开发工具（selfcheck / webui 已搬实现） ——
+        PkgDev.install();
+        Kernel.declare("devtools", "dev_diag", "dev_info", "dev_export");
     }
 }
