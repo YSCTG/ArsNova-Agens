@@ -24,9 +24,10 @@ public final class PkgAgent {
         p.tools.add(new PluginInspect());
         p.tools.add(new PlanPresent());
         p.tools.add(new PlanSubmit());
+        p.tools.add(new Subagent());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit");
+                "plan_present", "plan_submit", "subagent");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -162,6 +163,28 @@ public final class PkgAgent {
             boolean ok = ctx.confirm("plan", plan);
             if (!ok) return "用户没有批准这个计划。不要执行，先问清他要改哪里。";
             return "计划已批准。按计划执行；中途要改主意就再交一份新计划。";
+        }
+    }
+
+    /** 子代理：把一件独立的事丢给另一个自己去做，跑完拿结论回来。 */
+    static final class Subagent extends Kernel.PkgTool {
+        public String name() { return "subagent"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "起一个子代理去做一件独立的事，它跑完把结论返回给你。"
+                    + "适合：互不依赖的调研、多个文件的独立检查。不适合：需要连续讨论的活。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"task", "model"}, new String[]{"string", "string"},
+                    new String[]{"交给子代理的任务（要写清目标与验收）", "模型，留空用默认"}),
+                    new String[]{"task"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String task = a.optString("task", "").trim();
+            if (task.isEmpty()) return "错误：task 不能为空";
+            ctx.onTool("subagent", task.length() > 24 ? task.substring(0, 24) + "…" : task);
+            return ctx.agent().spawn(task, a.optString("model", ""));
         }
     }
 }

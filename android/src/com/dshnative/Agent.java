@@ -353,6 +353,13 @@ public final class Agent {
             @Override public String sessionId() { return session == null ? "" : session.id; }
             @Override public void onRender(String html, String url) { listener.onRender(html, url); }
             @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
+            @Override public Kernel.AgentService agent() {
+                return new Kernel.AgentService() {
+                    @Override public String spawn(String task, String model) {
+                        return Agent.this.runSubAgent(task, 1, model);
+                    }
+                };
+            }
             @Override public boolean root() { return Agent.this.root; }
             @Override public boolean confirm(String title, String text) { return listener.confirm(title, text); }
             @Override public void onTodo(String summary) { listener.onTodo(summary); }
