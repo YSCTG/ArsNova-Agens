@@ -27,9 +27,10 @@ public final class PkgAgent {
         p.tools.add(new Subagent());
         p.tools.add(new Loop());
         p.tools.add(new BestOf());
+        p.tools.add(new Jury());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit", "subagent", "loop", "best_of");
+                "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -249,5 +250,67 @@ public final class PkgAgent {
                         return "从 " + n + " 个候选里选出的最终结果：\n" + best;
         
         }
+    }
+
+    /** 多模型评审：同一个人问几个模型，再把各家答案合并。 */
+    static final class Jury extends Kernel.PkgTool {
+        public String name() { return "jury"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "同一个问题交给多个模型分别回答，再把各家结论合并成一份（保留正确的、指出分歧）。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"task", "models"}, new String[]{"string", "string"},
+                    new String[]{"问题", "模型列表，逗号分隔；留空用设置里的 jury_models"}),
+                    new String[]{"task"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+
+                        String task = a.optString("task", "").trim();
+                        if (task.isEmpty()) return "错误：缺少 task";
+                        java.util.List<String> models = juryModels(ctx, a.optString("models", ""));
+                        if (models.size() < 2) {
+                            return "错误：至少需要两个模型才有\"评审\"的意义；"
+                                    + "可在参数里给 models（逗号分隔），或在设置里填 jury_models";
+                        }
+                        ctx.onTool("jury", models.size() + " 个模型");
+                        StringBuilder sb = new StringBuilder();
+                        java.util.List<String> answers = new java.util.ArrayList<>();
+                        for (String m : models) {
+                            String ans = ctx.agent().spawn(task, m);
+                            answers.add(ans);
+                            sb.append("【").append(m).append("】\n").append(ans).append("\n\n");
+                        }
+                        // 合成：让主模型读各方答案，给出一份合并结论
+                        StringBuilder ask = new StringBuilder();
+                        ask.append("下面是同一个问题由不同模型给出的回答。请合并成一份更好的结论：")
+                           .append("保留各自正确的部分，明确指出分歧，不要罗列来源。\n\n问题：")
+                           .append(task).append("\n\n");
+                        for (int i = 0; i < answers.size(); i++) {
+                            ask.append("回答").append(i + 1).append("：\n").append(answers.get(i)).append("\n\n");
+                        }
+                        String merged = ctx.agent().spawn(ask.toString(), "");
+                        return "各家结论：\n\n" + sb + "合并后：\n" + merged;
+        
+        }
+    }
+
+    /** 模型清单：参数优先，其次设置里的 jury_models，最后用主模型 + reasoner 兜底。 */
+    private static java.util.List<String> juryModels(Kernel.Ctx ctx, String fromTool) {
+        String raw = fromTool == null ? "" : fromTool.trim();
+        if (raw.isEmpty()) raw = Prefs.get(ctx.app()).getString("jury_models", "");
+        java.util.LinkedHashSet<String> out = new java.util.LinkedHashSet<>();
+        if (raw != null && !raw.trim().isEmpty()) {
+            for (String part : raw.split(",")) {
+                String m = part.trim();
+                if (!m.isEmpty()) out.add(m);
+            }
+        }
+        if (out.isEmpty()) {
+            out.add(ctx.modelName());
+            if (!"deepseek-reasoner".equals(ctx.modelName())) out.add("deepseek-reasoner");
+        }
+        return new java.util.ArrayList<>(out);
     }
 }
