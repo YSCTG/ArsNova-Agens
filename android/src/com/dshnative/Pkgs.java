@@ -49,8 +49,8 @@ final class Pkgs {
         // —— 智能体（只读那四个已搬；其余要等 agent/session 服务） ——
         PkgAgent.install();
 
-        // —— 目标（实现已搬进包） ——
-        PkgGoal.install();
+        // —— 目标：独立 dex，运行时按需装载（见 PkgDex） ——
+        // PkgGoal.install() 不在这里调用：它的类不在主 dex 里。
 
         // —— 智能体团队（team_spawn 之外的 9 个已搬） ——
         PkgTeam.install();

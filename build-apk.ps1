@@ -117,6 +117,36 @@ $Jar = Join-Path $Jdk.FullName "bin\jar.exe"
     Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
 if ($LASTEXITCODE -ne 0) { throw "d8 failed" }
 
+# ---- 4b. 可选包 dex（不属于主 dex） ----
+# PkgGoal 从主 dex 里剔除，单独打成 assets/pkgdex/goal.dex：
+# 关掉这个包时它根本不会被加载，类也不在进程里。
+$pkgDex = Join-Path $Out "pkgdex"
+New-Item -ItemType Directory -Force -Path $pkgDex | Out-Null
+$optSrc = Join-Path $Out "optpkg"
+New-Item -ItemType Directory -Force -Path $optSrc | Out-Null
+$optPkgDir = Join-Path $optSrc "com\dshnative"
+New-Item -ItemType Directory -Force -Path $optPkgDir | Out-Null
+$moved = @()
+foreach ($f in (Get-ChildItem $Cls -Recurse -Filter "PkgGoal*.class")) {
+    $dest = Join-Path $optPkgDir $f.Name
+    Move-Item $f.FullName $dest -Force
+    $moved += $dest
+}
+if ($moved.Count -gt 0) {
+    # 主 dex 必须在剔除之后再打 jar，所以这里重打一次 classes.jar
+    & $Jar cf $clsJar -C $Cls .
+    & $D8 --lib $AndroidJar --min-api $MinSdk --output $Dex $clsJar @LibsJars 2>&1 |
+        Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
+    if ($LASTEXITCODE -ne 0) { throw "d8 (main, minus optional) failed" }
+
+    $optJar = Join-Path $Out "optpkg.jar"
+    & $Jar cf $optJar -C $optSrc .
+    & $D8 --lib $AndroidJar --min-api $MinSdk --classpath $clsJar --output $pkgDex $optJar 2>&1 |
+        Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
+    if ($LASTEXITCODE -ne 0) { throw "d8 (optional package) failed" }
+    Write-Host "   + assets/pkgdex/goal.dex ($([math]::Round((Get-Item (Join-Path $pkgDex 'classes.dex')).Length/1KB,0)) KB)"
+}
+
 # ---- 5. package ----
 Write-Host "[6/7] package"
 Add-Type -AssemblyName System.IO.Compression.FileSystem
@@ -174,6 +204,14 @@ if (Test-Path $nativeDir) {
             [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
         Write-Host "   + $entryName"
     }
+}
+# 可选包 dex 作为 assets 塞进包（不走 aapt2，避免构建顺序依赖）
+if (Test-Path (Join-Path $pkgDex "classes.dex")) {
+    $e = $zip.GetEntry("assets/pkgdex/goal.dex"); if ($e) { $e.Delete() }
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $zip, (Join-Path $pkgDex "classes.dex"), "assets/pkgdex/goal.dex",
+        [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    Write-Host "   + assets/pkgdex/goal.dex"
 }
 $zip.Dispose()
 
