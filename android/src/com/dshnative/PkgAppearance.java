@@ -34,29 +34,30 @@ final class PkgAppearance {
 
     static final class Impl implements Ui {
         private final Context app;
-        private final boolean dark;
-        Impl(Context c) {
-            this.app = c.getApplicationContext();
-            this.dark = "dark".equalsIgnoreCase(Kernel.conf(app, "appearance", "theme"));
+        Impl(Context c) { this.app = c.getApplicationContext(); }
+
+        /** 每次都读配置：构造时缓存过一次，结果改设置不生效（踩过）。 */
+        private boolean dark() {
+            return "dark".equalsIgnoreCase(Kernel.conf(app, "appearance", "theme"));
         }
 
         public String title() {
             String t = Kernel.conf(app, "appearance", "title");
             return t == null || t.trim().isEmpty() ? "DSH Native" : t.trim();
         }
-        public int paper() { return dark ? D_PAPER : 0xFFF4F3F1; }
-        public int ink() { return dark ? D_INK : 0xFF1B1B1C; }
+        public int paper() { return dark() ? D_PAPER : 0xFFF4F3F1; }
+        public int ink() { return dark() ? D_INK : 0xFF1B1B1C; }
         public int accent() { return color(Kernel.conf(app, "appearance", "accent"), 0xFFE46F24); }
-        public int line() { return dark ? D_LINE : 0xFFE2E0DC; }
+        public int line() { return dark() ? D_LINE : 0xFFE2E0DC; }
         public int muted() { return 0xFF8A8886; }
-        public int card() { return dark ? D_CARD : 0xFFFFFFFF; }
+        public int card() { return dark() ? D_CARD : 0xFFFFFFFF; }
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
-        public int labelPrimary() { return dark ? D_INK : 0xFF1B1B1C; }
-        public int labelSecondary() { return dark ? D_INK2 : 0xFF5C5C60; }
-        public int labelTertiary() { return dark ? D_INK3 : 0xFF8A8A8E; }
-        public int labelCaption() { return dark ? D_CAP : 0xFFA9A9AD; }
+        public int labelPrimary() { return dark() ? D_INK : 0xFF1B1B1C; }
+        public int labelSecondary() { return dark() ? D_INK2 : 0xFF5C5C60; }
+        public int labelTertiary() { return dark() ? D_INK3 : 0xFF8A8A8E; }
+        public int labelCaption() { return dark() ? D_CAP : 0xFFA9A9AD; }
 
         private static int color(String hex, int def) {
             if (hex == null) return def;
