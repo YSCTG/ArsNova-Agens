@@ -78,7 +78,7 @@ public final class Agent {
     private final File filesDir;
     private final File workspace;
     private final File sessionDir;
-    private final DeepSeekClient client;
+    private final Llm client;
     /** 单轮最多多少次模型往返（可配置，默认 400）。 */
     private int maxTurns = MAX_TURNS;
     private final Listener listener;
@@ -188,14 +188,17 @@ public final class Agent {
             @Override public void run() { Tools.ensure(c0); }
         }).start();
         this.client = new DeepSeekClient(apiKey, model, baseUrl);
+        // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
+        PkgLlm.install(ctx, this.client);
+        PkgStore.install(ctx);
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
-        this.client.reasoningEffort = Prefs.get(ctx)
-                .getString("reasoning_effort", "high");
+        this.client.effort(Prefs.get(ctx).getString("reasoning_effort", "high"));
         this.listener = listener;
         this.plugins = Plugin.installed(this.ctx);
 
         // 已有历史就接着用，别再往会话文件里塞一条新的 system
-        JSONArray existing = Session.load(this.ctx, session.id);
+        Store st0 = store();
+        JSONArray existing = st0 == null ? new JSONArray() : st0.load(session.id);
         if (existing.length() > 0) {
             for (int i = 0; i < existing.length(); i++) {
                 try { messages.put(existing.getJSONObject(i)); } catch (Exception ignored) {}
@@ -400,49 +403,44 @@ public final class Agent {
         }
     }
 
+    /**
+     * 外部插件进内核：每个 .dshp 变成一个 Kernel.Pkg（source=dshp）。
+     *
+     * 以前这里是自己维护一份 tools 列表，和内置包两套机制；
+     * 现在注册进内核后，工具清单、开关、闸门、对账全部自动一致。
+     */
     private void buildPluginTools() {
         if (plugins == null || plugins.isEmpty()) return;
-        java.util.Set<String> taken = new java.util.HashSet<>();
-        for (int i = 0; i < tools.length(); i++) {
-            try {
-                taken.add(tools.getJSONObject(i).getJSONObject("function").optString("name"));
-            } catch (Exception ignored) {}
-        }
         for (Plugin p : plugins) {
-            if (!Plugin.isOn(ctx, "dshp:" + p.id)) continue;
-            for (int i = 0; i < p.tools.length(); i++) {
-                try {
-                    JSONObject def = p.tools.getJSONObject(i);
-                    String name = def.optString("name");
-                    if (name.isEmpty() || taken.contains(name)) continue;
-                    JSONObject impl = def.optJSONObject("impl");
-                    if (impl == null) continue;
-                    String kind = impl.optString("kind", "");
-                    String needCap = "http".equals(kind) ? "net.fetch"
-                            : "app".equals(kind) ? "app.launch"
-                            : "file".equals(kind) ? "fs.read" : "";
-                    if (needCap.isEmpty()) continue;
-                    if (!p.capabilities.contains(needCap)) continue;
-                    if (!mode.allows(needCap)) continue;
-                    if (Policy.decide(needCap, root, a11y(), adb) == Policy.Decision.DENY) continue;
-
-                    JSONObject schema = new JSONObject();
-                    schema.put("type", "object");
-                    schema.put("properties", new JSONObject());
-                    String sp = def.optString("schema", "");
-                    if (!sp.isEmpty()) {
-                        File f = new File(p.dir, sp);
-                        if (f.isFile()) {
-                            try { schema = new JSONObject(Plugin.readText(f)); } catch (Exception ignored) {}
-                        }
-                    }
-                    String desc = "插件 " + p.name + " 提供的工具（" + kind + "）";
-                    tools.put(ToolCatalog.tool(name, desc, schema));
-                    taken.add(name);
-                } catch (Exception ignored) {}
+            try {
+                PkgExt.register(p, ctx);
+            } catch (Throwable e) {
+                android.util.Log.w("DSHN", "插件装进内核失败：" + p.id + " " + e);
             }
         }
     }
+    /** 落盘（存储包关掉时什么也不做，这一轮不保存）。 */
+    private void saveAll(JSONArray messages) {
+        Store s = store();
+        if (s != null) s.saveAll(session.id, messages);
+    }
+
+    private void appendMsg(JSONObject m) {
+        Store s = store();
+        if (s != null) s.append(session.id, m);
+    }
+
+    private void touchSession(Session s) {
+        Store st = store();
+        if (st != null) st.touch(s);
+    }
+
+    /** 会话存储服务；包关掉时返回 null（调用方降级成临时会话）。 */
+    private Store store() {
+        Object s = Kernel.service(ctx, "store");
+        return s instanceof Store ? (Store) s : null;
+    }
+
     void add(String cap, JSONObject tool) throws Exception {
         String name = tool.optJSONObject("function").optString("name");
         // 能力包关掉 = 工具真的不存在（不是画个删除线）
@@ -683,10 +681,16 @@ public final class Agent {
                 // 断流续写：连接中途断掉时，前面已经流给用户的内容不能重放，
                 // 但也别整轮作废——把已写的部分作为 assistant 消息留下，
                 // 再用一句"继续"让模型接着写，最多续一次。
+                // 模型接入是服务包：关掉它，会话还在，但这一轮发不出去
+                Llm llm = (Llm) Kernel.service(ctx, "llm");
+                if (llm == null) {
+                    listener.onStatus("模型接入包已关闭（设置 → 能力包 里可以重新打开）");
+                    return;
+                }
                 final StringBuilder partial = new StringBuilder();
                 DeepSeekClient.Result r;
                 try {
-                    r = client.complete(messages, tools, new DeepSeekClient.Hooks() {
+                    r = llm.complete(messages, tools, new DeepSeekClient.Hooks() {
                         @Override public void onContent(String d) {
                             if (d != null) partial.append(d);
                             listener.onAssistant(d);
@@ -715,7 +719,7 @@ public final class Agent {
                     for (int again = 1; again <= 2; again++) {
                         listener.onStatus("连接中断，正在接着写（第 " + again + " 次）…");
                         try {
-                            r2 = client.complete(messages, tools, new DeepSeekClient.Hooks() {
+                            r2 = llm.complete(messages, tools, new DeepSeekClient.Hooks() {
                                 @Override public void onContent(String d) { listener.onAssistant(d); }
                                 @Override public void onReasoning(String d) { listener.onReasoning(d); }
                                 @Override public void onNote(String note) { listener.onStatus(note); }
@@ -892,7 +896,7 @@ public final class Agent {
                 if (session.title == null || session.title.isEmpty() || "新会话".equals(session.title)) {
                     session.title = Session.titleFrom(userText);
                 }
-                Session.touch(ctx, session);
+                touchSession(session);
             }
             diffAndCollect();
             if (!touched.isEmpty()) listener.onFilesTouched(new ArrayList<>(touched));
@@ -1144,7 +1148,7 @@ public final class Agent {
                 StringBuilder sb = new StringBuilder(tm.optString("content", ""));
                 for (String p : touched) sb.append("\n[touched] ").append(p);
                 tm.put("content", sb.toString());
-                Session.saveAll(ctx, session.id, messages);
+                saveAll(messages);
                 break;
             }
         } catch (Throwable ignored) {}
@@ -1183,7 +1187,7 @@ public final class Agent {
      */
     private void sanitizeThinkingHistory() {
         try {
-            String effort = client.reasoningEffort;
+            String effort = client.effort();
             if (effort == null || effort.isEmpty() || "none".equalsIgnoreCase(effort)) return;
             int fixed = 0;
             for (int i = 0; i < messages.length(); i++) {
@@ -1206,7 +1210,7 @@ public final class Agent {
             int before = History.chars(messages);
             if (!History.compact(messages, 14)) return;
             compactions++;
-            Session.saveAll(ctx, session.id, messages);
+            saveAll(messages);
             String note = "上下文已压缩：" + before + " → " + History.chars(messages)
                     + " 字符（第 " + compactions + " 次）";
             android.util.Log.i("DSHN", note);
@@ -1512,7 +1516,7 @@ public final class Agent {
     private void repairHistory() {
         // 先清孤儿 tool 消息（有 tool 消息但前面没有对应的 tool_calls，API 会 400）。
         if (History.dropOrphans(messages) > 0) {
-            Session.saveAll(ctx, session.id, messages);
+            saveAll(messages);
         }
         JSONArray rebuilt = new JSONArray();
         for (int i = 0; i < messages.length(); i++) {
@@ -1805,7 +1809,7 @@ public final class Agent {
     }
 
     private void appendLog(JSONObject m) {
-        Session.append(ctx, session.id, m);
+        appendMsg(m);
     }
 
     /** 供界面回放历史。第 0 条是 system，渲染时跳过。 */

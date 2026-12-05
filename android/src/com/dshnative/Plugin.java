@@ -194,6 +194,10 @@ public final class Plugin {
                 if (p.id.equals(id)) p.registerContributions(c);
             }
         }
+    
+        // 内核里也有同名包：一处开关，两处一致
+        String pkgId = id.startsWith("dshp:") ? id : "dshp:" + id;
+        Kernel.setOn(c, pkgId, on);
     }
 
     public static int enabledCount(Context c) {
@@ -206,6 +210,10 @@ public final class Plugin {
     public static void uninstall(Context c, String id) {
         File d = new File(root(c), id);
         deleteTree(d);
+    
+        // 卸载 = 从内核注册表里也移除（不只是删目录）
+        Kernel.unregister(id.startsWith("dshp:") ? id : "dshp:" + id);
+        SettingsActivity.rebuildToolsQuietly();
     }
 
     private static void deleteTree(File f) {

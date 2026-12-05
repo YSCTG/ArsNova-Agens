@@ -22,7 +22,7 @@ import java.util.TreeMap;
  *  - 带 tools 时，历史轮的 reasoning_content 必须原样回传，否则 400
  *  - tool_choice 在思维模式下不支持 required/指定函数，移动端一律 auto
  */
-public final class DeepSeekClient {
+public final class DeepSeekClient implements Llm {
 
     public static final String BASE = "https://api.deepseek.com";
 
@@ -113,7 +113,12 @@ public final class DeepSeekClient {
         this.baseUrl = b;
     }
 
-    public void cancel() {
+    @Override public String model() { return model; }
+    @Override public String effort() { return reasoningEffort; }
+    @Override public void effort(String e) { reasoningEffort = e == null ? "" : e; }
+    @Override public int contextLimit() { return contextLimit(model); }
+
+    @Override public void cancel() {
         cancelled = true;
         HttpURLConnection c = conn;
         if (c != null) { try { c.disconnect(); } catch (Exception ignored) {} }

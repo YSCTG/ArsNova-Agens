@@ -1153,7 +1153,8 @@ public class SettingsActivity extends Activity {
                 int shown = 0;
                 for (final Kernel.Pkg pk : pkgs) {
                     if (pk.core) continue;                     // 核心包不给开关
-                    String sub = "v" + pk.version + " · " + pk.tools.size() + " 个工具"
+                    String src = "dshp".equals(pk.source) ? "插件" : "内置";
+                    String sub = src + " · v" + pk.version + " · " + pk.tools.size() + " 个工具"
                             + (pk.requires.isEmpty() ? "" : " · 依赖 " + pk.requires);
                     switchRow(pkgCard, pk.name, sub, Kernel.isOn(this, pk),
                             new CompoundButton.OnCheckedChangeListener() {
@@ -1706,6 +1707,11 @@ public class SettingsActivity extends Activity {
                     }
                 })
                 .show();
+    }
+
+    /** 给插件层用：卸载插件后重建工具清单（没有活动会话就跳过）。 */
+    static void rebuildToolsQuietly() {
+        try { Agent.rebuildActiveTools(); } catch (Throwable ignored) {}
     }
 
     private void toast(String s) {
