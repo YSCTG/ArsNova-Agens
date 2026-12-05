@@ -21,6 +21,9 @@ final class PkgAppearance {
         p.services.add(new Kernel.Service("ui", new Impl(c)));
         Kernel.register(p);
     }
+    private static final int D_PAPER = 0xFF141416, D_CARD = 0xFF1C1C1E,
+            D_INK = 0xFFECECEC, D_INK2 = 0xFFA0A0A4, D_INK3 = 0xFF8A8A8E,
+            D_CAP = 0xFF6E6E72, D_LINE = 0xFF2A2A2E;
 
     static final class Impl implements Ui {
         private final Context app;
@@ -39,6 +42,10 @@ final class PkgAppearance {
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
+        public int labelPrimary() { return 0xFF1B1B1C; }
+        public int labelSecondary() { return 0xFF5C5C60; }
+        public int labelTertiary() { return 0xFF8A8A8E; }
+        public int labelCaption() { return 0xFFA9A9AD; }
 
         private static int color(String hex, int def) {
             if (hex == null) return def;
@@ -47,6 +54,26 @@ final class PkgAppearance {
             if (h.length() != 6) return def;
             try { return (int) (0xFF000000L | Long.parseLong(h, 16)); }
             catch (Exception e) { return def; }
+        }
+    }
+
+    /** 颜色资源 → 外观服务的映射。没映射到的资源仍然走 getColor。 */
+    static int colorOf(Context c, int resId, int fallback) {
+        Ui u = of(c);
+        String n = c.getResources().getResourceEntryName(resId);
+        if (n == null) return fallback;
+        switch (n) {
+            case "label_primary":   return u.labelPrimary();
+            case "label_secondary": return u.labelSecondary();
+            case "label_tertiary":  return u.labelTertiary();
+            case "label_caption":   return u.labelCaption();
+            case "bg_base":         return u.paper();
+            case "bg_layer":        return u.card();
+            case "bg_subtle":       return u.card();
+            case "bg_bubble":       return u.card();
+            case "border_l1":
+            case "border_l2":       return u.line();
+            default:                return fallback;
         }
     }
 
@@ -67,5 +94,9 @@ final class PkgAppearance {
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
+        public int labelPrimary() { return 0xFF1B1B1C; }
+        public int labelSecondary() { return 0xFF5C5C60; }
+        public int labelTertiary() { return 0xFF8A8A8E; }
+        public int labelCaption() { return 0xFFA9A9AD; }
     }
 }

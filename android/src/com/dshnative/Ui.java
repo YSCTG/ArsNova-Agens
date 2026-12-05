@@ -33,6 +33,12 @@ public interface Ui {
     /** 栅格间距（dp），设计系统是 4dp 的倍数。 */
     int gapDp();
 
+    /** 文字层级：主 / 次 / 三级 / 说明。值与 colors.xml 的 label_* 完全一致。 */
+    int labelPrimary();
+    int labelSecondary();
+    int labelTertiary();
+    int labelCaption();
+
     /** 正文字号（sp）。 */
     int textSp();
 }

@@ -793,8 +793,28 @@ Runtime rt = Runtime.getRuntime();
         }
         // 冷启动底色：主题是 Material.Light，窗口先白一下再被内容盖住，
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
-        getWindow().setBackgroundDrawableResource(R.color.bg_base);
-        setContentView(withDrawer(buildUi()));
+        getWindow().getDecorView().setBackgroundColor(PkgAppearance.of(this).paper());
+        // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方 catch (Throwable ignored) {}
+        // 能力包必须在界面之前装好：外观服务在 Agent 构造时才注册的话，
+        // 这里取到的是 Fallback（浅色），改主题等于没改。
+        try {
+            Pkgs.installAll();
+            PkgAppearance.install(this);
+            PkgStore.install(this);
+            PkgSkills.install(this);
+            PkgLoop.install(this);
+        } catch (Throwable ignored) {}
+        // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
+        try {
+            String scr = getIntent() == null ? null : getIntent().getStringExtra("screen");
+            if ("settings".equals(scr)) {
+                startActivity(new android.content.Intent(this, SettingsActivity.class));
+            }
+        } catch (Throwable ignored) {}
+        Skin.applyFrom(PkgAppearance.of(this));
+        View rootView = withDrawer(buildUi());
+        rootView.setBackgroundColor(PkgAppearance.of(this).paper());
+        setContentView(rootView);
         uiPlugins = UiPlugins.load(this);
         refreshDrawer();
         Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
@@ -912,7 +932,7 @@ Runtime rt = Runtime.getRuntime();
     }
 
     private void applySystemBars() {
-        int bg = getColor(R.color.bg_base);
+        int bg = PkgAppearance.of(this).paper();
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -930,7 +950,7 @@ Runtime rt = Runtime.getRuntime();
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(getColor(R.color.bg_base));
+        root.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_base, getColor(R.color.bg_base)));
 
         // 顶栏
         LinearLayout header = new LinearLayout(this);
@@ -1093,7 +1113,7 @@ Runtime rt = Runtime.getRuntime();
         envBanner = new TextView(this);
         envBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         envBanner.setTextColor(getColor(R.color.label_caption));
-        envBanner.setBackgroundColor(getColor(R.color.bg_subtle));
+        envBanner.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
         envBanner.setPadding(dp(20), dp(9), dp(20), dp(9));
         envBanner.setVisibility(View.GONE);
         envBanner.setOnClickListener(new View.OnClickListener() {
@@ -1482,7 +1502,7 @@ Runtime rt = Runtime.getRuntime();
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 chip.setTextColor(getColor(R.color.label_secondary));
                 chip.setPadding(dp(7), dp(2), dp(7), dp(2));
-                chip.setBackgroundColor(getColor(R.color.bg_subtle));
+                chip.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(6);
@@ -4139,7 +4159,8 @@ Runtime rt = Runtime.getRuntime();
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setTextColor(getColor(active ? R.color.label_primary : R.color.label_secondary));
+        t.setTextColor(PkgAppearance.colorOf(this, active ? R.color.label_primary : R.color.label_secondary,
+                    getColor(active ? R.color.label_primary : R.color.label_secondary)));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(t, new LinearLayout.LayoutParams(0,
@@ -4149,7 +4170,7 @@ Runtime rt = Runtime.getRuntime();
             TextView m = new TextView(this);
             m.setText(meta);
             m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            m.setTextColor(getColor(R.color.label_caption));
+            m.setTextColor(PkgAppearance.colorOf(this, R.color.label_caption, getColor(R.color.label_caption)));
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             mlp.leftMargin = dp(10);

@@ -125,6 +125,10 @@ public final class Kernel {
     public static final class Pkg {
         public final String id;
         public String name;
+        /** 设置页里显示的名字；为 null 表示这个包不在"插件"列表里露出。 */
+        public String label;
+        /** 设置页里的副标题（一句话说清这个能力干什么）。 */
+        public String hint;
         public String version = "1.0";
         /** 核心包不可关闭（例如文件系统、基础会话）。 */
         public boolean core;
