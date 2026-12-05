@@ -600,6 +600,38 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 平台能力对照：报告里必须如实写出手机端缺什么
+                                try {
+                                    String rep = SelfCheck.report(MainActivity.this);
+                                    int at = rep.indexOf("平台能力");
+                                    writeTestLog("platform  -> " + (at < 0 ? "缺章节"
+                                            : rep.substring(at, Math.min(rep.length(), at + 150))
+                                                    .replace("\n", " | ")));
+                                } catch (Throwable e) {
+                                    writeTestLog("platform err=" + e);
+                                }
+
+                                // 可选包：goal 的类来自独立 dex，关掉它工具就该消失
+                                try {
+                                    Kernel.Pkg gp = Kernel.pkg("goal");
+                                    boolean hasGoalTool = false;
+                                    for (Kernel.PkgTool t : Kernel.tools(MainActivity.this)) {
+                                        if ("goal_set".equals(t.name())) hasGoalTool = true;
+                                    }
+                                    int n1 = Kernel.tools(MainActivity.this).size();
+                                    Kernel.setOn(MainActivity.this, "goal", false);
+                                    Agent.rebuildActiveTools();
+                                    int n2 = Kernel.tools(MainActivity.this).size();
+                                    Kernel.setOn(MainActivity.this, "goal", true);
+                                    Agent.rebuildActiveTools();
+                                    writeTestLog("pkgdex    -> goal 包=" + (gp != null)
+                                            + " 工具在册=" + hasGoalTool
+                                            + " 关掉后 " + n1 + "→" + n2
+                                            + "（应少 3：goal_set/get/clear）");
+                                } catch (Throwable e) {
+                                    writeTestLog("pkgdex err=" + e);
+                                }
+
                                 // 作者工具链：生成 → 检查 → 打包，一条链走完
                                 try {
                                     org.json.JSONObject a1 = new org.json.JSONObject();
@@ -961,6 +993,8 @@ Runtime rt = Runtime.getRuntime();
             PkgMode.install(this);
             PkgChat.install(this);
             PkgPlugins.install(this);
+            // 固化在 assets 里的可选包：开着才装载
+            PkgDex.loadOptional(this, "pkgdex/goal.dex", "goal", "com.dshnative.PkgGoal");
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
