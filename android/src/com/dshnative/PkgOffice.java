@@ -30,6 +30,9 @@ public final class PkgOffice {
 
         p.tools.add(new PreviewTool());
         p.tools.add(new PdfTool());
+        p.tools.add(new Read());
+        p.tools.add(new Restyle());
+        p.tools.add(new Template());
 
         Kernel.register(p);
     }
@@ -56,7 +59,7 @@ public final class PkgOffice {
                     new String[]{"path"});
         }
 
-        public String call(JSONObject a, Kernel.Ctx ctx) {
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
             String p = a.optString("path", "");
             if (p.isEmpty()) return "错误：path 不能为空";
             File src = new File(p);
@@ -102,7 +105,7 @@ public final class PkgOffice {
                     new String[]{"path"});
         }
 
-        public String call(JSONObject a, Kernel.Ctx ctx) {
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
             String rel = a.optString("path", "").trim();
             if (rel.isEmpty()) return "错误：需要 path";
             File srcF = new File(rel);
@@ -125,6 +128,123 @@ public final class PkgOffice {
             long size = outF.length();
             return "已生成 " + outF.getName() + "（" + (size / 1024) + " KB）。"
                     + "矢量 PDF：文字可选可搜，表格按内容分页。";
+        }
+    }
+
+    static final class Read extends Kernel.PkgTool {
+        public String name() { return "office_read"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "读文档正文（引擎解析，域/编号/合并单元格都摊平）。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path", "out", "template", "values", "styles", "xlsx", "pptx", "max_chars", "lines"},
+                    new String[]{"string", "string", "string", "object", "array", "object", "object", "integer", "integer"},
+                    new String[]{"路径", "输出路径", "模板路径", "占位符值", "样式规则", "xlsx 规则", "pptx 规则", "最多字符", "日志行数"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+            
+                String p0 = a.optString("path", "").trim();
+                if (p0.isEmpty()) return "错误：path 为空";
+                int max = a.optInt("max_chars", 6000);
+                if (max < 500) max = 500;
+                if (max > 30000) max = 30000;
+                java.io.File rf = new java.io.File(p0);
+            // 先用引擎读（和电脑版同一套解析：域、编号、合并单元格都由它摊平）；
+            // xlsx 仍走结构化读取，因为引擎的文本导出只有第一张表。
+            boolean calc = p0.toLowerCase().endsWith(".xlsx") || p0.toLowerCase().endsWith(".xls");
+            if (!calc) {
+                String engine = LokEngine.extractText(c, rf);
+                if (engine != null && !engine.trim().isEmpty()) {
+                    return engine.length() > max ? engine.substring(0, max) + "\n…（已截断）" : engine;
+                }
+            }
+            return OfficeRead.summary(rf, max);
+            
+        }
+    }
+
+    static final class Restyle extends Kernel.PkgTool {
+        public String name() { return "office_restyle"; }
+        public String capability() { return "fs.write"; }
+        public String description() { return "按规则改一份文档的样式（原地或另存）。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path", "out", "template", "values", "styles", "xlsx", "pptx", "max_chars", "lines"},
+                    new String[]{"string", "string", "string", "object", "array", "object", "object", "integer", "integer"},
+                    new String[]{"路径", "输出路径", "模板路径", "占位符值", "样式规则", "xlsx 规则", "pptx 规则", "最多字符", "日志行数"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+            
+                String src = a.optString("path", "").trim();
+                if (src.isEmpty()) return "错误：path 为空";
+                String dst = a.optString("out", "").trim();
+                if (dst.isEmpty()) dst = src;
+                org.json.JSONObject sp = new org.json.JSONObject();
+                sp.put("styles", a.optJSONArray("styles") == null ? new org.json.JSONArray() : a.optJSONArray("styles"));
+                if (a.optJSONObject("xlsx") != null) sp.put("xlsx", a.optJSONObject("xlsx"));
+                if (a.optJSONObject("pptx") != null) sp.put("pptx", a.optJSONObject("pptx"));
+                return OfficeRestyle.run(new java.io.File(src), new java.io.File(dst), sp);
+            
+        }
+    }
+
+    static final class Template extends Kernel.PkgTool {
+        public String name() { return "office_template"; }
+        public String capability() { return "fs.write"; }
+        public String description() { return "用模板填占位符（${key} / {{key}} / [[key]]）。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path", "out", "template", "values", "styles", "xlsx", "pptx", "max_chars", "lines"},
+                    new String[]{"string", "string", "string", "object", "array", "object", "object", "integer", "integer"},
+                    new String[]{"路径", "输出路径", "模板路径", "占位符值", "样式规则", "xlsx 规则", "pptx 规则", "最多字符", "日志行数"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+            
+                String tplRel = a.optString("template", "").trim();
+                String outRel = a.optString("out", "").trim();
+                if (tplRel.isEmpty() || outRel.isEmpty()) return "错误：需要 template 和 out";
+                File tpl = new File(tplRel);
+                if (!tpl.isAbsolute()) tpl = new File(ctx.workspace(), tplRel);
+                if (!tpl.isFile()) return "错误：找不到模板 " + tplRel;
+                File dst = new File(outRel);
+                if (!dst.isAbsolute()) dst = new File(ctx.workspace(), outRel);
+
+                org.json.JSONObject vals = a.optJSONObject("values");
+                java.util.Map<String, String> map = new java.util.LinkedHashMap<>();
+                if (vals != null) {
+                    java.util.Iterator<String> it = vals.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        map.put(k, vals.optString(k, ""));
+                    }
+                }
+                ctx.onTool("office_template", tpl.getName() + " → " + dst.getName());
+                // 可选：追加一段结构化正文（同一套 DocxRich 规格），模板管版式、结构管内容
+                String appendBlocks = null;
+                org.json.JSONObject append = a.optJSONObject("append");
+                if (append != null) {
+                    appendBlocks = DocxRich.blocks(append, ctx.workspace());
+                }
+                try {
+                    OfficeTemplate.Result r = OfficeTemplate.fill(tpl, map, dst, appendBlocks);
+                    StringBuilder msg = new StringBuilder("已生成 " + dst.getName()
+                            + "（替换 " + r.replaced + " 处）");
+                    if (r.missing > 0) {
+                        msg.append("。有 ").append(r.missing).append(" 个占位符没替换：")
+                           .append(r.unresolved)
+                           .append("——多半是被 Word 拆成了多段文字，建议在模板里重新打一遍占位符。");
+                    }
+                    return msg.toString();
+                } catch (Exception e) {
+                    return "填充失败：" + e.getMessage();
+                }
+            
         }
     }
 }
