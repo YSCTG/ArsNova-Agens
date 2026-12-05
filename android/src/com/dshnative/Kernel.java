@@ -136,6 +136,18 @@ public final class Kernel {
                     android.widget.CompoundButton.OnCheckedChangeListener l);
         /** 分隔线。 */
         void divider();
+
+        /**
+         * 一行文本输入（点开弹输入框，保存时回调）。
+         * 需要它是因为设置里有"填一个值"这类内容：GitHub token、模型名、路径。
+         * 包给标签与当前值，输入框长什么样由宿主决定。
+         */
+        void input(String label, String sub, String value, OnSave onSave);
+    }
+
+    /** 输入保存回调。 */
+    public interface OnSave {
+        void save(String value);
     }
 
     /** 一个配置项（给设置页自动渲染用）。 */

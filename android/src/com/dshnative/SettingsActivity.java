@@ -1538,6 +1538,29 @@ public class SettingsActivity extends Activity {
                         first[0] = false;
                     }
                     @Override public void divider() { SettingsActivity.this.divider(c2); }
+                    @Override public void input(String label, String sub, String value,
+                                                final Kernel.OnSave save) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, label, sub, new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                final android.widget.EditText in = new android.widget.EditText(SettingsActivity.this);
+                                in.setText(value);
+                                in.setSingleLine(true);
+                                new AlertDialog.Builder(SettingsActivity.this)
+                                        .setTitle(label)
+                                        .setView(in)
+                                        .setPositiveButton("保存", new DialogInterface.OnClickListener() {
+                                            @Override public void onClick(DialogInterface d, int w) {
+                                                save.save(in.getText().toString());
+                                                toast("已保存");
+                                            }
+                                        })
+                                        .setNegativeButton("取消", null)
+                                        .show();
+                            }
+                        });
+                        first[0] = false;
+                    }
                 });
             }
         } catch (Throwable ignored) {}
