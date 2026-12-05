@@ -1,6 +1,10 @@
 package com.dshnative;
 
+import org.json.JSONArray;
 import org.json.JSONObject;
+
+import java.io.File;
+import java.util.List;
 
 /**
  * 能力包：命令行与运行时。
@@ -23,8 +27,17 @@ public final class PkgShell {
         p.tools.add(new JobOutput());
         p.tools.add(new JobKill());
         Kernel.register(p);
-        // 另外 6 个仍是"只登记归属"，实现在 Agent 里
-        Kernel.declare("shell", "sh", "python", "node", "npm", "py_install", "py_packages");
+        p.tools.add(new ShTool());
+        p.tools.add(new PythonTool());
+        p.tools.add(new PyInstall());
+        p.tools.add(new PyPackages());
+        p.tools.add(new NodeTool());
+        p.tools.add(new NpmTool());
+
+        // 登记归属：没有这一步，OWNER 表里查不到这些名字，
+        // allowed() 会把它当成"没有归属的 core 工具"，关包也不生效。
+        Kernel.declare("shell", "sh", "python", "py_install", "py_packages", "node", "npm",
+                "job_start", "job_list", "job_output", "job_kill");
     }
 
     static final class JobStart extends Kernel.PkgTool {
@@ -100,4 +113,200 @@ public final class PkgShell {
             return "已请求结束 " + j.id;
         }
     }
+
+    static final class ShTool extends Kernel.PkgTool {
+        public String name() { return "sh"; }
+        public String capability() { return "shell"; }
+        public String description() { return "在手机本地跑一条 shell 命令（app 身份，不是 root）。长任务用 job_start。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"command", "description", "timeout"}, new String[]{"string", "string", "integer"}, new String[]{"命令", "显示名", "超时秒"}), new String[]{"command"}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+            String command = a.optString("command", "");
+            String description = a.optString("description", "");
+            int timeoutSec = a.optInt("timeout", 120);
+            if (timeoutSec <= 0) timeoutSec = 120;
+            if (timeoutSec > 600) timeoutSec = 600;
+            if (command == null || command.trim().isEmpty()) return "错误：空命令";
+            String toolErr = Tools.ensure(c);
+            if (toolErr != null) return "错误：" + toolErr;
+            if (!ctx.gate("shell", "$ " + command)) return ctx.denied("shell");
+            if (Run.dangerousCommand(command)) {
+                if (!ctx.confirm("危险命令（不可回滚）", command)) {
+                    return "用户拒绝了这条命令。不要换个写法重试。";
+                }
+            }
+            String shDesc = description == null ? "" : description.trim();
+            ctx.onTool("sh", shDesc.isEmpty() ? command : shDesc);
+            Shell.Res rr = ctx.root() ? Shell.runRoot(command, timeoutSec * 1000L)
+                    : Shell.runApp(command, timeoutSec * 1000L);
+            String body0 = rr.out == null ? "" : rr.out;
+            if (body0.length() > 24000) body0 = body0.substring(0, 24000) + "\n…已截断";
+            return "exit=" + rr.code + "  (" + rr.ms + "ms)\n" + body0;
+        }
+    }
+
+    static final class PythonTool extends Kernel.PkgTool {
+        public String name() { return "python"; }
+        public String capability() { return "shell"; }
+        public String description() { return "跑一段 Python 代码（内嵌 CPython）。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"code", "description", "timeout"}, new String[]{"string", "string", "integer"}, new String[]{"代码", "显示名", "超时秒"}), new String[]{"code"}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+                        String code = a.optString("code", "");
+            if (code == null || code.trim().isEmpty()) return "错误：空代码";
+            if (!ctx.gate("shell", "python")) return ctx.denied("shell");
+            int secs = a.optInt("timeout", 30);
+            if (secs <= 0) secs = 30;
+            if (secs > 600) secs = 600;
+            String pyDesc = a.optString("description", "").trim();
+            ctx.onTool("python", pyDesc.isEmpty() ? code.split("\n")[0] : pyDesc);
+            Python.Result r = Python.run(c, code, secs * 1000);
+            String out = r.out == null ? "" : r.out;
+            if (out.length() > 20000) out = out.substring(0, 20000) + "\n…已截断";
+            return "exit=" + r.code + "  (" + r.ms + "ms)\n" + out;
+        }
+    }
+
+    static final class PyInstall extends Kernel.PkgTool {
+        public String name() { return "py_install"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "装一个 wheel 或从 URL 下载后装。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"package", "url"}, new String[]{"string", "string"}, new String[]{"包名", "wheel 地址"}), new String[]{}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+                        String url = a.optString("url", "").trim();
+            File w;
+            if (!url.isEmpty()) {
+                // 从 URL 下载到缓存再装（轮子通常比手抄方便）
+                if (!ctx.gate("net.fetch", url)) return ctx.denied("net.fetch");
+                File dir = new File(c.getCacheDir(), "wheels");
+                //noinspection ResultOfMethodCallIgnored
+                dir.mkdirs();
+                String fname = url.substring(url.lastIndexOf('/') + 1);
+                if (fname.isEmpty()) fname = "download.whl";
+                w = new File(dir, fname);
+                try {
+                    byte[] bytes = Run.downloadBytes(url);
+                    if (bytes == null || bytes.length == 0) return "错误：下载失败（空内容）";
+                    java.io.FileOutputStream fo = new java.io.FileOutputStream(w);
+                    fo.write(bytes);
+                    fo.close();
+                } catch (Exception e) {
+                    return "错误：下载失败 " + e.getMessage();
+                }
+            } else {
+                String rel = a.optString("path", "");
+                w = new File(ctx.workspace(), rel);
+                if (!w.isFile()) return "错误：工作区里没有 " + rel;
+            }
+            PyLib.Result r = PyLib.install(c, w);
+            StringBuilder msg = new StringBuilder(r.message);
+
+            // 依赖自动安装（默认开；给 deps:false 可关）
+            if (a.optBoolean("deps", true)) {
+                String index = a.optString("index", "").trim();
+                if (index.isEmpty()) {
+                    index = Prefs.get(c).getString("py_index", PyDeps.DEFAULT_INDEX);
+                }
+                if (!ctx.gate("net.fetch", index)) return msg.append("\n（用户拒绝了联网装依赖）").toString();
+                PyDeps.Outcome deps = PyDeps.installDeps(c, w, index, 6);
+                String desc = deps.describe();
+                if (!desc.isEmpty()) msg.append("\n").append(desc);
+                if (!deps.failed.isEmpty()) {
+                    msg.append("\n提示：装不上的依赖仍会在 import 时报错；").append(
+                            "国内访问不了 PyPI 的话，可以在设置里把索引换成镜像。");
+                }
+            }
+            return msg.toString();
+        }
+    }
+
+    static final class PyPackages extends Kernel.PkgTool {
+        public String name() { return "py_packages"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "列出已装的第三方 Python 包。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{}, new String[]{}, new String[]{}), new String[]{}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+                        List<String> ps = PyLib.list(c);
+            if (ps.isEmpty()) return "（还没有装第三方包）";
+            StringBuilder sb = new StringBuilder();
+            for (String p : ps) sb.append("- ").append(p).append('\n');
+            return sb.toString();
+        }
+    }
+
+    static final class NodeTool extends Kernel.PkgTool {
+        public String name() { return "node"; }
+        public String capability() { return "shell"; }
+        public String description() { return "跑一段 JavaScript（内嵌 Node 运行时）。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"code", "file", "timeout"}, new String[]{"string", "string", "integer"}, new String[]{"代码", "脚本路径", "超时秒"}), new String[]{}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+                        String errTools = Tools.ensure(c);
+            if (errTools != null) return "错误：工具链没准备好（" + errTools + "）";
+            if (!Node.available(c)) return "错误：找不到 node（" + Node.wrapper(c) + "）";
+            if (!ctx.gate("shell", "node")) return ctx.denied("shell");
+            String code = a.optString("code", "");
+            String file = a.optString("file", "").trim();
+            java.util.List<String> args = new java.util.ArrayList<>();
+            if (!file.isEmpty()) {
+                File f = new File(file);
+                if (!f.isAbsolute()) f = new File(ctx.workspace(), file);
+                if (!f.isFile()) return "错误：找不到脚本 " + file;
+                args.add(f.getAbsolutePath());
+            } else if (!code.isEmpty()) {
+                args.add("-e");
+                args.add(code);
+            } else {
+                return "错误：需要 code 或 file";
+            }
+            java.util.List<String> extra = new java.util.ArrayList<>();
+            JSONArray argv = a.optJSONArray("args");
+            if (argv != null) for (int i = 0; i < argv.length(); i++) extra.add(argv.optString(i));
+            args.addAll(extra);
+            int timeout = Math.max(2000, Math.min(180_000, a.optInt("timeout_ms", 60000)));
+            ProcessBuilder pb = Node.command(c, args);
+            pb.directory(ctx.workspace());
+            return Run.runProcess(pb, timeout, "node");
+        }
+    }
+
+    static final class NpmTool extends Kernel.PkgTool {
+        public String name() { return "npm"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "跑 npm（install 等子命令）。"; }
+        public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"command", "packages", "dir"}, new String[]{"string", "array", "string"}, new String[]{"子命令", "包名数组", "目录"}), new String[]{}); }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            android.content.Context c = ctx.app();
+                        String errTools2 = Tools.ensure(c);
+            if (errTools2 != null) return "错误：工具链没准备好（" + errTools2 + "）";
+            if (!Node.available(c)) return "错误：找不到 node（" + Node.wrapper(c) + "）";
+            if (!ctx.gate("shell", "npm")) return ctx.denied("shell");
+            String errNpm = Node.ensureNpm(c);
+            if (errNpm != null) return errNpm;
+            File cli = Node.npmCli(c);
+            if (!cli.isFile()) return "错误：npm 没有解压出来（" + cli.getAbsolutePath() + "）";
+            String sub = a.optString("command", "install").trim();
+            java.util.List<String> args = new java.util.ArrayList<>();
+            args.add(cli.getAbsolutePath());
+            args.add(sub);
+            JSONArray pkgs = a.optJSONArray("packages");
+            if (pkgs != null) for (int i = 0; i < pkgs.length(); i++) args.add(pkgs.optString(i));
+            String dir = a.optString("dir", "").trim();
+            File cwd = dir.isEmpty() ? ctx.workspace() : new File(dir);
+            if (!cwd.isAbsolute()) cwd = new File(ctx.workspace(), dir);
+            if (!cwd.isDirectory()) {
+                //noinspection ResultOfMethodCallIgnored
+                cwd.mkdirs();
+            }
+            args.add("--no-audit");
+            args.add("--no-fund");
+            int timeout = Math.max(5000, Math.min(300_000, a.optInt("timeout_ms", 120000)));
+            ProcessBuilder pb = Node.command(c, args);
+            pb.directory(cwd);
+            return Run.runProcess(pb, timeout, "npm " + sub);
+        }
+    }
+
 }

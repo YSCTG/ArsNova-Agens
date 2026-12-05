@@ -50,6 +50,10 @@ public final class Kernel {
         void onTodo(String summary);
         /** 弹选项让用户挑，返回所选项（可能为 null）。 */
         String askChoice(String title, String[] options, boolean multi);
+        /** 是否 root 身份跑命令。 */
+        boolean root();
+        /** 让用户确认一件危险操作。 */
+        boolean confirm(String title, String text);
         /** 把渲染出的图片挂到下一轮对话里给模型看。 */
         void attachImage(File file);
     }

@@ -1,0 +1,100 @@
+package com.dshnative;
+
+import android.content.Context;
+
+import java.io.File;
+
+/**
+ * 进程与下载的公共工具。
+ *
+ * 为什么要有它：`sh` / `node` / `npm` / `py_install` 这些工具过去直接调 Agent 的私有方法，
+ * 于是能力包搬不动它们——包里没有那些方法。
+ * 把这些"宿主基础能力"提出来，控制台那一族才有地方落脚。
+ *
+ * 三个方法都是纯函数式的（不碰 gate、不碰 listener），所以搬起来零风险。
+ */
+public final class Run {
+
+    private Run() {}
+
+    private static final String[] DANGEROUS = {
+            "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)*/(\\s|$|\\*)",
+            "(?i)\\bmkfs\\.", "(?i)\\bdd\\b.*of=/dev/",
+            "(?i)\\bpm\\s+uninstall\\b", "(?i)\\bpm\\s+clear\\b",
+            "(?i)\\bam\\s+force-stop\\s+com\\.android", "(?i)\\breboot\\b",
+            "(?i)factory_reset", "(?i)\\bsettings\\s+put\\s+secure\\b",
+            "(?i)\\bsu\\s+-c\\b.*\\brm\\b",
+    };
+
+    public static String runProcess(ProcessBuilder pb, int timeoutMs, String label) {
+        StringBuilder sb = new StringBuilder();
+        Process proc = null;
+        try {
+            proc = pb.start();
+            final Process p = proc;
+            final StringBuilder buf = sb;
+            Thread reader = new Thread(new Runnable() {
+                @Override public void run() {
+                    try {
+                        java.io.BufferedReader br = new java.io.BufferedReader(
+                                new java.io.InputStreamReader(p.getInputStream(), "UTF-8"));
+                        String line;
+                        while ((line = br.readLine()) != null) {
+                            buf.append(line).append('\n');
+                            if (buf.length() > 60000) break;   // 别把上下文撑爆
+                        }
+                    } catch (Throwable ignored) {}
+                }
+            });
+            reader.start();
+            boolean done = proc.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
+            if (!done) {
+                proc.destroyForcibly();
+                return "（" + label + " 超时 " + (timeoutMs / 1000) + " 秒，已终止）\n" + sb;
+            }
+            reader.join(2000);
+            String out = sb.toString().trim();
+            if (out.isEmpty()) out = "（无输出，退出码 " + proc.exitValue() + "）";
+            return out;
+        } catch (Exception e) {
+            return "错误：启动失败 " + e.getMessage();
+        } finally {
+            if (proc != null && proc.isAlive()) proc.destroyForcibly();
+        }
+    }
+
+    public static byte[] downloadBytes(String url) {
+        java.net.HttpURLConnection c = null;
+        try {
+            c = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            c.setConnectTimeout(20000);
+            c.setReadTimeout(60000);
+            c.setInstanceFollowRedirects(true);
+            c.setRequestProperty("User-Agent", "DSHNative");
+            if (c.getResponseCode() >= 400) return null;
+            java.io.InputStream in = c.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                bo.write(buf, 0, n);
+                if (bo.size() > 40 * 1024 * 1024) break;   // 40 MB 上限
+            }
+            in.close();
+            return bo.toByteArray();
+        } catch (Exception e) {
+            return null;
+        } finally {
+            if (c != null) c.disconnect();
+        }
+    }
+
+    public static boolean dangerousCommand(String cmd) {
+        for (String p : DANGEROUS) {
+            try {
+                if (java.util.regex.Pattern.compile("(?s).*" + p + ".*").matcher(cmd).matches()) return true;
+            } catch (Exception ignored) {}
+        }
+        return false;
+    }
+}
