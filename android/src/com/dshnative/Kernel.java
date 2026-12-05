@@ -133,9 +133,9 @@ public final class Kernel {
     public interface Rows {
         /** 一行可点的条目。 */
         void row(String label, String sub, android.view.View.OnClickListener click);
-        /** 一行开关。 */
-        void toggle(String label, String sub, boolean on,
-                    android.widget.CompoundButton.OnCheckedChangeListener l);
+        /** 一行开关。返回这一行的 View，包可以自己挂长按。 */
+        android.view.View toggle(String label, String sub, boolean on,
+                                 android.widget.CompoundButton.OnCheckedChangeListener l);
         /** 分隔线。 */
         void divider();
 

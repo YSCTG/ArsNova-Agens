@@ -1391,6 +1391,24 @@ public class SettingsActivity extends Activity {
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
     void helpA11y() { a11yHelp(); }
+    // —— 给 PkgPlugins 用的入口（搬设置页插件节时要用） ——
+    void reloadPluginsPub() { Plugin.reload(SettingsActivity.this); build(); }
+    void installSamplePub() { toast(Plugin.installSample(SettingsActivity.this)); build(); }
+    void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
+    void confirmUninstallPub(org.json.JSONObject np, String id, String name) {
+        DossierDialog dn = DossierDialog.build(SettingsActivity.this, "卸载 " + name, "UNINSTALL",
+                msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
+        dn.onNegative(null);
+        dn.onPositive(new Runnable() {
+            @Override public void run() {
+                Market.uninstall(SettingsActivity.this, id);
+                toast("已卸载");
+                recreate();
+            }
+        });
+        dn.show();
+    }
+    int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
     void setModePub(Mode m) { setMode(m); }
     void askMcpPub() { askMcp(); }
     void toastPub(String s) { toast(s); }
@@ -1409,11 +1427,12 @@ public class SettingsActivity extends Activity {
                 actionRow(c2, label, sub, click);
                 first[0] = false;
             }
-            @Override public void toggle(String label, String sub, boolean on,
-                                          CompoundButton.OnCheckedChangeListener l) {
+            @Override public View toggle(String label, String sub, boolean on,
+                                         CompoundButton.OnCheckedChangeListener l) {
                 if (!first[0]) SettingsActivity.this.divider(c2);
-                switchRow(c2, label, sub, on, l);
+                LinearLayout row = switchRow(c2, label, sub, on, l);
                 first[0] = false;
+                return row;
             }
             @Override public void divider() { SettingsActivity.this.divider(c2); }
             @Override public void status(String label, String sub, boolean ok, View.OnClickListener click) {
