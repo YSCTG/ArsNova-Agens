@@ -795,6 +795,7 @@ Runtime rt = Runtime.getRuntime();
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
         getWindow().setBackgroundDrawableResource(R.color.bg_base);
         // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方
+        Skin.applyFrom(PkgAppearance.of(this));
         View rootView = withDrawer(buildUi());
         rootView.setBackgroundColor(PkgAppearance.of(this).paper());
         setContentView(rootView);

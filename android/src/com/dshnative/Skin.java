@@ -34,14 +34,41 @@ import android.widget.TextView;
 final class Skin {
 
     // ---- 颜色 ----
-    static final int PAPER = 0xFFF4F3F1;
-    static final int PAPER_RAISED = 0xFFFBFAF8;
-    static final int INK = 0xFF1B1B1C;
-    static final int INK_SECOND = 0xFF5C5C60;
-    static final int MUTED = 0xFF8A8A8E;
-    static final int CAPTION = 0xFFA9A9AD;
-    static final int ACCENT = 0xFFE46F24;
+    static int PAPER = 0xFFF4F3F1;
+    static int PAPER_RAISED = 0xFFFBFAF8;
+    static int INK = 0xFF1B1B1C;
+    static int INK_SECOND = 0xFF5C5C60;
+    static int MUTED = 0xFF8A8A8E;
+    static int CAPTION = 0xFFA9A9AD;
+    static int ACCENT = 0xFFE46F24;
     static final int DANGER = 0xFFC0392B;
+
+    /**
+     * 用外观服务刷新这些颜色。
+     *
+     * 做法是"启动时把常量填成服务里的值"——调用点一行不用改，
+     * 而默认值与原常量完全一致，所以观感不变。
+     * 换成深色主题时，只需要服务返回另一套值。
+     */
+    static void applyFrom(Ui u) {
+        if (u == null) return;
+        PAPER = u.paper();
+        INK = u.labelPrimary();
+        INK_SECOND = u.labelSecondary();
+        MUTED = u.labelTertiary();
+        CAPTION = u.labelCaption();
+        ACCENT = u.accent();
+        PAPER_RAISED = 0xFFFBFAF8;
+    }
+
+    // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
+    // 界面代码用这些，常量只作为兜底默认值。
+    static int paper(Context c) { return PkgAppearance.of(c).paper(); }
+    static int ink(Context c) { return PkgAppearance.of(c).labelPrimary(); }
+    static int inkSecond(Context c) { return PkgAppearance.of(c).labelSecondary(); }
+    static int muted(Context c) { return PkgAppearance.of(c).labelTertiary(); }
+    static int caption(Context c) { return PkgAppearance.of(c).labelCaption(); }
+    static int accent(Context c) { return PkgAppearance.of(c).accent(); }
     static final int HAIR = 0x14000000;          // 发丝线
     static final int STRUCT = 0x2E000000;        // 结构线
     static final int HAIR_STRONG = 0x33000000;
