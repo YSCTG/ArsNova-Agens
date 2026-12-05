@@ -19,6 +19,8 @@ public final class PkgDev {
         p.tools.add(new SelfCheckTool());
         p.tools.add(new WebUiTool());
         p.tools.add(new Diag());
+        p.tools.add(new Info());
+        p.tools.add(new Export());
         Kernel.register(p);
     }
 
@@ -93,5 +95,27 @@ public final class PkgDev {
                 return "最近 " + (all.size() - from) + " 条审计（共 " + all.size() + "）：\n" + sb;
             
         }
+    }
+
+    /** 一眼看清版本、设备、工作区、会话。 */
+    static final class Info extends Kernel.PkgTool {
+        public String name() { return "dev_info"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "版本、设备、工作区、会话等自检信息。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(new String[]{}, new String[]{}, new String[]{}), new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) { return ctx.host().info(); }
+    }
+
+    /** 导出审计日志。 */
+    static final class Export extends Kernel.PkgTool {
+        public String name() { return "dev_export"; }
+        public String capability() { return "fs.read"; }
+        public String description() { return "把最近的审计日志导出成可读文本。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(new String[]{}, new String[]{}, new String[]{}), new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) { return ctx.host().exportLog(); }
     }
 }

@@ -538,11 +538,19 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     @Override public void onTodo(String summary) {}
                                     @Override public String askChoice(String t, String[] o, boolean m) { return null; }
                                     @Override public String modelName() { return "selftest"; }
+                                    @Override public Kernel.HostService host() {
+                                        return new Kernel.HostService() {
+                                            @Override public String info() { return "selftest"; }
+                                            @Override public String exportLog() { return ""; }
+                                        };
+                                    }
                                     @Override public Kernel.AgentService agent() {
                                         return new Kernel.AgentService() {
                                             @Override public String spawn(String t, String m) { return "（自检里不起子代理）"; }
                                             @Override public String loop(String i, int n) { return "（自检）"; }
                                             @Override public String spawnMember(String n, String t) { return "（自检）"; }
+                                            @Override public String workflowScript(String c, int r) { return "（自检）"; }
+                                            @Override public String workflow(org.json.JSONObject s) { return "（自检）"; }
                                         };
                                     }
                                     @Override public boolean root() { return false; }

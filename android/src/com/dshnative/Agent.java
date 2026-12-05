@@ -354,6 +354,12 @@ public final class Agent {
             @Override public void onRender(String html, String url) { listener.onRender(html, url); }
             @Override public void noteImageLabel(String label) { pendingShotLabel = label; }
             @Override public String modelName() { return model; }
+            @Override public Kernel.HostService host() {
+                return new Kernel.HostService() {
+                    @Override public String info() { return Agent.this.devInfo(); }
+                    @Override public String exportLog() { return Agent.this.devExport(); }
+                };
+            }
             @Override public Kernel.AgentService agent() {
                 return new Kernel.AgentService() {
                     @Override public String spawn(String task, String model) {
@@ -364,6 +370,12 @@ public final class Agent {
                     }
                     @Override public String spawnMember(String name, String task) {
                         return Agent.this.teamSpawn(name, task);
+                    }
+                    @Override public String workflowScript(String code, int maxRounds) {
+                        return Agent.this.runWorkflowScript(code, maxRounds);
+                    }
+                    @Override public String workflow(org.json.JSONObject spec) {
+                        return Agent.this.runWorkflow(spec);
                     }
                 };
             }
@@ -1331,46 +1343,8 @@ public final class Agent {
 
 
 
-            if ("workflow_script".equals(name)) {
-                // 脚本化编排（对齐桌面 workflow）：JS 里写流程，sub() 拿模型结果
-                String code = a.optString("code", "");
-                if (code.trim().isEmpty()) return "错误：需要 code";
-                if (!Node.available(ctx)) return "错误：没有 Node 运行时";
-                if (!gate("shell", "workflow_script")) return denied("shell");
-                return runWorkflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
-            }
 
 
-            if ("workflow".equals(name)) {
-                JSONArray tasks = a.optJSONArray("tasks");
-                if (tasks == null && a.optJSONArray("stages") != null) {
-                    // pipeline 模式：每个 item 依次跑过所有 stage，上一段输出喂下一段
-                    JSONArray stages = a.optJSONArray("stages");
-                    JSONArray items = a.optJSONArray("items");
-                    if (items == null || items.length() == 0) return "错误：pipeline 需要 items";
-                    StringBuilder out2 = new StringBuilder();
-                    for (int i = 0; i < items.length(); i++) {
-                        String acc = items.optString(i);
-                        out2.append("【输入 ").append(i + 1).append("】\n");
-                        for (int st = 0; st < stages.length(); st++) {
-                            JSONObject stage = stages.optJSONObject(st);
-                            String name2 = stage == null ? ("stage" + (st + 1))
-                                    : stage.optString("name", "stage" + (st + 1));
-                            String tpl = stage == null ? "" : stage.optString("prompt", "");
-                            String ask = tpl.replace("{{input}}", acc);
-                            if (ask.trim().isEmpty()) ask = tpl + "\n\n输入：\n" + acc;
-                            acc = runSubAgent(ask, 1);
-                            out2.append("  · ").append(name2).append("：")
-                                .append(acc.length() > 400 ? acc.substring(0, 400) + "…" : acc)
-                                .append("\n");
-                        }
-                        out2.append("  结果：").append(acc).append("\n\n");
-                    }
-                    return out2.toString();
-                }
-                if (tasks == null || tasks.length() == 0) return "错误：tasks 不能为空";
-                return runFanOut(tasks);
-            }
             if ("subagent".equals(name)) {
                 return runSubAgent(a.optString("task", ""), 1, a.optString("model", ""));
             }
@@ -1876,6 +1850,41 @@ public final class Agent {
         if (!gate("agent.spawn", "team:" + name)) return denied("agent.spawn");
         listener.onTool("team_spawn", name);
         return Team.spawn(ctx, apiKey, model, baseUrl, name, task, subTools(), 6);
+    }
+
+
+    /** 编排：串行 tasks 或 pipeline（每个 item 依次过所有 stage）。实现从分发块里搬出来的。 */
+    private String runWorkflow(JSONObject a) {
+
+            JSONArray tasks = a.optJSONArray("tasks");
+            if (tasks == null && a.optJSONArray("stages") != null) {
+                // pipeline 模式：每个 item 依次跑过所有 stage，上一段输出喂下一段
+                JSONArray stages = a.optJSONArray("stages");
+                JSONArray items = a.optJSONArray("items");
+                if (items == null || items.length() == 0) return "错误：pipeline 需要 items";
+                StringBuilder out2 = new StringBuilder();
+                for (int i = 0; i < items.length(); i++) {
+                    String acc = items.optString(i);
+                    out2.append("【输入 ").append(i + 1).append("】\n");
+                    for (int st = 0; st < stages.length(); st++) {
+                        JSONObject stage = stages.optJSONObject(st);
+                        String name2 = stage == null ? ("stage" + (st + 1))
+                                : stage.optString("name", "stage" + (st + 1));
+                        String tpl = stage == null ? "" : stage.optString("prompt", "");
+                        String ask = tpl.replace("{{input}}", acc);
+                        if (ask.trim().isEmpty()) ask = tpl + "\n\n输入：\n" + acc;
+                        acc = runSubAgent(ask, 1);
+                        out2.append("  · ").append(name2).append("：")
+                            .append(acc.length() > 400 ? acc.substring(0, 400) + "…" : acc)
+                            .append("\n");
+                    }
+                    out2.append("  结果：").append(acc).append("\n\n");
+                }
+                return out2.toString();
+            }
+            if (tasks == null || tasks.length() == 0) return "错误：tasks 不能为空";
+            return runFanOut(tasks);
+        
     }
 
     private String devInfo() {

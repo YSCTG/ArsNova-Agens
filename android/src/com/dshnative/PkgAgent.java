@@ -28,9 +28,11 @@ public final class PkgAgent {
         p.tools.add(new Loop());
         p.tools.add(new BestOf());
         p.tools.add(new Jury());
+        p.tools.add(new Workflow());
+        p.tools.add(new WorkflowScript());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury");
+                "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury", "workflow", "workflow_script");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -312,5 +314,45 @@ public final class PkgAgent {
             if (!"deepseek-reasoner".equals(ctx.modelName())) out.add("deepseek-reasoner");
         }
         return new java.util.ArrayList<>(out);
+    }
+
+    /** 声明式编排：tasks 串行，或 stages × items 流水线。 */
+    static final class Workflow extends Kernel.PkgTool {
+        public String name() { return "workflow"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "声明式编排：给 tasks 数组就串行跑；给 stages + items 就跑流水线（每个 item 依次过所有 stage）。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"tasks", "stages", "items"}, new String[]{"array", "array", "array"},
+                    new String[]{"串行任务数组", "流水线阶段数组", "流水线数据项"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            ctx.onTool("workflow", "编排");
+            return ctx.agent().workflow(a);
+        }
+    }
+
+    /** JS 脚本编排：sub() 拿模型结果。 */
+    static final class WorkflowScript extends Kernel.PkgTool {
+        public String name() { return "workflow_script"; }
+        public String capability() { return "shell"; }
+        public String description() {
+            return "用 JS 写编排流程，脚本里调 sub() 拿模型结果。适合条件分支、循环这类复杂流程。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"code", "max_rounds"}, new String[]{"string", "integer"},
+                    new String[]{"JS 代码", "最多几轮，默认 4"}),
+                    new String[]{"code"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String code = a.optString("code", "");
+            if (code.trim().isEmpty()) return "错误：需要 code";
+            if (!ctx.gate("shell", "workflow_script")) return ctx.denied("shell");
+            return ctx.agent().workflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
+        }
     }
 }
