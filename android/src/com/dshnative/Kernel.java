@@ -113,6 +113,31 @@ public final class Kernel {
         public Service(String name, Object impl) { this.name = name; this.impl = impl; }
     }
 
+    /**
+     * 设置页的一个小节，由包贡献。
+     *
+     * 这是"界面结构也归包管"的第一块：设置页不再只有宿主写死的那几节，
+     * 包可以往列表里加一节——顺序由包的注册顺序决定。
+     */
+    public interface SettingsSection {
+        String id();
+        /** 小节标题（中文，短）。 */
+        String title();
+        /** 往卡片里加行；用 rows 的回调保持和宿主同样的样式。 */
+        void fill(android.content.Context c, android.widget.LinearLayout card, Rows rows);
+    }
+
+    /** 宿主给的行工厂：包只能"要一行"，长什么样由宿主决定。 */
+    public interface Rows {
+        /** 一行可点的条目。 */
+        void row(String label, String sub, android.view.View.OnClickListener click);
+        /** 一行开关。 */
+        void toggle(String label, String sub, boolean on,
+                    android.widget.CompoundButton.OnCheckedChangeListener l);
+        /** 分隔线。 */
+        void divider();
+    }
+
     /** 一个配置项（给设置页自动渲染用）。 */
     public static final class Conf {
         public final String key, type, title, def;
@@ -146,6 +171,8 @@ public final class Kernel {
         public static final String KIND_TOOL = "tool";
         public static final String KIND_SERVICE = "service";
         public final List<Service> services = new ArrayList<>();
+        /** 这个包往设置页贡献的小节。 */
+        public final List<SettingsSection> sections = new ArrayList<>();
 
         public Pkg(String id, String name) {
             this.id = id;

@@ -1515,6 +1515,33 @@ public class SettingsActivity extends Activity {
         // 内置项和插件项走同一个渲染器，再标一个来源计数只是噪音。
         int extCount = Ext.list(Ext.SETTINGS).size();
 
+        // 包贡献的设置小节：没有包贡献时这一段什么也不做，界面与之前一致
+        try {
+            java.util.List<Kernel.SettingsSection> pkgSections = new java.util.ArrayList<>();
+            for (Kernel.Pkg pk : Kernel.packages()) {
+                if (Kernel.isOn(this, pk)) pkgSections.addAll(pk.sections);
+            }
+            for (final Kernel.SettingsSection sec : pkgSections) {
+                section(sec.title());
+                final LinearLayout c2 = card();
+                final boolean[] first = {true};
+                sec.fill(this, c2, new Kernel.Rows() {
+                    @Override public void row(String label, String sub, View.OnClickListener click) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        actionRow(c2, label, sub, click);
+                        first[0] = false;
+                    }
+                    @Override public void toggle(String label, String sub, boolean on,
+                                                  CompoundButton.OnCheckedChangeListener l) {
+                        if (!first[0]) SettingsActivity.this.divider(c2);
+                        switchRow(c2, label, sub, on, l);
+                        first[0] = false;
+                    }
+                    @Override public void divider() { SettingsActivity.this.divider(c2); }
+                });
+            }
+        } catch (Throwable ignored) {}
+
         section("关于");
         LinearLayout aboutCard = card();
         actionRow(aboutCard, "DSH Native " + versionName(),
