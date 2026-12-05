@@ -628,6 +628,30 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     }
                                     writeTestLog("  " + up.id + " → " + r);
                                 }
+                                // 指纹校验：把已装插件的 sha256 改错，必须拒绝加载
+                                try {
+                                    java.io.File pd = new java.io.File(UiPlugins.root(MainActivity.this), "com.example.uiplug");
+                                    java.io.File mf2 = new java.io.File(pd, "plugin.json");
+                                    if (mf2.isFile()) {
+                                        org.json.JSONObject mm = new org.json.JSONObject(Plugin.readText(mf2));
+                                        mm.put("sha256", "deadbeef");
+                                        java.io.FileOutputStream fo2 = new java.io.FileOutputStream(mf2);
+                                        fo2.write(mm.toString().getBytes("UTF-8"));
+                                        fo2.close();
+                                        int n2 = UiPlugins.load(MainActivity.this).size();
+                                        writeTestLog("hash chk -> 装错指纹后加载数量 " + n2 + "（应为 0）");
+                                        // 还原：重新写回正确指纹
+                                        mm.put("sha256", UiPlugins.sha256(new java.io.File(pd, "classes.dex")));
+                                        java.io.FileOutputStream fo3 = new java.io.FileOutputStream(mf2);
+                                        fo3.write(mm.toString().getBytes("UTF-8"));
+                                        fo3.close();
+                                    } else {
+                                        writeTestLog("hash chk -> 没有找到测试插件");
+                                    }
+                                } catch (Throwable e) {
+                                    writeTestLog("hash chk err=" + e);
+                                }
+
                                 // 从 zip 安装界面插件（普通用户没有 adb，这是唯一入口）
                                 try {
                                     java.io.File zip = new java.io.File(getCacheDir(), "uiplug-test.zip");
