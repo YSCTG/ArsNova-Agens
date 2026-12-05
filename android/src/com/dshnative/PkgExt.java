@@ -35,6 +35,10 @@ final class PkgExt {
         pkg.source = "dshp";
         pkg.version = p.version == null ? "1.0" : p.version;
         pkg.requires.add("core");
+        // 在设置页的「插件」列表里露面：和内置能力同一张表，不再另开一节
+        pkg.label = p.name == null ? p.id : p.name;
+        pkg.hint = "外置插件 · v" + (p.version == null ? "1.0" : p.version)
+                + " · " + p.tools.length() + " 个工具";
 
         List<String> names = new ArrayList<>();
         for (int i = 0; i < p.tools.length(); i++) {
