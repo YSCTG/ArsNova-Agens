@@ -1260,34 +1260,6 @@ public final class Agent {
                 String r = Kernel.call(name, a, kernelCtx());
                 if (r != null) return r;
             }
-            if ("office_write".equals(name)) {
-                String fmt = a.optString("format", "");
-                String path = a.optString("path", "");
-                if (path.isEmpty()) return "错误：path 不能为空";
-                File f = new File(path);
-                if (!f.isAbsolute()) f = new File(Ws.active(ctx), path);
-                JSONObject spec = a.optJSONObject("spec");
-                listener.onTool("office_write", fmt + " → " + f.getName());
-                String res = Office.write(ctx, fmt, f.getAbsolutePath(),
-                        spec == null ? "{}" : spec.toString());
-                // preview:true —— 生成完立刻渲染，把图交给模型，省一次往返
-                boolean wantPreview = a.optBoolean("preview", false)
-                        || (spec != null && spec.optBoolean("preview", false));
-                if (wantPreview && res != null && !res.startsWith("错误")) {
-                    File shot = new File(Ws.active(ctx),
-                            "preview-" + f.getName().replaceAll("\\.[^.]+$", "") + ".png");
-                    String err = Preview.render(ctx, f, 1, shot);
-                    if (err == null) {
-                        pendingShots.add(shot.getAbsolutePath());
-                        res += "\n已自动预览（下一轮你会看到这张图）。"
-                                + "看到问题就直接改 spec 重新生成一次，不必先问我——"
-                                + "最多再调一次，避免来回改；没问题就一句话说明你检查了什么。";
-                    } else {
-                        res += "\n（自动预览失败：" + err + "）";
-                    }
-                }
-                return res;
-            }
             if ("sh".equals(name)) return sh(a.optString("command", ""),
                     a.optString("description", ""), a.optInt("timeout", 120));
             if ("browser_open".equals(name)) {
