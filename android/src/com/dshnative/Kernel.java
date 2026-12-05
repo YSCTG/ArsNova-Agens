@@ -106,6 +106,13 @@ public final class Kernel {
         public abstract String call(JSONObject args, Ctx ctx) throws Exception;
     }
 
+    /** 一个服务：名字 + 实现对象。服务包不带工具，只往这里挂东西。 */
+    public static final class Service {
+        public final String name;
+        public final Object impl;
+        public Service(String name, Object impl) { this.name = name; this.impl = impl; }
+    }
+
     /** 一个配置项（给设置页自动渲染用）。 */
     public static final class Conf {
         public final String key, type, title, def;
@@ -130,6 +137,11 @@ public final class Kernel {
         public final List<String> skills = new ArrayList<>();
         /** 来自哪里：builtin / dshp / market。 */
         public String source = "builtin";
+        /** 包的形态：能力包（工具）或服务包（只有服务）。 */
+        public String kind = "tool";
+        public static final String KIND_TOOL = "tool";
+        public static final String KIND_SERVICE = "service";
+        public final List<Service> services = new ArrayList<>();
 
         public Pkg(String id, String name) {
             this.id = id;
@@ -166,6 +178,17 @@ public final class Kernel {
             OWNER.put(t, pkgId);
             p.toolNames.add(t);
         }
+    }
+
+    /** 按名字取一个服务；服务包被关掉时返回 null（调用方要显式处理）。 */
+    public static Object service(Context c, String name) {
+        for (Pkg p : packages()) {
+            if (!isOn(c, p)) continue;
+            for (Service s : p.services) {
+                if (s.name.equals(name)) return s.impl;
+            }
+        }
+        return null;
     }
 
     /** 这个工具此刻能不能用（所属包关掉就不行）。 */

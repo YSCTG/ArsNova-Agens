@@ -598,6 +598,13 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 g.put("pattern", "*.txt");
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
+
+                                // 服务包：llm 关掉之后，取不到服务
+                                Object llmOn = Kernel.service(MainActivity.this, "llm");
+                                Kernel.setOn(MainActivity.this, "llm", false);
+                                Object llmOff = Kernel.service(MainActivity.this, "llm");
+                                writeTestLog("llm svc  -> on=" + (llmOn != null) + " off=" + (llmOff != null));
+                                Kernel.setOn(MainActivity.this, "llm", true);
                             } catch (Throwable e) {
                                 writeTestLog("kernel test error=" + e);
                             }
