@@ -65,6 +65,11 @@ final class PkgAppearance {
             case "label_tertiary":  return u.labelTertiary();
             case "label_caption":   return u.labelCaption();
             case "bg_base":         return u.paper();
+            case "bg_layer":        return u.card();
+            case "bg_subtle":       return u.card();
+            case "bg_bubble":       return u.card();
+            case "border_l1":
+            case "border_l2":       return u.line();
             default:                return fallback;
         }
     }

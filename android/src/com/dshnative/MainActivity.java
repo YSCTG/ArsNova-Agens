@@ -1097,7 +1097,7 @@ Runtime rt = Runtime.getRuntime();
         envBanner = new TextView(this);
         envBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         envBanner.setTextColor(getColor(R.color.label_caption));
-        envBanner.setBackgroundColor(getColor(R.color.bg_subtle));
+        envBanner.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
         envBanner.setPadding(dp(20), dp(9), dp(20), dp(9));
         envBanner.setVisibility(View.GONE);
         envBanner.setOnClickListener(new View.OnClickListener() {
@@ -1486,7 +1486,7 @@ Runtime rt = Runtime.getRuntime();
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 chip.setTextColor(getColor(R.color.label_secondary));
                 chip.setPadding(dp(7), dp(2), dp(7), dp(2));
-                chip.setBackgroundColor(getColor(R.color.bg_subtle));
+                chip.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(6);

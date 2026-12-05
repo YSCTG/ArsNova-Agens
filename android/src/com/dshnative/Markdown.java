@@ -31,7 +31,7 @@ public final class Markdown {
     private Markdown() {}
 
     public static CharSequence render(Context c, String src) {
-        int codeBg = c.getColor(R.color.bg_subtle);
+        int codeBg = PkgAppearance.colorOf(c, R.color.bg_subtle, c.getColor(R.color.bg_subtle));
         int codeInlineBg = c.getColor(R.color.bg_code_inline);
 
         SpannableStringBuilder out = new SpannableStringBuilder();
