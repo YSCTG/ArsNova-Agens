@@ -607,6 +607,12 @@ public class MainActivity extends Activity implements Agent.Listener {
                                             .userBubble(MainActivity.this, "自检气泡", "12:00");
                                     int kids = bub instanceof android.view.ViewGroup
                                             ? ((android.view.ViewGroup) bub).getChildCount() : -1;
+                                    ChatUi.AssistantBlock ab = PkgChat.of(MainActivity.this)
+                                            .assistantBlock(MainActivity.this);
+                                    int abKids = ab.view instanceof android.view.ViewGroup
+                                            ? ((android.view.ViewGroup) ab.view).getChildCount() : -1;
+                                    writeTestLog("chat asst -> 子视图 " + abKids + " 个（应 2：落款 + 正文），句柄 "
+                                            + (ab.text != null ? "可用" : "为空"));
                                     writeTestLog("chat ui   -> svc=" + (chatSvc != null)
                                             + " view=" + bub.getClass().getSimpleName()
                                             + " 子视图 " + kids + " 个（应 2：气泡行 + 元信息行）");
@@ -2181,34 +2187,11 @@ Runtime rt = Runtime.getRuntime();
     private void ensureAssistantView() {
         if (assistantView != null) return;
         finishThinking();
-        assistantView = new TextView(this);
-        assistantView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
-        assistantView.setTextColor(getColor(R.color.label_primary));
-        assistantView.setLineSpacing(dp(5), 1f);
-        assistantView.setTextIsSelectable(true);
-
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-
-        // 助手回复：橙色起始线 + 等宽落款，读作"档案条目"
-        LinearLayout cap = new LinearLayout(this);
-        cap.setOrientation(LinearLayout.HORIZONTAL);
-        cap.setGravity(Gravity.CENTER_VERTICAL);
-        cap.setPadding(0, 0, 0, dp(6));
-
-        View capRule = new View(this);
-        capRule.setBackgroundColor(Skin.ACCENT);
-        cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(2)), dp(12)));
-
-        TextView capText = Skin.mono(this, "DSH · OUTPUT");
-        capText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
-        capText.setPadding(dp(8), 0, 0, 0);
-        cap.addView(capText);
-        box.addView(cap);
-
-        box.addView(assistantView);
-        assistantBox = box;
-        addView(box);
+        // 外观来自 chat 包：落款、正文样式都由包决定，宿主只拿句柄
+        ChatUi.AssistantBlock blk = PkgChat.of(this).assistantBlock(this);
+        assistantView = blk.text;
+        assistantBox = (LinearLayout) blk.view;
+        addView(blk.view);
         lastSegment = "";
     }
 
