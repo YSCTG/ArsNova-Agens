@@ -4142,7 +4142,8 @@ Runtime rt = Runtime.getRuntime();
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setTextColor(getColor(active ? R.color.label_primary : R.color.label_secondary));
+        t.setTextColor(PkgAppearance.colorOf(this, active ? R.color.label_primary : R.color.label_secondary,
+                    getColor(active ? R.color.label_primary : R.color.label_secondary)));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
         row.addView(t, new LinearLayout.LayoutParams(0,
@@ -4152,7 +4153,7 @@ Runtime rt = Runtime.getRuntime();
             TextView m = new TextView(this);
             m.setText(meta);
             m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            m.setTextColor(getColor(R.color.label_caption));
+            m.setTextColor(PkgAppearance.colorOf(this, R.color.label_caption, getColor(R.color.label_caption)));
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             mlp.leftMargin = dp(10);
