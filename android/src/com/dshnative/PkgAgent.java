@@ -26,9 +26,10 @@ public final class PkgAgent {
         p.tools.add(new PlanSubmit());
         p.tools.add(new Subagent());
         p.tools.add(new Loop());
+        p.tools.add(new BestOf());
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
-                "plan_present", "plan_submit", "subagent", "loop");
+                "plan_present", "plan_submit", "subagent", "loop", "best_of");
     }
 
     static final class SkillTool extends Kernel.PkgTool {
@@ -208,6 +209,45 @@ public final class PkgAgent {
             int rounds = Math.max(1, Math.min(8, a.optInt("rounds", 3)));
             ctx.onTool("loop", rounds + " 轮");
             return ctx.agent().loop(ins, rounds);
+        }
+    }
+
+    /** 同一件事跑 N 个版本，再让一个子代理挑最好的。 */
+    static final class BestOf extends Kernel.PkgTool {
+        public String name() { return "best_of"; }
+        public String capability() { return "agent.spawn"; }
+        public String description() {
+            return "同一个任务跑 N 个不同思路的版本，再让一个子代理挑出最好的作为最终结果。"
+                    + "适合结果形状不确定的活（设计、文案、方案）；不适合有唯一正确答案的活。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"task", "n"}, new String[]{"string", "integer"},
+                    new String[]{"任务（写清验收标准）", "候选数，2-5，默认 3"}),
+                    new String[]{"task"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+
+                        String task = a.optString("task", "").trim();
+                        if (task.isEmpty()) return "错误：缺少 task";
+                        int n = Math.max(2, Math.min(5, a.optInt("n", 3)));
+                        ctx.onTool("best_of", n + " 个候选");
+                        java.util.List<String> cands = new java.util.ArrayList<>();
+                        for (int i = 1; i <= n; i++) {
+                            String variant = task + "\n\n（这是第 " + i + " 版，"
+                                    + "请用不同的思路/结构给出完整结果，不要解释你在做第几版。）";
+                            cands.add(ctx.agent().spawn(variant, ""));
+                        }
+                        StringBuilder ask = new StringBuilder();
+                        ask.append("同一个任务有 ").append(n).append(" 个版本，请挑出最好的那一版，")
+                           .append("并把它作为最终结果直接给出（可以小幅修改融合，但不要输出评审过程）。\n\n任务：")
+                           .append(task).append("\n\n");
+                        for (int i = 0; i < cands.size(); i++) {
+                            ask.append("版本").append(i + 1).append("：\n").append(cands.get(i)).append("\n\n");
+                        }
+                        String best = ctx.agent().spawn(ask.toString(), "");
+                        return "从 " + n + " 个候选里选出的最终结果：\n" + best;
+        
         }
     }
 }

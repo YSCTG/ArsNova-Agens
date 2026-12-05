@@ -1356,27 +1356,6 @@ public final class Agent {
                 return "各家结论：\n\n" + sb + "合并后：\n" + merged;
             }
 
-            if ("best_of".equals(name)) {
-                String task = a.optString("task", "").trim();
-                if (task.isEmpty()) return "错误：缺少 task";
-                int n = Math.max(2, Math.min(5, a.optInt("n", 3)));
-                listener.onTool("best_of", n + " 个候选");
-                java.util.List<String> cands = new java.util.ArrayList<>();
-                for (int i = 1; i <= n; i++) {
-                    String variant = task + "\n\n（这是第 " + i + " 版，"
-                            + "请用不同的思路/结构给出完整结果，不要解释你在做第几版。）";
-                    cands.add(runSubAgent(variant, 1, null));
-                }
-                StringBuilder ask = new StringBuilder();
-                ask.append("同一个任务有 ").append(n).append(" 个版本，请挑出最好的那一版，")
-                   .append("并把它作为最终结果直接给出（可以小幅修改融合，但不要输出评审过程）。\n\n任务：")
-                   .append(task).append("\n\n");
-                for (int i = 0; i < cands.size(); i++) {
-                    ask.append("版本").append(i + 1).append("：\n").append(cands.get(i)).append("\n\n");
-                }
-                String best = runSubAgent(ask.toString(), 1, null);
-                return "从 " + n + " 个候选里选出的最终结果：\n" + best;
-            }
 
             if ("workflow_script".equals(name)) {
                 // 脚本化编排（对齐桌面 workflow）：JS 里写流程，sub() 拿模型结果
