@@ -123,6 +123,8 @@ public final class Kernel {
         String id();
         /** 小节标题（中文，短）。 */
         String title();
+        /** 渲染顺序：小的在前。默认 100，插件列表占 20。 */
+        default int order() { return 100; }
         /** 往卡片里加行；用 rows 的回调保持和宿主同样的样式。 */
         void fill(android.content.Context c, android.widget.LinearLayout card, Rows rows);
     }
@@ -150,6 +152,12 @@ public final class Kernel {
          */
         void status(String label, String sub, boolean ok, android.view.View.OnClickListener click);
 
+        /**
+         * 一行"从几个选项里挑一个"（模式选择、镜像源这类）。
+         * 包给候选，宿主弹列表；选完回调下标。
+         */
+        void choose(String label, String sub, String[] options, OnPick onPick);
+
         /** 一个可展开的多字段表单：包给字段，编辑与保存由宿主负责。 */
         void form(String label, String sub, String title, java.util.List<Field> fields, OnFormSave onSave);
     }
@@ -166,6 +174,11 @@ public final class Kernel {
     /** 表单提交回调：拿到 key → 值。 */
     public interface OnFormSave {
         void save(java.util.Map<String, String> values);
+    }
+
+    /** 选项回调。 */
+    public interface OnPick {
+        void pick(int index);
     }
 
     /** 输入保存回调。 */

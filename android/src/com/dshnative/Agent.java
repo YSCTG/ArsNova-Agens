@@ -1630,9 +1630,11 @@ public final class Agent {
             } catch (Exception ignored) {}
         }
         sb.append('\n');
+        // 内置能力名单也读内核包（label），不再有第二份 BUILTINS 清单
         sb.append("builtins  ");
-        for (String[] b : Plugin.BUILTINS) {
-            sb.append(Plugin.isOn(ctx, b[0]) ? "✓" : "✗").append(b[1]).append(' ');
+        for (Kernel.Pkg pk : Kernel.packages()) {
+            if (pk.label == null) continue;
+            sb.append(Kernel.isOn(ctx, pk) ? "✓" : "✗").append(pk.label).append(' ');
         }
         sb.append('\n');
         sb.append("plugins   ").append(plugins == null ? 0 : plugins.size()).append(" 个 .dshp\n");

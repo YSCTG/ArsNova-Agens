@@ -29,6 +29,7 @@ final class PkgMcp {
     static final class McpSection implements Kernel.SettingsSection {
         public String id() { return "mcp"; }
         public String title() { return "MCP"; }
+        public int order() { return 50; }
 
         public void fill(Context c, android.widget.LinearLayout card, Kernel.Rows r) {
             final SettingsActivity a = (SettingsActivity) c;
