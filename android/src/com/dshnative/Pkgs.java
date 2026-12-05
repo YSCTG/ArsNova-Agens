@@ -52,13 +52,8 @@ final class Pkgs {
         // —— 目标（实现已搬进包） ——
         PkgGoal.install();
 
-        // —— 智能体团队 ——
-        Kernel.Pkg team = new Kernel.Pkg("team", "智能体团队");
-        team.version = "1.0";
-        team.requires.add("agent");
-        Kernel.register(team);
-        Kernel.declare("team", "team_spawn", "team_send", "team_wait", "team_list",
-                "team_stop", "team_collect", "task_create", "task_get", "task_list", "task_update");
+        // —— 智能体团队（team_spawn 之外的 9 个已搬） ——
+        PkgTeam.install();
 
         // —— 定时任务（实现已搬进包） ——
         PkgSchedule.install();
