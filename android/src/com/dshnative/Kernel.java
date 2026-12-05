@@ -67,6 +67,8 @@ public final class Kernel {
         /** 依赖的其它包 id。 */
         public final List<String> requires = new ArrayList<>();
         public final List<PkgTool> tools = new ArrayList<>();
+        /** 只声明归属、实现仍在旧分发里的工具名。 */
+        public final List<String> toolNames = new ArrayList<>();
         public final List<Conf> config = new ArrayList<>();
         public final List<String> skills = new ArrayList<>();
         /** 来自哪里：builtin / dshp / market。 */
@@ -89,12 +91,39 @@ public final class Kernel {
 
     private static final Map<String, Pkg> REGISTRY = new LinkedHashMap<>();
 
+    /** 工具名 → 所属包 id。没登记的工具归 core（永远可用），避免漏配导致工具消失。 */
+    private static final Map<String, String> OWNER = new LinkedHashMap<>();
+
     /** 已经搬进内核的工具名；Agent 里对应分支会被跳过。 */
     public static final String[] MIGRATED = {
             "office_preview", "office_pdf",
     };
 
     // ===================== 注册 =====================
+
+    /** 声明一个包拥有哪些工具（名字即可；实现可以稍后再搬）。 */
+    public static void declare(String pkgId, String... toolNames) {
+        Pkg p = pkg(pkgId);
+        if (p == null) return;
+        for (String t : toolNames) {
+            OWNER.put(t, pkgId);
+            p.toolNames.add(t);
+        }
+    }
+
+    /** 这个工具此刻能不能用（所属包关掉就不行）。 */
+    public static boolean allowed(Context c, String toolName) {
+        String owner = OWNER.get(toolName);
+        if (owner == null) return true;             // 没登记的按 core 处理
+        Pkg p = pkg(owner);
+        if (p == null) return false;
+        return isOn(c, p);
+    }
+
+    /** 工具属于哪个包（界面上标"来自 X 包"）。 */
+    public static String ownerOf(String toolName) {
+        return OWNER.get(toolName);
+    }
 
     public static synchronized void register(Pkg pkg) {
         if (pkg == null || pkg.id == null || pkg.id.isEmpty()) return;
@@ -201,7 +230,10 @@ public final class Kernel {
             o.put("core", p.core);
             o.put("source", p.source);
             o.put("on", isOn(c, p));
-            o.put("tools", p.tools.size());
+            JSONArray tn = new JSONArray();
+            for (String n : p.toolNames) tn.put(n);
+            for (PkgTool t : p.tools) if (!p.toolNames.contains(t.name())) tn.put(t.name());
+            o.put("tools", tn);
             o.put("requires", new JSONArray(p.requires));
             o.put("config", p.configSchema());
             arr.put(o);

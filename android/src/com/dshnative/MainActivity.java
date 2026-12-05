@@ -549,6 +549,14 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 writeTestLog("kernel off -> " + (kr2 == null ? "null"
                                         : kr2.replace("\n", " ").substring(0, Math.min(46, kr2.length()))));
                                 Kernel.setOn(MainActivity.this, "office", true);
+
+                                int before = ToolCatalog.count(MainActivity.this);
+                                Kernel.setOn(MainActivity.this, "shell", false);
+                                int after = ToolCatalog.count(MainActivity.this);
+                                String blocked = Kernel.allowed(MainActivity.this, "sh") ? "allowed(WRONG)" : "blocked(ok)";
+                                writeTestLog("shell off -> tools " + before + " -> " + after + "  sh=" + blocked);
+                                Kernel.setOn(MainActivity.this, "shell", true);
+                                writeTestLog("shell on  -> tools " + ToolCatalog.count(MainActivity.this));
                             } catch (Throwable e) {
                                 writeTestLog("kernel test error=" + e);
                             }

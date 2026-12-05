@@ -16,6 +16,22 @@ final class ToolCatalog {
 
     private ToolCatalog() {}
 
+    static int count(android.content.Context c) {
+        int n = 0;
+        for (String name : ALL_TOOL_NAMES) {
+            if (Kernel.allowed(c, name)) n++;
+        }
+        return n;
+    }
+
+    /** 所有内置工具名（给 count 与自检用；漏写名字只会让计数偏小，不影响真实注册）。 */
+    private static final java.util.Set<String> ALL_TOOL_NAMES = new java.util.LinkedHashSet<>(
+            java.util.Arrays.asList("adb", "apk_install", "app_build", "app_launch", "app_list", "app_new", "app_run", "ask_user", "best_of", "browser_click", "browser_enter", "browser_js", "browser_open", "browser_text", "browser_type", "clip_read", "clip_write", "dev_diag", "dev_export", "dev_info", "dev_selfcheck", "dev_webui", "fs_edit", "fs_glob", "fs_grep", "fs_list", "fs_read", "fs_write", "game_build", "game_new", "goal_clear", "goal_get", "goal_set", "image_read", "job_kill", "job_list", "job_output", "job_start", "jury", "loop", "mcp_read", "mcp_resources", "net_fetch", "node", "notify", "npm", "office_read", "office_restyle", "office_template", "office_write", "plan_present", "plan_submit", "plugin_inspect", "py_install", "py_packages", "python", "render", "schedule_add", "schedule_list", "schedule_remove", "screenshot", "sh", "skill", "subagent", "task_create", "task_get", "task_list", "task_update", "team_collect", "team_list", "team_send", "team_spawn", "team_stop", "team_wait", "todo", "ui_dump", "ui_gesture", "ui_input", "ui_tap", "ui_type", "video_audio", "video_frame", "video_scan", "web_search", "workflow", "workflow_script"));
+
+    static void note(String name) {
+        ALL_TOOL_NAMES.add(name);
+    }
+
     static void fill(Agent a) throws Exception {
         // —— 能力包（内核注册）：每个包自带工具、说明与 schema ——
         for (Kernel.PkgTool t : Kernel.tools(a.ctx)) {
