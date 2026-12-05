@@ -47,10 +47,13 @@ public final class PkgAgent {
                     new String[]{});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) {
+            Object svc = Kernel.service(ctx.app(), "skills");
+            if (!(svc instanceof Skills)) return "错误：技能包已关闭（设置 → 插件 里可以打开）";
+            Skills skills = (Skills) svc;
             String sid = a.optString("name", "").trim();
             if (sid.isEmpty()) return "错误：缺少 name";
             Skill.S s = Skill.byId(ctx.app(), sid);
-            if (s == null) return "错误：没有 " + sid + " 这个技能。可用：" + Skill.catalog(ctx.app());
+            if (s == null) return "错误：没有 " + sid + " 这个技能。可用：" + skills.catalog();
             if (!ctx.gate("fs.read", "skill " + s.id)) return ctx.denied("fs.read");
             ctx.onTool("skill", s.id);
             String body = s.body == null ? "" : s.body;

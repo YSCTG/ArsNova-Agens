@@ -604,6 +604,11 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 Kernel.setOn(MainActivity.this, "llm", false);
                                 Object llmOff = Kernel.service(MainActivity.this, "llm");
                                 writeTestLog("llm svc  -> on=" + (llmOn != null) + " off=" + (llmOff != null));
+                                Object uiSvc = Kernel.service(MainActivity.this, "ui");
+                                writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
+                                        + " title=" + PkgAppearance.of(MainActivity.this).title());
+                                Object skillsSvc = Kernel.service(MainActivity.this, "skills");
+                                writeTestLog("skills svc-> " + (skillsSvc != null ? "present" : "missing"));
                                 Object storeOn = Kernel.service(MainActivity.this, "store");
                                 writeTestLog("store svc-> " + (storeOn != null ? "present" : "missing"));
 

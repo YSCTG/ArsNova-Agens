@@ -1510,17 +1510,6 @@ public class SettingsActivity extends Activity {
         // 不再单列「插件贡献 · N」：界面本身已经是插件化的，
         // 内置项和插件项走同一个渲染器，再标一个来源计数只是噪音。
         int extCount = Ext.list(Ext.SETTINGS).size();
-        if (extCount > 0) {
-            section("扩展与工具");
-            final LinearLayout extCard = card();
-            ExtRenderer.render(this, extCard, Ext.SETTINGS,
-                    new ExtRenderer.RowFactory() {
-                        @Override public void make(LinearLayout parent, String label,
-                                                   String sub, View.OnClickListener click) {
-                            actionRow(parent, label, sub, click);
-                        }
-                    }, true);   // 卡片内的行之间要有分隔线
-        }
 
         section("关于");
         LinearLayout aboutCard = card();
