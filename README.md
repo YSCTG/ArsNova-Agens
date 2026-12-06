@@ -1,4 +1,4 @@
-# DSH Native
+# ArsNova Agens
 
 [![Download APK](https://img.shields.io/badge/download-APK-2ea44f?style=flat-square&logo=android&logoColor=white)](https://github.com/YSCTG/dsh-native/releases/latest)
 ![Android 8+](https://img.shields.io/badge/android-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
@@ -78,7 +78,7 @@ gigabyte, a syscall translation layer, and three build toolchains.
 
 This project takes the other road: rewrite the loop natively.
 
-| | Runtime-in-a-box | DSH Native |
+| | Runtime-in-a-box | ArsNova Agens |
 |---|---|---|
 | Install size | APK + ~1 GB runtime | **76 MB total** |
 | Cold start | must boot a Linux environment | **321–424 ms** (measured) |
@@ -152,7 +152,7 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 
 ```powershell
 . .\tools\env.ps1      # points at your JDK and Android SDK build-tools
-.\build-apk.ps1        # produces DSHNative.apk
+.\build-apk.ps1        # produces ArsNovaAgens.apk
 ```
 
 Three external pieces, two of them in the repo:
@@ -173,7 +173,7 @@ that is still executable.
 ### Architecture
 
 ```
-android/src/com/dshnative/
+android/src/com/arsnova/agens/
   Agent.java           tool table, agent loop, guards, steering, compaction
   DeepSeekClient.java  SSE streaming, reasoning effort, usage accounting
   MainActivity.java    transcript: interleaved text, tool chips, file cards
@@ -277,7 +277,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 
 这个项目走了另一条：把循环原生重写。
 
-| | 塞运行时 | DSH Native |
+| | 塞运行时 | ArsNova Agens |
 |---|---|---|
 | 安装体积 | APK + 约 1 GB | **共 76 MB** |
 | 冷启动 | 要先拉起 Linux 环境 | **321–424 ms**（实测） |
@@ -342,7 +342,7 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 
 ```powershell
 . .\tools\env.ps1      # 指向你的 JDK 和 Android SDK build-tools
-.\build-apk.ps1        # 产出 DSHNative.apk
+.\build-apk.ps1        # 产出 ArsNovaAgens.apk
 ```
 
 三个外部件，其中两个在仓库里：

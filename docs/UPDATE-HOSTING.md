@@ -4,7 +4,7 @@ GitHub 的 release 资产（74 MB 的 APK）在手机上经常**卡死**：小�
 实测记录：
 
 ```
-00:55:59  更新 开始下载 .../v29.6/DSHNative.apk
+00:55:59  更新 开始下载 .../v29.6/ArsNovaAgens.apk
 00:55:59  更新 尝试下载 直连
 00:56:34  更新 该源失败: java.net.SocketTimeoutException: timeout
 ```
@@ -27,9 +27,9 @@ GitHub 的 release 资产（74 MB 的 APK）在手机上经常**卡死**：小�
 ```json
 {
   "version": "29.7",
-  "apk": "https://你的域名/dsh/DSHNative.apk",
+  "apk": "https://你的域名/dsh/ArsNovaAgens.apk",
   "apk_mirrors": [
-    "https://github.com/YSCTG/dsh-native/releases/download/v29.7/DSHNative.apk"
+    "https://github.com/YSCTG/dsh-native/releases/download/v29.7/ArsNovaAgens.apk"
   ],
   "size": 77680,
   "notes": "本次更新说明"
@@ -49,14 +49,14 @@ wrangler login
 wrangler r2 bucket create dsh-native
 
 # 上传（每次发版）
-wrangler r2 object put dsh-native/apk/DSHNative.apk --file DSHNative.apk
+wrangler r2 object put dsh-native/apk/ArsNovaAgens.apk --file ArsNovaAgens.apk
 wrangler r2 object put dsh-native/update.json     --file update.json
 ```
 
 然后在 Cloudflare 控制台给桶绑定自定义域名（例如 `dl.example.com`），那两个文件的地址就是：
 
 ```
-https://dl.example.com/apk/DSHNative.apk
+https://dl.example.com/apk/ArsNovaAgens.apk
 https://dl.example.com/update.json
 ```
 
@@ -68,10 +68,10 @@ https://dl.example.com/update.json
 
 1. `wrangler r2 object put` 上传 APK 与 update.json
 2. 浏览器打开 `https://dl.example.com/update.json`，能看到 JSON
-3. 浏览器打开 `https://dl.example.com/apk/DSHNative.apk`，**能开始下载**（这一步最关键）
+3. 浏览器打开 `https://dl.example.com/apk/ArsNovaAgens.apk`，**能开始下载**（这一步最关键）
 4. 改 `update.json` 的 `version` 为比手机上新一档的号
 5. 手机上：设置 → 检查更新 → 应显示来源为你的域名
-6. 点「下载并安装」→ 系统安装器 → 装完 `dumpsys package com.dshnative | grep versionName` 应变成新版本
+6. 点「下载并安装」→ 系统安装器 → 装完 `dumpsys package com.arsnova.agens | grep versionName` 应变成新版本
 
 ## 常见坑
 

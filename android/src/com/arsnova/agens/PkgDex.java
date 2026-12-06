@@ -1,0 +1,76 @@
+package com.arsnova.agens;
+
+import android.content.Context;
+
+import java.io.File;
+import java.io.FileOutputStream;
+import java.io.InputStream;
+import java.lang.reflect.Method;
+
+import dalvik.system.DexClassLoader;
+
+/**
+ * 可选能力包：运行时装载。
+ *
+ * 内置包原本全部编译进主 dex，只能开关、不能卸载——和桌面端"丢个目录就生效"不是一回事。
+ * 现在最小的那个包（goal）被打成独立 dex 放进 assets/pkgdex/，启动时按需加载：
+ *
+ *   - 开着：解出 dex → DexClassLoader → 反射调 install() → 三个工具出现
+ *   - 关掉：不加载，类根本不在进程里，工具自然不存在
+ *
+ * 局限（如实）：类一旦装进 ART 就不会卸载，所以"关掉"是"不加载/不注册"，
+ * 不是从内存里抹掉。真正做到可卸载需要在独立进程里跑，那是下一步。
+ */
+final class PkgDex {
+
+    private PkgDex() {}
+
+    /** 落盘打点：上次装载静默失败就是没日志可看。 */
+    static void trace(String line) {
+        try (java.io.FileOutputStream fo =
+                     new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
+            fo.write(("dex trace: " + line + "\n").getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * 按需装载一个固化在 assets 里的能力包。
+     *
+     * @param asset    assets 下的相对路径（如 pkgdex/goal.dex）
+     * @param pkgId    内核包 id（用来判断开关；关着就不加载）
+     * @param cls      包类名（如 com.arsnova.agens.PkgGoal）
+     * @return 是否装载成功
+     */
+    static boolean loadOptional(Context c, String asset, String pkgId, String cls) {
+        Kernel.Pkg pkg = Kernel.pkg(pkgId);
+        if (pkg != null && !Kernel.isOn(c, pkg)) return false;
+        try {
+            File dir = new File(c.getFilesDir(), "pkgdex");
+            if (!dir.isDirectory() && !dir.mkdirs()) { trace("建目录失败"); return false; }
+            File dex = new File(dir, new File(asset).getName());
+            if (!dex.isFile() || dex.length() == 0) extract(c, asset, dex);
+
+            DexClassLoader loader = new DexClassLoader(dex.getAbsolutePath(),
+                    new File(c.getCacheDir(), "pkgdex-opt").getAbsolutePath(),
+                    null, PkgDex.class.getClassLoader());
+            Class<?> k = Class.forName(cls, true, loader);
+            Method m = k.getMethod("install");
+            m.invoke(null);
+            trace("装载成功 " + pkgId + "（" + cls + "）");
+            return true;
+        } catch (Throwable e) {
+            trace("装载失败 " + pkgId + "：" + e);
+            return false;
+        }
+    }
+
+    private static void extract(Context c, String asset, File out) throws Exception {
+        InputStream in = c.getAssets().open(asset);
+        FileOutputStream fo = new FileOutputStream(out);
+        byte[] buf = new byte[8192];
+        int n;
+        while ((n = in.read(buf)) > 0) fo.write(buf, 0, n);
+        fo.close();
+        in.close();
+    }
+}

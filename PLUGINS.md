@@ -3,7 +3,7 @@
 插件是一个目录，里面至少有一个 `manifest.json`。放进
 
 ```
-/sdcard/Android/data/com.dshnative/files/plugins/<你的 id>/
+/sdcard/Android/data/com.arsnova.agens/files/plugins/<你的 id>/
 ```
 
 应用启动时扫描，装上就出现在「设置 → 插件」，工具直接进模型的能力清单。

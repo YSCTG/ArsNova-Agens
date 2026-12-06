@@ -49,11 +49,11 @@ public interface UiPlugin {
 ```bash
 # 1. 编译（把宿主 APK 的 classes 当 classpath，拿到 UiPlugin 接口）
 javac -source 8 -target 8 -bootclasspath android.jar \
-      -classpath "android.jar:DSHNative-classes" \
+      -classpath "android.jar:ArsNovaAgens-classes" \
       -d out MyPlugin.java
 
 # 2. 转 dex
-d8 --lib android.jar --classpath DSHNative-classes --min-api 21 \
+d8 --lib android.jar --classpath ArsNovaAgens-classes --min-api 21 \
    --output dex out/com/example/MyPlugin.class
 
 # 3. 放进设备

@@ -141,7 +141,7 @@ $optPkgs = @(
 )
 foreach ($pk in $optPkgs) {
     $optSrc = Join-Path $Out ("optpkg_" + $pk.Dex)
-    $optPkgDir = Join-Path $optSrc "com\dshnative"
+    $optPkgDir = Join-Path $optSrc "com\arsnova\agens"
     New-Item -ItemType Directory -Force -Path $optPkgDir | Out-Null
     $tmpOut = Join-Path $Out ("optout_" + $pk.Dex)
     New-Item -ItemType Directory -Force -Path $tmpOut | Out-Null
@@ -248,7 +248,7 @@ if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 
 # ---- 6. sign ----
 Write-Host "[7/7] apksigner"
-$final = Join-Path $Root "DSHNative.apk"
+$final = Join-Path $Root "ArsNovaAgens.apk"
 Remove-Item $final -ErrorAction SilentlyContinue
 & $ApkSigner sign --ks $Keystore --ks-pass pass:dshandroid --key-pass pass:dshandroid `
     --ks-key-alias dshandroid --min-sdk-version $MinSdk `

@@ -1,0 +1,118 @@
+package com.arsnova.agens;
+
+import android.content.ComponentName;
+import android.content.Context;
+import android.content.Intent;
+import android.content.ServiceConnection;
+import android.os.Bundle;
+import android.os.Handler;
+import android.os.IBinder;
+import android.os.Message;
+import android.os.Messenger;
+import android.os.RemoteException;
+import android.widget.Toast;
+
+import java.io.File;
+
+/**
+ * 主进程这一侧的客户端：连上 `:plugin` 进程的宿主服务，要一页界面描述。
+ *
+ * 拿回来的是 JSON，用 `PageSpec.render` 画成原生控件——
+ * 插件进程只产出数据，碰不到主进程的 View 树。
+ */
+final class RemoteUi {
+
+    private RemoteUi() {}
+
+    static File root(Context c) {
+        File d = new File(c.getFilesDir(), "rplugins");
+        //noinspection ResultOfMethodCallIgnored
+        d.mkdirs();
+        return d;
+    }
+
+    /** 列出已安装的隔离插件（读 plugin.json 的标题）。 */
+    static java.util.List<String[]> list(Context c) {
+        java.util.List<String[]> out = new java.util.ArrayList<>();
+        File[] dirs = root(c).listFiles();
+        if (dirs == null) return out;
+        for (File d : dirs) {
+            File mf = new File(d, "plugin.json");
+            File dex = new File(d, "classes.dex");
+            if (!mf.isFile() || !dex.isFile()) continue;
+            try {
+                org.json.JSONObject m = new org.json.JSONObject(Plugin.readText(mf));
+                out.add(new String[]{m.optString("id", d.getName()),
+                        m.optString("title", m.optString("id", d.getName()))});
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    /** 首启解出隔离示例插件，让"独立进程的界面"也能立刻看到。 */
+    static void installSample(Context c) {
+        try {
+            File dir = new File(root(c), "com.example.rplug");
+            if (new File(dir, "classes.dex").isFile()) return;
+            //noinspection ResultOfMethodCallIgnored
+            dir.mkdirs();
+            for (String n : new String[]{"plugin.json", "classes.dex"}) {
+                java.io.InputStream in = c.getAssets().open("rplug-sample/" + n);
+                java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, n));
+                byte[] buf = new byte[8192];
+                int k;
+                while ((k = in.read(buf)) > 0) out.write(buf, 0, k);
+                out.close();
+                in.close();
+            }
+        } catch (Throwable e) {
+            android.util.Log.w("DSHUI", "隔离示例安装失败：" + e);
+        }
+    }
+
+    /** 请求一页描述；回调里给 JSON 字符串（失败时给 null 和原因）。 */
+    static void page(final Context c, final String id, final Callback cb) {
+        final Intent it = new Intent(c, PluginHostService.class);
+        final ServiceConnection conn = new ServiceConnection() {
+            @Override public void onServiceConnected(ComponentName name, IBinder binder) {
+                final Messenger svc = new Messenger(binder);
+                final Messenger reply = new Messenger(new Handler(new Handler.Callback() {
+                    @Override public boolean handleMessage(Message msg) {
+                        Bundle b = msg.getData();
+                        String page = b == null ? null : b.getString(PluginHostService.K_PAGE);
+                        String err = b == null ? null : b.getString(PluginHostService.K_ERR);
+                        try { c.unbindService(this_conn); } catch (Throwable ignored) {}
+                        if (page != null) cb.ok(page); else cb.fail(err == null ? "空响应" : err);
+                        return true;
+                    }
+                }));
+                Bundle data = new Bundle();
+                data.putString(PluginHostService.K_ID, id);
+                String ws = "";
+                try { ws = Ws.active(c).getAbsolutePath(); } catch (Throwable ignored) {}
+                data.putString(PluginHostService.K_WS, ws);
+                Message m = Message.obtain(null, PluginHostService.MSG_PAGE);
+                m.setData(data);
+                m.replyTo = reply;
+                try {
+                    svc.send(m);
+                } catch (RemoteException e) {
+                    try { c.unbindService(this_conn); } catch (Throwable ignored) {}
+                    cb.fail(String.valueOf(e));
+                }
+            }
+            @Override public void onServiceDisconnected(ComponentName name) { cb.fail("插件进程已断开"); }
+            private final ServiceConnection this_conn = this;
+        };
+        try {
+            c.bindService(it, conn, Context.BIND_AUTO_CREATE);
+        } catch (Throwable e) {
+            cb.fail(String.valueOf(e));
+        }
+    }
+
+    interface Callback {
+        void ok(String pageJson);
+        void fail(String why);
+    }
+}

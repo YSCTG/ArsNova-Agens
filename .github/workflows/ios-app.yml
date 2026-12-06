@@ -74,33 +74,33 @@ jobs:
           xcrun simctl install "$DEV" "$APP"
 
           # 1) 先正常启动，截主界面
-          xcrun simctl launch "$DEV" com.dshnative.mini || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini || true
           sleep 8
           xcrun simctl io "$DEV" screenshot /tmp/app.png
           ls -l /tmp/app.png
 
           # 2) 再以 -selfcheck 启动，截自检结果（工具在 iOS 沙盒里跑一遍）
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -selfcheck || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -selfcheck || true
           sleep 10
           xcrun simctl io "$DEV" screenshot /tmp/selfcheck.png
           ls -l /tmp/selfcheck.png
 
           # 3) 交互演示：App 自己驱动三个页签（请求/WebView/JS）
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -uidemo || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -uidemo || true
           sleep 25
           xcrun simctl io "$DEV" screenshot /tmp/uidemo.png
           ls -l /tmp/uidemo.png
 
           # 4) 真实对话（需要仓库 Secret DEEPSEEK_KEY；没有就跳过）
           if [ -n "${{ secrets.DEEPSEEK_KEY }}" ]; then
-            xcrun simctl terminate "$DEV" com.dshnative.mini || true
+            xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
             sleep 1
             SIMCTL_CHILD_DEEPSEEK_KEY="${{ secrets.DEEPSEEK_KEY }}" \
-              xcrun simctl launch "$DEV" com.dshnative.mini -live || true
+              xcrun simctl launch "$DEV" com.arsnova.agens.mini -live || true
             sleep 30
             xcrun simctl io "$DEV" screenshot /tmp/live.png
             ls -l /tmp/live.png
@@ -110,16 +110,16 @@ jobs:
 
           # 5) 工具调用端到端：让模型调 fs_write 写文件
           if [ -n "${{ secrets.DEEPSEEK_KEY }}" ]; then
-            xcrun simctl terminate "$DEV" com.dshnative.mini || true
+            xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
             sleep 1
             SIMCTL_CHILD_DEEPSEEK_KEY="${{ secrets.DEEPSEEK_KEY }}" \
-              xcrun simctl launch "$DEV" com.dshnative.mini -tools || true
+              xcrun simctl launch "$DEV" com.arsnova.agens.mini -tools || true
             sleep 60
             xcrun simctl io "$DEV" screenshot /tmp/tools.png
             ls -l /tmp/tools.png
 
             # 用 shell 直接看 App 容器里的文件 —— 不依赖模型的说法
-            CONTAINER=$(xcrun simctl get_app_container "$DEV" com.dshnative.mini data)
+            CONTAINER=$(xcrun simctl get_app_container "$DEV" com.arsnova.agens.mini data)
             echo "container=$CONTAINER"
             ls -la "$CONTAINER/Documents/workspace/" 2>/dev/null || true
             echo "--- tool-demo.txt ---"
@@ -131,61 +131,61 @@ jobs:
           fi
 
           # 6) 设置页截图
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -settings || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -settings || true
           sleep 2
           xcrun simctl io "$DEV" screenshot /tmp/settings.png
           ls -l /tmp/settings.png
 
           # 7) 会话列表 + Markdown 渲染截图
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -sessions || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -sessions || true
           sleep 3
           xcrun simctl io "$DEV" screenshot /tmp/sessions.png
           ls -l /tmp/sessions.png
 
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -md || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -md || true
           sleep 3
           xcrun simctl io "$DEV" screenshot /tmp/md.png
           ls -l /tmp/md.png
 
           # 7.5) ask_user 弹窗
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -ask || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -ask || true
           sleep 4
           xcrun simctl io "$DEV" screenshot /tmp/ask.png
           ls -l /tmp/ask.png
 
           # 7.8) 崩溃日志：先故意崩一次，再启动看它有没有写下来
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -crashtest || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -crashtest || true
           sleep 6
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          CONTAINER=$(xcrun simctl get_app_container "$DEV" com.dshnative.mini data)
+          CONTAINER=$(xcrun simctl get_app_container "$DEV" com.arsnova.agens.mini data)
           echo "--- crash.log ---"
           head -6 "$CONTAINER/Documents/crash.log" 2>/dev/null || echo "(没有 crash.log)"
-          xcrun simctl launch "$DEV" com.dshnative.mini -crashlog || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -crashlog || true
           sleep 3
           xcrun simctl io "$DEV" screenshot /tmp/crashlog.png
           ls -l /tmp/crashlog.png
 
           # 8) 文件浏览 + 任务面板
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -files || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -files || true
           sleep 3
           xcrun simctl io "$DEV" screenshot /tmp/files.png
 
-          xcrun simctl terminate "$DEV" com.dshnative.mini || true
+          xcrun simctl terminate "$DEV" com.arsnova.agens.mini || true
           sleep 1
-          xcrun simctl launch "$DEV" com.dshnative.mini -tasks || true
+          xcrun simctl launch "$DEV" com.arsnova.agens.mini -tasks || true
           sleep 3
           xcrun simctl io "$DEV" screenshot /tmp/tasks.png
           ls -l /tmp/files.png /tmp/tasks.png

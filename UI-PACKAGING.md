@@ -102,7 +102,7 @@ interface Panel {
 原因：消息区自己设了一层背景，不经过 `Skin` / `colorOf` 这两条已接通的路径。
 要修就得找到那处赋值（大概率在构建消息列表的地方，用 `bg_base` 或硬编码纸色）。
 
-验证方式：`adb shell am start -n com.dshnative/.MainActivity --es theme dark`
+验证方式：`adb shell am start -n com.arsnova.agens/.MainActivity --es theme dark`
 （这是验收用的入口，不影响设置里的开关）。
 
 **结论：深色的"管道"通了（服务返回两套值、Skin 已跟随），但覆盖面还没到 100%。**

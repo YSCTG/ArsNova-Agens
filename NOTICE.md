@@ -1,6 +1,6 @@
 # 第三方组件声明
 
-本项目（DSH Native）自身的代码自 v34.8 起按 [PolyForm Noncommercial 1.0.0](LICENSE)
+本项目（ArsNova Agens）自身的代码自 v34.8 起按 [PolyForm Noncommercial 1.0.0](LICENSE)
 授权。**随 APK 一起分发的第三方组件仍按它们各自的许可，不受本项目协议约束。**
 
 下面这些是打进 APK 或在构建期使用的组件。列在这里是为了在分享时一并带上。
