@@ -280,7 +280,7 @@ public class StartupActivity extends Activity {
             runOnUiThread(new Runnable() {
                 @Override public void run() {
                     try {
-                        startActivityForResult(new Intent(StartupActivity.this, DossierActivity.class), REQ_ENV);
+                        startActivityForResult(new Intent(StartupActivity.this, SetupActivity.class), REQ_ENV);
                     } catch (Throwable t) {
                         android.util.Log.w("ARNSTART", "打不开环境页: " + t);
                     }
