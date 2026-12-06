@@ -1,8 +1,8 @@
 <?xml version="1.0" encoding="utf-8"?>
 <manifest xmlns:android="http://schemas.android.com/apk/res/android"
     package="com.arsnova.agens"
-    android:versionCode="256"
-    android:versionName="97.6">
+    android:versionCode="257"
+    android:versionName="97.7">
 
 
     <uses-permission android:name="android.permission.INTERNET" />

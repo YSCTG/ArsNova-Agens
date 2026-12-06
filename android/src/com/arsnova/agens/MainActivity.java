@@ -3596,6 +3596,22 @@ Runtime rt = Runtime.getRuntime();
             }
         }).start();
     }
+    /** 档位 id → 显示名。 */
+    private String effortLabelOf(String id) {
+        if (id == null) return "";
+        switch (id) {
+            case "none": return "Off";
+            case "minimal": return "Minimal";
+            case "low": return "Low";
+            case "medium": return "Medium";
+            case "high": return "High";
+            case "xhigh": return "XHigh";
+            case "max": return "Max";
+            case "ultra": return "Ultra";
+            default: return id;
+        }
+    }
+
     private String effortLabel() {
         String e = prefs.getString("reasoning_effort", "max");
         switch (e) {
@@ -3792,23 +3808,14 @@ Runtime rt = Runtime.getRuntime();
         }
         box.addView(mcard);
 
-        // 2) 推理强度：只有会真的发 reasoning_effort 的服务商才显示
+        // 2) 推理强度：按"这个模型支持哪些档"来列
         if (LlmCfg.effortUsable(this)) {
             LinearLayout ecard = quickCard();
-            final String[][] lv = {
-                    {"ultra", "Ultra", null},
-                    {"max", "Max", null},
-                    {"xhigh", "XHigh", null},
-                    {"high", "High", null},
-                    {"medium", "Medium", null},
-                    {"low", "Low", null},
-                    {"minimal", "Minimal", null},
-                    {"none", "Off", null},
-            };
-            String cur = prefs.getString("reasoning_effort", "max");
+            final String[] lv = LlmCfg.efforts(this);
+            String cur = prefs.getString("reasoning_effort", "high");
             for (int k = 0; k < lv.length; k++) {
-                final String id = lv[k][0];
-                quickRow(ecard, lv[k][1], lv[k][2], id.equals(cur), new View.OnClickListener() {
+                final String id = lv[k];
+                quickRow(ecard, effortLabelOf(id), null, id.equals(cur), new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         prefs.edit().putString("reasoning_effort", id).apply();
                         agent = null;
@@ -3820,7 +3827,8 @@ Runtime rt = Runtime.getRuntime();
             box.addView(ecard);
         } else {
             LinearLayout hcard = quickCard();
-            quickRow(hcard, "推理强度：该服务商不发送", "换回 DeepSeek 才有这一栏", false, null, closer);
+            quickRow(hcard, "推理强度：这个模型不支持", "换一个支持推理的模型（如 DeepSeek Reasoner）", false,
+                    null, closer);
             box.addView(hcard);
         }
 

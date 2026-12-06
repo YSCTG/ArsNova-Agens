@@ -32,6 +32,11 @@ public final class DeepSeekClient implements Llm {
      */
     private final boolean extras;
 
+    /** 推理强度发到哪个字段（null = 不发）。 */
+    private final String effortField;
+    /** 关闭思考要不要用 DeepSeek 的 thinking.type=disabled（只有 DeepSeek 认）。 */
+    private final boolean deepseekThinking;
+
     /**
      * 当前单价（USD / 1M tokens）：命中缓存输入 / 未命中输入 / 输出。
      * 默认是 deepseek-flash 的价格，换服务商时由 LlmCfg 覆盖；全 0 表示未知。
@@ -128,11 +133,18 @@ public final class DeepSeekClient implements Llm {
 
     /** baseUrl 可指向自建网关或本地 mock（验证用）；默认官方裸 host。 */
     public DeepSeekClient(String apiKey, String model, String baseUrl) {
-        this(apiKey, model, baseUrl, true);
+        this(apiKey, model, baseUrl, true, "reasoning_effort", true);
     }
 
     public DeepSeekClient(String apiKey, String model, String baseUrl, boolean extras) {
+        this(apiKey, model, baseUrl, extras, "reasoning_effort", extras);
+    }
+
+    public DeepSeekClient(String apiKey, String model, String baseUrl, boolean extras,
+                          String effortField, boolean deepseekThinking) {
         this.extras = extras;
+        this.effortField = effortField;
+        this.deepseekThinking = deepseekThinking;
         this.apiKey = apiKey;
         this.model = model;
         String b = (baseUrl == null || baseUrl.trim().isEmpty()) ? BASE : baseUrl.trim();
@@ -226,14 +238,17 @@ public final class DeepSeekClient implements Llm {
         body.put("stream", true);
         // 官方取值：minimal/low/medium/high/xhigh/max/ultra（映射到 low/high/max 三档）。
         // 关闭思考不是 effort 取值，而是 thinking.type=disabled。
-        if (!extras) {
-            // 非 DeepSeek 服务商：不发送任何专有字段
-        } else if ("none".equals(reasoningEffort) || "off".equals(reasoningEffort)) {
-            JSONObject th = new JSONObject();
-            th.put("type", "disabled");
-            body.put("thinking", th);
-        } else if (reasoningEffort != null && !reasoningEffort.isEmpty()) {
-            body.put("reasoning_effort", reasoningEffort);
+        // 推理强度：按"当前模型声明用哪个字段"发送。
+        // effortField 为 null = 这个模型不支持，一个字都不发（否则别家接口会 400）。
+        if (effortField != null) {
+            boolean off = "none".equals(reasoningEffort) || "off".equals(reasoningEffort);
+            if (off && deepseekThinking) {
+                JSONObject th = new JSONObject();
+                th.put("type", "disabled");
+                body.put("thinking", th);
+            } else if (!off && reasoningEffort != null && !reasoningEffort.isEmpty()) {
+                body.put(effortField, reasoningEffort);
+            }
         }
         if (extras) {
             JSONObject so = new JSONObject();

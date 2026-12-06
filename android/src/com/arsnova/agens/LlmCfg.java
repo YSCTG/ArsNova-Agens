@@ -30,47 +30,62 @@ final class LlmCfg {
     /** 一个可选的模型：id 是请求里发的名字，reasoning 表示它支持推理强度。 */
     static final class Model {
         final String id, label;
-        final boolean reasoning;
-        Model(String id, String label, boolean reasoning) {
-            this.id = id; this.label = label; this.reasoning = reasoning;
+        /** 这个模型支持的推理档（空数组 = 不支持）。 */
+        final String[] efforts;
+        /** 用哪个请求字段发：reasoning_effort / thinking / null（不发）。 */
+        final String field;
+        Model(String id, String label, String[] efforts, String field) {
+            this.id = id; this.label = label;
+            this.efforts = efforts; this.field = field;
         }
+        boolean hasEffort() { return efforts != null && efforts.length > 0 && field != null; }
     }
+
+    static final String[] EFFORT_FULL = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"};
+    static final String[] EFFORT_3 = {"low", "medium", "high"};
+    static final String[] EFFORT_2 = {"low", "high"};
+    static final String[] EFFORT_NONE = {};
 
     /** 每个服务商的模型清单。自定义服务商返回空（用输入框手填）。 */
     static java.util.List<Model> modelsFor(String providerId) {
         java.util.List<Model> out = new java.util.ArrayList<>();
         switch (providerId) {
             case "deepseek":
-                out.add(new Model("deepseek-flash", "DeepSeek Flash（快）", true));
-                out.add(new Model("deepseek-reasoner", "DeepSeek Reasoner（强推理）", true));
+                out.add(new Model("deepseek-flash", "DeepSeek Flash（快）", EFFORT_FULL, "reasoning_effort"));
+                out.add(new Model("deepseek-reasoner", "DeepSeek Reasoner（强推理）", EFFORT_FULL, "reasoning_effort"));
                 break;
             case "openai":
-                out.add(new Model("gpt-4o-mini", "GPT-4o mini", false));
-                out.add(new Model("gpt-4o", "GPT-4o", false));
-                out.add(new Model("o4-mini", "o4-mini", false));
+                out.add(new Model("gpt-4o-mini", "GPT-4o mini", EFFORT_NONE, null));
+                out.add(new Model("gpt-4o", "GPT-4o", EFFORT_NONE, null));
+                out.add(new Model("o4-mini", "o4-mini（推理）", EFFORT_3, "reasoning_effort"));
+                break;
+            case "minimax":
+                out.add(new Model("MiniMax-M4", "MiniMax M4", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("MiniMax-M2", "MiniMax M2", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("abab6.5s-chat", "abab6.5s", EFFORT_NONE, null));
                 break;
             case "kimi":
-                out.add(new Model("moonshot-v1-8k", "Moonshot 8K", false));
-                out.add(new Model("moonshot-v1-32k", "Moonshot 32K", false));
-                out.add(new Model("moonshot-v1-128k", "Moonshot 128K", false));
+                out.add(new Model("kimi-k2-turbo-preview", "Kimi K2 Turbo", EFFORT_2, "reasoning_effort"));
+                out.add(new Model("moonshot-v1-128k", "Moonshot 128K", EFFORT_NONE, null));
+                out.add(new Model("moonshot-v1-32k", "Moonshot 32K", EFFORT_NONE, null));
                 break;
             case "qwen":
-                out.add(new Model("qwen-plus", "Qwen Plus", false));
-                out.add(new Model("qwen-max", "Qwen Max", false));
-                out.add(new Model("qwen-turbo", "Qwen Turbo", false));
+                out.add(new Model("qwen3-max", "Qwen3 Max", EFFORT_2, "reasoning_effort"));
+                out.add(new Model("qwen-plus", "Qwen Plus", EFFORT_NONE, null));
+                out.add(new Model("qwen-turbo", "Qwen Turbo", EFFORT_NONE, null));
                 break;
             case "glm":
-                out.add(new Model("glm-4-flash", "GLM-4 Flash", false));
-                out.add(new Model("glm-4-plus", "GLM-4 Plus", false));
+                out.add(new Model("glm-4.6", "GLM-4.6", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("glm-4-flash", "GLM-4 Flash", EFFORT_NONE, null));
                 break;
             case "silicon":
-                out.add(new Model("deepseek-ai/DeepSeek-V3", "DeepSeek V3", false));
-                out.add(new Model("Qwen/Qwen2.5-72B-Instruct", "Qwen2.5 72B", false));
+                out.add(new Model("deepseek-ai/DeepSeek-V3", "DeepSeek V3", EFFORT_NONE, null));
+                out.add(new Model("Qwen/Qwen3-235B-A22B", "Qwen3 235B", EFFORT_2, "reasoning_effort"));
                 break;
             case "ollama":
-                out.add(new Model("llama3.1", "Llama 3.1", false));
-                out.add(new Model("qwen2.5", "Qwen 2.5", false));
-                out.add(new Model("deepseek-r1", "DeepSeek R1", false));
+                out.add(new Model("deepseek-r1", "DeepSeek R1", EFFORT_NONE, null));
+                out.add(new Model("qwen3", "Qwen 3", EFFORT_2, "reasoning_effort"));
+                out.add(new Model("llama3.1", "Llama 3.1", EFFORT_NONE, null));
                 break;
             default:
                 break;
@@ -78,9 +93,32 @@ final class LlmCfg {
         return out;
     }
 
-    /** 推理强度这一栏有没有意义：只有会真的发 reasoning_effort 的服务商才显示。 */
+    /** 当前选中的模型（找不到就返回 null）。 */
+    static Model currentModel(Context c) {
+        String pid = providerId(c);
+        String m = model(c);
+        for (Model x : modelsFor(pid)) if (x.id.equals(m)) return x;
+        return null;
+    }
+
+    /** 推理强度发到哪个字段：null = 这个模型不发。 */
+    static String effortField(Context c) {
+        String pid = providerId(c);
+        if ("custom".equals(pid)) return "reasoning_effort";   // 自定义：按 OpenAI 兼容约定试
+        Model m = currentModel(c);
+        return m == null ? null : m.field;
+    }
+
+    /** 这个模型支持哪些档位（空 = 不支持）。 */
+    static String[] efforts(Context c) {
+        Model m = currentModel(c);
+        if (m != null) return m.efforts;
+        return "custom".equals(providerId(c)) ? EFFORT_3 : EFFORT_NONE;
+    }
+
+    /** 推理强度这一栏有没有意义：当前模型真的支持档位才显示。 */
     static boolean effortUsable(Context c) {
-        return extras(c);
+        return effortField(c) != null && efforts(c).length > 0;
     }
 
     static final Provider[] ALL = {
@@ -90,8 +128,10 @@ final class LlmCfg {
             // 其余服务商的价格变动频繁，不内置假数字：填了才显示成本
             new Provider("openai", "OpenAI", "https://api.openai.com/v1",
                     "gpt-4o-mini", false, 0, 0, 0),
+            new Provider("minimax", "MiniMax", "https://api.minimax.chat/v1",
+                    "MiniMax-M4", false, 0, 0, 0),
             new Provider("kimi", "月之暗面 Kimi", "https://api.moonshot.cn/v1",
-                    "moonshot-v1-8k", false, 0, 0, 0),
+                    "kimi-k2-turbo-preview", false, 0, 0, 0),
             new Provider("qwen", "通义千问（兼容模式）",
                     "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", false, 0, 0, 0),
             new Provider("glm", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4",
