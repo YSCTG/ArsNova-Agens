@@ -72,6 +72,26 @@ if (-not (Test-Path $Keystore)) {
     Write-Host "[1/7] reuse signing key"
 }
 
+# —— 守卫：dex 包要调宿主的 *Pub 方法，包私有会 IllegalAccessError ——
+$bad = @()
+foreach ($f in Get-ChildItem android\src\com\arsnova\agens\*.java) {
+    $ln = 0
+    foreach ($line in Get-Content $f.FullName) {
+        $ln++
+        if ($line -notmatch '\w+Pub\s*\(') { continue }
+        if ($line -match '^\s*(public|private|protected)\b') { continue }   # 已声明可见性
+        if ($line -match '\.\s*\w+Pub\s*\(') { continue }                # 是调用 obj.fooPub(...)
+        if ($line -match '^\s*(if|for|while|switch|return|else)\b') { continue }
+        $bad += ($f.Name + ':' + $ln + '  ' + $line.Trim())
+    }
+}
+if ($bad.Count -gt 0) {
+    Write-Host ''
+    Write-Host '  [X] 这些 *Pub 方法没有声明 public，dex 包调用会 IllegalAccessError：' -ForegroundColor Red
+    foreach ($b in $bad) { Write-Host ('      ' + $b) -ForegroundColor Red }
+    throw 'Pub method visibility'
+}
+
 # ---- 2. resources ----
 Write-Host "[2/7] aapt2 compile"
 $compiled = Join-Path $Out "compiled.zip"

@@ -1272,7 +1272,7 @@ public class SettingsActivity extends Activity {
     }
     public int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
     /** DSH 插件（Cordis）的知情同意：它跑的是外部 Node 代码，比钩子更重。 */
-    void confirmDshPub(final String pkgId, final String pluginName,
+    public void confirmDshPub(final String pkgId, final String pluginName,
                        final android.widget.CompoundButton box) {
         StringBuilder sb = new StringBuilder();
         sb.append("这个插件的工具运行在**外部 Node 进程**里，用 Cordis 容器加载：\n\n");
