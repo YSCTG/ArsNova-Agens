@@ -70,6 +70,7 @@ public final class SelfCheck {
         checkCompact(out);
         checkKeyDetect(out);
         checkLabScope(out, c);
+        checkPluginHooks(out, c);
         checkPluginMarket(out, c);
         checkUnitTests(out, c);
 
@@ -339,6 +340,86 @@ public final class SelfCheck {
         } finally {
             try { Plugin.remove(c, id); } catch (Throwable ignored) {}
         }
+    }
+
+    /**
+     * 外部代码同意：未同意不跑、同意后能拦、脚本一改同意就失效。
+     * 这条链路以前只能靠手点界面验，现在自动验。
+     */
+    private static void checkPluginHooks(List<Item> out, Context c) {
+        final String id = "selfcheck.hook";
+        final File dir = new File(Plugin.root(c), id);
+        try {
+            //noinspection ResultOfMethodCallIgnored
+            new File(dir, "hooks").mkdirs();
+            // 先把脚本写出来，再算指纹（顺序反过来会得到一个空 hash）
+            writeText(new File(dir, "hooks/check.sh"),
+                    "#!/system/bin/sh\nread line\necho '{\"allow\":false,\"reason\":\"自检：拦住\"}'\n");
+            JSONObject script = new JSONObject().put("path", "hooks/check.sh")
+                    .put("sha256", PluginHooks.sha256Of(new File(dir, "hooks/check.sh")))
+                    .put("exec", false);
+            JSONObject m = new JSONObject()
+                    .put("format", 1).put("id", id).put("name", "自检钩子")
+                    .put("version", "1").put("scope", "lab")
+                    .put("capabilities", new JSONArray())
+                    .put("tools", new JSONArray())
+                    .put("skills", new JSONArray().put(new JSONObject()
+                            .put("id", "selfcheck.hook.skill").put("name", "自检钩子技能")
+                            .put("desc", "占位技能，让插件通过完整性校验")
+                            .put("body", "这是一个占位技能，仅用于自检。它的插件还带了一条 pre_tool 钩子。")));
+            m.put("scripts", new JSONArray().put(script));
+            m.put("hooks", new JSONArray().put(new JSONObject()
+                    .put("event", "pre_tool").put("match", "fs_write")
+                    .put("command", "sh hooks/check.sh").put("timeoutMs", 4000)));
+            writeText(new File(dir, "manifest.json"), m.toString());
+
+            JSONObject ev = new JSONObject().put("event", "tool.before")
+                    .put("tool", "fs_write").put("args", new JSONObject().put("path", "x.txt"));
+
+            // 1) 没同意：不该被拦
+            String before = PluginHooks.before(c, "tool.before", ev);
+
+            // 2) 同意后：应该被拦
+            Plugin target = null;
+            for (Plugin pl : Plugin.installed(c)) if (pl.id.equals(id)) target = pl;
+            String granted = null;
+            if (target != null) {
+                PluginHooks.grant(c, target);
+                granted = PluginHooks.before(c, "tool.before", ev);
+            }
+
+            // 3) 模拟插件升级：脚本变了 + 重新导入（manifest 里的指纹重算）→ 同意失效
+            writeText(new File(dir, "hooks/check.sh"),
+                    "#!/system/bin/sh\nread line\necho '{\"allow\":false,\"reason\":\"升级过\"}'\n");
+            m.put("scripts", new JSONArray().put(new JSONObject().put("path", "hooks/check.sh")
+                    .put("sha256", PluginHooks.sha256Of(new File(dir, "hooks/check.sh")))
+                    .put("exec", false)));
+            writeText(new File(dir, "manifest.json"), m.toString());
+            String afterEdit = PluginHooks.before(c, "tool.before", ev);
+
+            boolean ok = before == null && granted != null && afterEdit == null;
+            out.add(new Item("外部代码同意", ok,
+                    "未同意=" + desc(before) + "，同意后=" + desc(granted) + "，改脚本后=" + desc(afterEdit)
+                    + "｜找到插件=" + (target != null)
+                    + "，候选钩子=" + PluginHooks.lastHookCount
+                    + "，执行次数=" + PluginHooks.lastRan
+                    + (PluginHooks.lastError.isEmpty() ? "" : "，错误=" + PluginHooks.lastError)));
+        } catch (Throwable e) {
+            out.add(new Item("外部代码同意", false, e.toString()));
+        } finally {
+            try { Plugin.remove(c, id); } catch (Throwable ignored) {}
+            try { Prefs.get(c).edit().remove(PluginHooks.CONSENT_PREFIX + id).apply(); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String desc(String r) { return r == null ? "放行" : "拦下"; }
+
+    private static void writeText(File f, String s) throws Exception {
+        File d = f.getParentFile();
+        if (d != null && !d.isDirectory()) d.mkdirs();
+        java.io.FileOutputStream fo = new java.io.FileOutputStream(f);
+        fo.write(s.getBytes("UTF-8"));
+        fo.close();
     }
 
     private static String scopeOf(Context c, String id) {

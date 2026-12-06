@@ -90,6 +90,10 @@ public final class PluginHooks {
 
     /** 同意记录：键名 + 是否仍然有效（脚本 hash 变了就算过期）。 */
     static final String CONSENT_PREFIX = "exec_ok_";
+    /** 自检用：最近一次钩子的执行情况。 */
+    static int lastRan = 0;
+    static String lastError = "";
+    static int lastHookCount = 0;
 
     static org.json.JSONArray hashes(Plugin p) {
         org.json.JSONArray out = new org.json.JSONArray();
@@ -122,6 +126,23 @@ public final class PluginHooks {
         }
     }
 
+    /** 算脚本指纹（自检和导入器共用）。 */
+    static String sha256Of(File f) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            java.io.InputStream in = new java.io.FileInputStream(f);
+            byte[] b = new byte[8192];
+            int n;
+            while ((n = in.read(b)) > 0) md.update(b, 0, n);
+            in.close();
+            StringBuilder sb = new StringBuilder();
+            for (byte x : md.digest()) sb.append(String.format("%02x", x));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
+    }
+
     static void grant(Context c, Plugin p) {
         try {
             org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
@@ -146,6 +167,7 @@ public final class PluginHooks {
             if (!consented(c, p)) continue;
             org.json.JSONArray hs = p.manifest.optJSONArray("hooks");
             if (hs == null) continue;
+            lastHookCount = hs.length();
             for (int i = 0; i < hs.length(); i++) {
                 JSONObject h = hs.optJSONObject(i);
                 if (h == null || !"pre_tool".equals(h.optString("event", ""))) continue;
@@ -172,6 +194,7 @@ public final class PluginHooks {
         int timeout = h.optInt("timeoutMs", 5000);
         if (timeout <= 0 || timeout > 30000) timeout = 5000;
         try {
+            lastRan++;
             ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", h.optString("command", "true"));
             pb.directory(new File(Plugin.root(c), p.id));
             File td = Tools.dir(c);
@@ -212,6 +235,7 @@ public final class PluginHooks {
             }
             Audit.record(c, p.id, "钩子", tool + " → 放行");
         } catch (Throwable t) {
+            lastError = String.valueOf(t);
             Audit.record(c, p.id, "钩子", tool + " 异常（放行）：" + t);
         }
         return null;

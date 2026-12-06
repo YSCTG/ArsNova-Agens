@@ -108,9 +108,13 @@ public final class PluginLint {
 
         JSONArray skills = m.optJSONArray("skills");
         JSONArray panels = m.optJSONArray("panels");
+        // 钩子也算"提供了东西"：只有 hooks.json 的插件（比如从别家导入的拦截器）
+        // 本来就是独立起点，不能因为没工具就判死。
+        JSONArray hooksArr = m.optJSONArray("hooks");
         if (validTools == 0 && (skills == null || skills.length() == 0)
-                && (panels == null || panels.length() == 0)) {
-            out.add(new Issue(true, "tools", "这个插件什么也没提供：至少给一个工具、技能或面板"));
+                && (panels == null || panels.length() == 0)
+                && (hooksArr == null || hooksArr.length() == 0)) {
+            out.add(new Issue(true, "tools", "这个插件什么也没提供：至少给一个工具、技能、面板或钩子"));
         }
         return out;
     }
