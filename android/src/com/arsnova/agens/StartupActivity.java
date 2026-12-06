@@ -557,7 +557,7 @@ public class StartupActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
         TextView note = new TextView(this);
-        note.setText("存进 Android Keystore 加密存储，只在本机。\n去 platform.deepseek.com/api_keys 生成。");
+        note.setText("存进 Android Keystore 加密存储，只在本机。\n去服务商控制台生成（默认 DeepSeek：platform.deepseek.com/api_keys）。");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
         note.setTextColor(0xFF9A9A9E);
         note.setPadding(0, dp(12), 0, 0);
