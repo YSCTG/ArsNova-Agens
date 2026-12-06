@@ -204,7 +204,7 @@ public final class Agent {
         Object lp = Kernel.service(ctx, "loop");
         if (lp instanceof Loop) this.maxTurns = ((Loop) lp).maxTurns();
         // 界面八档 → 这家真正认的值（查过各家文档，见 LlmCfg.mapEffort）
-        String uiEffort = Prefs.get(ctx).getString("reasoning_effort", "high");
+        String uiEffort = LlmCfg.effort(ctx);
         this.client.effort(LlmCfg.mapEffort(LlmCfg.providerId(ctx), uiEffort));
         this.listener = listener;
         this.plugins = Plugin.installed(this.ctx);

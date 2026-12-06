@@ -1021,6 +1021,7 @@ Runtime rt = Runtime.getRuntime();
         // 老版本的默认推理等级是 max（"分析请求"能跑几分钟）。迁移一次到 high，
         // 之后用户自己改的值不再覆盖。
         if (!prefs.getBoolean("effort_migrated", false)) {
+            LlmCfg.ensureEffort(this);
             if ("max".equals(Prefs.get(this).getString("reasoning_effort", ""))) {
                 prefs.edit().putString("reasoning_effort", "high").apply();
             }
@@ -3621,7 +3622,7 @@ Runtime rt = Runtime.getRuntime();
     }
 
     private String effortLabel() {
-        String e = prefs.getString("reasoning_effort", "max");
+        String e = LlmCfg.effort(this);
         switch (e) {
             case "none": return "Off";
             case "minimal": return "Min";
@@ -3629,8 +3630,9 @@ Runtime rt = Runtime.getRuntime();
             case "medium": return "Med";
             case "high": return "High";
             case "xhigh": return "XHigh";
+            case "max": return "Max";
             case "ultra": return "Ultra";
-            default: return "Max";
+            default: return e;
         }
     }
 
@@ -3798,7 +3800,7 @@ Runtime rt = Runtime.getRuntime();
         // 2) 推理强度：按"这个模型支持哪些档"来列
             LinearLayout ecard = quickCard();
             final String[] lv = LlmCfg.EFFORT_FULL;
-            String cur = prefs.getString("reasoning_effort", "high");
+            String cur = LlmCfg.effort(this);
             for (int k = 0; k < lv.length; k++) {
                 final String id = lv[k];
                 quickRow(ecard, effortLabelOf(id), null, id.equals(cur), new View.OnClickListener() {

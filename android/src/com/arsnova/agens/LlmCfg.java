@@ -12,7 +12,24 @@ import android.content.SharedPreferences;
  *
  * 密钥只有一个（和以前一样），换服务商时自己换 key。
  */
-final class LlmCfg {
+public final class LlmCfg {
+
+    /**
+     * 推理强度的唯一来源。
+     * 以前三处各写各的默认值：小标签用 max、对话框和 Agent 用 high ——
+     * 从没手动设过时，标签显示 Max 而实际按 High 跑（用户看到的就是这个）。
+     */
+    public static String effort(android.content.Context c) {
+        return Prefs.get(c).getString("reasoning_effort", "high");
+    }
+
+    /** 首次把默认值落盘：界面显示的和实际用的是同一个值，不再靠各处兜底。 */
+    public static void ensureEffort(android.content.Context c) {
+        if (!Prefs.get(c).contains("reasoning_effort")) {
+            Prefs.get(c).edit().putString("reasoning_effort", "high").apply();
+        }
+    }
+
 
     static final class Provider {
         final String id, label, base, model;
