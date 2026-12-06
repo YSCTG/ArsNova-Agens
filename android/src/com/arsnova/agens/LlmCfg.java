@@ -118,7 +118,7 @@ final class LlmCfg {
 
     /** 推理强度这一栏有没有意义：当前模型真的支持档位才显示。 */
     static boolean effortUsable(Context c) {
-        return effortField(c) != null && efforts(c).length > 0;
+        return true;   // 八档推理强度对所有服务商通用，界面不再按模型分叉
     }
 
     static final Provider[] ALL = {

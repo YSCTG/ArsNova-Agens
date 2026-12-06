@@ -228,6 +228,20 @@ public final class DeepSeekClient implements Llm {
         return m == null ? e.toString() : m;
     }
 
+    /**
+     * 八档是 DeepSeek 的口径。别家的 reasoning_effort 往往只认 low/medium/high，
+     * 直接发 ultra/xhigh 会被 400。这里按服务商夹一下，界面仍然保持八档。
+     */
+    private String clampEffort(String e) {
+        boolean strict = !deepseekThinking;   // 非 DeepSeek 都按严格处理
+        if (!strict) return e;
+        switch (e) {
+            case "minimal": return "low";
+            case "xhigh": case "max": case "ultra": return "high";
+            default: return e;
+        }
+    }
+
     /** 阻塞直到完成。UI 增量通过 hooks 回调（调用方负责切主线程）。 */
     private Result completeOnce(JSONArray messages, JSONArray tools, Hooks hooks) throws Exception {
         Result result = new Result();
@@ -247,7 +261,7 @@ public final class DeepSeekClient implements Llm {
                 th.put("type", "disabled");
                 body.put("thinking", th);
             } else if (!off && reasoningEffort != null && !reasoningEffort.isEmpty()) {
-                body.put(effortField, reasoningEffort);
+                body.put(effortField, clampEffort(reasoningEffort));
             }
         }
         if (extras) {

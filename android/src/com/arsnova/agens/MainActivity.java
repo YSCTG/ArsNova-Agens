@@ -3786,32 +3786,10 @@ Runtime rt = Runtime.getRuntime();
             @Override public void run() { if (dref[0] != null) dref[0].dismiss(); }
         };
 
-        // 1) 模型：按当前服务商给清单（自定义服务商没有清单，去设置里手填）
-        LinearLayout mcard = quickCard();
-        java.util.List<LlmCfg.Model> models = LlmCfg.modelsFor(LlmCfg.providerId(this));
-        final String curModel = LlmCfg.model(this);
-        if (models.isEmpty()) {
-            quickRow(mcard, "当前模型：" + curModel, "自定义服务商：在设置 → 07 模型服务里改", true,
-                    null, closer);
-        } else {
-            for (int k = 0; k < models.size(); k++) {
-                final LlmCfg.Model m = models.get(k);
-                quickRow(mcard, m.label, m.id, m.id.equals(curModel), new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        prefs.edit().putString("model", m.id).apply();
-                        agent = null;
-                        refreshMeta();
-                    }
-                }, closer);
-                if (k < models.size() - 1) quickDivider(mcard);
-            }
-        }
-        box.addView(mcard);
-
+        // 模型不在这里切：它跟 API key + URL 绑定，去设置里改
         // 2) 推理强度：按"这个模型支持哪些档"来列
-        if (LlmCfg.effortUsable(this)) {
             LinearLayout ecard = quickCard();
-            final String[] lv = LlmCfg.efforts(this);
+            final String[] lv = LlmCfg.EFFORT_FULL;
             String cur = prefs.getString("reasoning_effort", "high");
             for (int k = 0; k < lv.length; k++) {
                 final String id = lv[k];
@@ -3825,14 +3803,8 @@ Runtime rt = Runtime.getRuntime();
                 if (k < lv.length - 1) quickDivider(ecard);
             }
             box.addView(ecard);
-        } else {
-            LinearLayout hcard = quickCard();
-            quickRow(hcard, "推理强度：这个模型不支持", "换一个支持推理的模型（如 DeepSeek Reasoner）", false,
-                    null, closer);
-            box.addView(hcard);
-        }
 
-        dref[0] = DossierDialog.build(this, "模型", "MODEL · REASONING", box, "关闭", null);
+        dref[0] = DossierDialog.build(this, "推理强度", "REASONING EFFORT", box, "关闭", null);
         dref[0].onNegative(null);
         dref[0].show();
     }
