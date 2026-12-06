@@ -99,6 +99,11 @@ public final class Plugin {
         return out;
     }
 
+    /** 出处：移植的写仓库名，自己写的写 written；空表示没写。人提升时靠它判断该不该信。 */
+    public String source() {
+        return manifest.optString("source", "").trim();
+    }
+
     /** 作用域：lab = 自迭代模式的实验室产物，只在那个模式里加载；其余一律 user。 */
     public String scope() {
         String s = manifest.optString("scope", "user").trim();

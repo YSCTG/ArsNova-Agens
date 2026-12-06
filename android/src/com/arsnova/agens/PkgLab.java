@@ -101,7 +101,13 @@ final class PkgLab {
               .append("- 有线上 API 的 → 用 http 实现包一层（最安全，不跑别人的代码）\n")
               .append("- Python 库 → py_install 装上，再用 python 实现调它\n")
               .append("- 只有源码/JS 包 → 读它的核心逻辑，移植成一个 python 实现（别直接跑陌生代码）\n")
-              .append("- 装好的先落实验室（scope=lab），验收通过再由人提升到标准\n");
+              .append("- 装好的先落实验室（scope=lab），验收通过再由人提升到标准\n")
+              .append("\n什么时候放弃复用、自己写（命中任一条就走这条路）：\n")
+              .append("- 评估写着「别用」：归档 / 两年没提交 / 两年没发版\n")
+              .append("- 接入成本超过自己写：要移植一大段代码，或依赖跑不起来（要编译、要原生库、语言不通）\n")
+              .append("- 它只做对了其中一半，剩下的要改的比写的还多\n")
+              .append("- 已经为它花了 6 次工具调用还没跑通 —— 停手，自己写\n")
+              .append("放弃时用一句话说明理由（例：pypdf 早归档了，自己写），然后直接写插件，别反复试。\n");
             return sb.toString();
         }
 
@@ -119,10 +125,16 @@ final class PkgLab {
                         JSONObject r = items.optJSONObject(i);
                         if (r == null) continue;
                         any = true;
+                        boolean archived = r.optBoolean("archived", false);
+                        int stars = r.optInt("stargazers_count");
+                        long days = daysSince(r.optString("pushed_at"));
                         sb.append("- GitHub ").append(r.optString("full_name"))
-                                .append(" ★").append(r.optInt("stargazers_count"))
+                                .append(" ★").append(stars)
                                 .append(" · ").append(r.optString("language"))
-                                .append(" — ").append(cut(r.optString("description"), 90)).append("\n");
+                                .append(" · ").append(days < 0 ? "提交时间未知" : ("最近提交 " + days + " 天前"))
+                                .append(archived ? " · 已归档" : "")
+                                .append(" — ").append(cut(r.optString("description"), 80))
+                                .append("\n    评估：").append(verdictGitHub(archived, stars, days)).append("\n");
                     }
                 }
             } catch (Throwable t) {
@@ -139,14 +151,54 @@ final class PkgLab {
                         JSONObject pkg = it == null ? null : it.optJSONObject("package");
                         if (pkg == null) continue;
                         any = true;
-                        sb.append("- npm ").append(pkg.optString("name"))
-                                .append(" — ").append(cut(pkg.optString("description"), 90)).append("\n");
+                        long days = daysSince(pkg.optString("date"));
+                        double pop = -1;
+                        JSONObject sc = it.optJSONObject("score");
+                        JSONObject det = sc == null ? null : sc.optJSONObject("detail");
+                        if (det != null) pop = det.optDouble("popularity", -1);
+                        sb.append("- npm ").append(pkg.optString("name")).append("@").append(pkg.optString("version"))
+                                .append(" · ").append(days < 0 ? "发布时间未知" : ("发布 " + days + " 天前"))
+                                .append(pop >= 0 ? (" · 热度 " + Math.round(pop * 10) + "/10") : "")
+                                .append(" — ").append(cut(pkg.optString("description"), 80))
+                                .append("\n    评估：").append(verdictNpm(days, pop)).append("\n");
                     }
                 }
             } catch (Throwable t) {
                 sb.append("- npm 搜不了：").append(cut(String.valueOf(t), 60)).append("\n");
             }
             return any ? sb.toString() : "";
+        }
+
+        /** 一个仓库值不值得动手——先看这三条，再谈移植。 */
+        private static String verdictGitHub(boolean archived, int stars, long days) {
+            if (archived) return "别用，仓库已归档（没人维护，问题也没人修）";
+            if (days < 0) return "谨慎，看不到提交时间";
+            if (days > 730) return "别用，" + (days / 365) + " 年没提交了";
+            if (stars < 30) return "谨慎，冷门仓库（星数 " + stars + "），当参考可以，当依赖不行";
+            if (days > 365) return "谨慎，一年多没提交";
+            return "可以考虑（星 " + stars + "，近期有提交）";
+        }
+
+        private static String verdictNpm(long days, double pop) {
+            if (days < 0) return "谨慎，看不到发布时间";
+            if (days > 730) return "别用，两年多没发版";
+            if (pop >= 0 && pop < 0.05) return "谨慎，几乎没人用";
+            return "可以考虑";
+        }
+
+        /** 距今多少天（ISO 时间串）；解析不了返回 -1。 */
+        private static long daysSince(String iso) {
+            if (iso == null || iso.length() < 10) return -1;
+            try {
+                java.text.SimpleDateFormat f = new java.text.SimpleDateFormat("yyyy-MM-dd", java.util.Locale.US);
+                f.setTimeZone(java.util.TimeZone.getTimeZone("UTC"));
+                java.util.Date d = f.parse(iso.substring(0, 10));
+                if (d == null) return -1;
+                long diff = System.currentTimeMillis() - d.getTime();
+                return diff / (24L * 3600L * 1000L);
+            } catch (Throwable t) {
+                return -1;
+            }
         }
 
         private static String cut(String s, int n) {
@@ -224,6 +276,7 @@ final class PkgLab {
             for (final Plugin p : labs) {
                 String sub = p.tools.length() + " 个工具";
                 if (p.skills.length() > 0) sub += " · " + p.skills.length() + " 个技能";
+                if (!p.source().isEmpty()) sub += " · 来源 " + p.source();
                 r.row("↑ 提升到标准 · " + p.name, sub + " · 点按后标准模式也能用",
                         new View.OnClickListener() {
                             @Override public void onClick(View v) {
