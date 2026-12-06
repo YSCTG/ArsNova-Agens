@@ -76,16 +76,23 @@ const known = {
   config: () => ({}),
 }
 
+// 注册出来、真正可调用的 handler（--call 模式用它）
+const toolHandlers = new Map()
+
 // 工具注册的两种常见形状都兜住，注册到哪个都算"认识"
 const toolsShim = {
   register(def) {
     const d = def || {}
+    const name = d.name || d.id || ''
+    const handler = d.handler || d.execute || d.run
+    if (name && typeof handler === 'function') toolHandlers.set(name, handler)
     report.registered.push({
       kind: 'tool',
-      name: d.name || d.id || '',
+      name,
       description: d.description || '',
+      schema: d.schema || d.parameters || null,
       hasSchema: !!(d.schema || d.parameters),
-      hasHandler: typeof (d.handler || d.execute || d.run) === 'function',
+      hasHandler: typeof handler === 'function',
     })
     return () => {}
   },
@@ -140,6 +147,44 @@ function findEntry(dir) {
 
 function emit(obj) {
   process.stdout.write(JSON.stringify(obj) + '\n')
+}
+
+// —— 模式分发 ——
+const mode = target === '--call' ? 'call' : (target === '--list' ? 'list' : 'probe')
+const callDir = process.argv[3] || '.'
+const callName = process.argv[4] || ''
+const callArgs = process.argv[5] || '{}'
+
+async function loadPlugin(dir) {
+  const entry = statSync(dir).isFile() ? dir : findEntry(dir)
+  if (!entry) throw new Error('没找到插件入口')
+  const mod = await import(pathToFileURL(entry).href)
+  const plugin = mod.default || mod
+  const apply = typeof plugin === 'function' ? plugin : plugin?.apply?.bind(plugin)
+  if (!apply) throw new Error('插件没有导出函数或 apply()')
+  await apply(wrapped, {})
+  return entry
+}
+
+if (mode === 'list' || mode === 'call') {
+  try {
+    report.entry = await loadPlugin(resolve(callDir))
+    report.ok = true
+    if (mode === 'call') {
+      const h = toolHandlers.get(callName)
+      if (!h) {
+        report.errors.push('插件没有注册叫 ' + callName + ' 的工具')
+      } else {
+        const out = await h(JSON.parse(callArgs))
+        report.result = out === undefined ? null : out
+        report.called = callName
+      }
+    }
+  } catch (e) {
+    report.errors.push(String(e && e.message ? e.message : e))
+  }
+  emit({ type: 'report', ...report })
+  process.exit(0)
 }
 
 try {

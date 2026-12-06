@@ -31,11 +31,11 @@ public final class LlmCfg {
     }
 
 
-    static final class Provider {
-        final String id, label, base, model;
-        final boolean extras;
+    public static final class Provider {
+        public final String id, label, base, model;
+        public final boolean extras;
         /** 参考单价（USD / 1M tokens）：命中缓存输入 / 未命中输入 / 输出；0 = 未知。 */
-        final double hit, miss, out;
+        public final double hit, miss, out;
         Provider(String id, String label, String base, String model, boolean extras,
                  double hit, double miss, double out) {
             this.id = id; this.label = label; this.base = base;
@@ -45,12 +45,12 @@ public final class LlmCfg {
     }
 
     /** 一个可选的模型：id 是请求里发的名字，reasoning 表示它支持推理强度。 */
-    static final class Model {
-        final String id, label;
+    public static final class Model {
+        public final String id, label;
         /** 这个模型支持的推理档（空数组 = 不支持）。 */
-        final String[] efforts;
+        public final String[] efforts;
         /** 用哪个请求字段发：reasoning_effort / thinking / null（不发）。 */
-        final String field;
+        public final String field;
         Model(String id, String label, String[] efforts, String field) {
             this.id = id; this.label = label;
             this.efforts = efforts; this.field = field;
