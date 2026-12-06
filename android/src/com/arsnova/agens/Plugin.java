@@ -87,10 +87,15 @@ public final class Plugin {
     /** 所有已装插件带来的技能（会被 Skill.all 合并进目录）。 */
 
 
-    public static List<JSONObject> allSkills(Context c) {
+    public static List<JSONObject> allSkills(Context c) { return allSkills(c, true); }
+
+    /** includeLab=false 时不合并实验室插件（scope=lab）的技能：隔离要一致，
+     *  否则 Agens Mode 里看不到 lab 的工具、却能看到它的技能。 */
+    public static List<JSONObject> allSkills(Context c, boolean includeLab) {
         List<JSONObject> out = new ArrayList<>();
         for (Plugin p : installed(c)) {
             if (!isOn(c, p.id)) continue;      // 开关关掉就不进目录
+            if (!includeLab && "lab".equals(p.scope())) continue;
             for (int i = 0; i < p.skills.length(); i++) {
                 JSONObject o = p.skills.optJSONObject(i);
                 if (o != null) out.add(o);

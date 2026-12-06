@@ -60,8 +60,10 @@ public final class Skill {
     /** 技能表变了（装了/卸了插件）要作废缓存。 */
     public static synchronized void invalidate() { cache = null; }
 
-    public static synchronized List<S> all(Context c) {
-        if (cache != null) return cache;
+    public static synchronized List<S> all(Context c) { return all(c, true); }
+
+    public static synchronized List<S> all(Context c, boolean includeLab) {
+        if (cache != null && includeLab) return cache;
         List<S> out = new ArrayList<>();
         try {
             InputStream in = c.getAssets().open("skills.json");
@@ -86,7 +88,7 @@ public final class Skill {
         // （之前只读了市场那条，导致 .anp 里声明的 skills 永远看不到。）
         List<JSONObject> fromPlugins = new ArrayList<>();
         try { fromPlugins.addAll(Market.installedSkills(c)); } catch (Throwable ignored) {}
-        try { fromPlugins.addAll(Plugin.allSkills(c)); } catch (Throwable ignored) {}
+        try { fromPlugins.addAll(Plugin.allSkills(c, includeLab)); } catch (Throwable ignored) {}
         try {
             for (JSONObject o : fromPlugins) {
                 String id = o.optString("id", "");
@@ -111,10 +113,12 @@ public final class Skill {
      * 进常驻目录的技能：内置的按 ACTIVE 白名单筛，插件带来的全要。
      * （正文不受此限——{@link #byId} 对全部技能有效，被点名时照样能读。）
      */
-    public static List<S> enabled(Context c) {
+    public static List<S> enabled(Context c) { return enabled(c, true); }
+
+    public static List<S> enabled(Context c, boolean includeLab) {
         java.util.Set<String> keep = activeIds(c);
         List<S> out = new ArrayList<>();
-        for (S s : all(c)) {
+        for (S s : all(c, includeLab)) {
             if (!builtinIds.contains(s.id) || keep.contains(s.id)) out.add(s);
         }
         return out;
@@ -133,14 +137,18 @@ public final class Skill {
         return out.isEmpty() ? ACTIVE : out;
     }
 
-    public static int enabledCount(Context c) {
-        return enabled(c).size();
+    public static int enabledCount(Context c) { return enabledCount(c, true); }
+
+    public static int enabledCount(Context c, boolean includeLab) {
+        return enabled(c, includeLab).size();
     }
 
     /** 一行一个：给系统提示用。描述截到 first sentence，省上下文。 */
-    public static String catalog(Context c) {
+    public static String catalog(Context c) { return catalog(c, true); }
+
+    public static String catalog(Context c, boolean includeLab) {
         StringBuilder sb = new StringBuilder();
-        for (S s : enabled(c)) {
+        for (S s : enabled(c, includeLab)) {
             String d = s.desc == null ? "" : s.desc.replace('\n', ' ').trim();
             int dot = d.indexOf(". ");
             if (dot > 20) d = d.substring(0, dot + 1);

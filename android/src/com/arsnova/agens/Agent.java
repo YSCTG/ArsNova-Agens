@@ -337,13 +337,14 @@ public final class Agent {
         } catch (Throwable ignored) {}
 
         if (Plugin.isOn(ctx, "builtin.skills")) {
-            String cat = Skill.catalog(ctx);
+            boolean withLab = "lab".equals(mode.id);
+        String cat = Skill.catalog(ctx, withLab);
             if (!cat.isEmpty()) {
                 sys += "\n\n技能（ArsNova Workflow）：动手做下面这类工作之前，先用 skill 工具读它的完整流程，"
                         + "不要凭印象做；读完按它的步骤执行。\n" + cat;
             }
             android.util.Log.i("ARN", "系统提示 " + sys.length() + " 字符，技能目录 "
-                    + cat.length() + " 字符 / " + Skill.enabledCount(ctx) + " 条常驻");
+                    + cat.length() + " 字符 / " + Skill.enabledCount(ctx, withLab) + " 条常驻");
         }
         if ("lab".equals(mode.id)) {
             sys += "\n\n【实验室】插件目录：" + Plugin.root(ctx).getAbsolutePath()

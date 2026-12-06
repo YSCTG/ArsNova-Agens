@@ -85,7 +85,8 @@ final class Pkgs {
                 {"media", "PkgMedia"}, {"office", "PkgOffice"}, {"app", "PkgApp"}, {"ui", "PkgUi"},
                 {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"},
                 {"lab", "PkgLab"}, {"mcp", "PkgMcp"},
-                {"store", "PkgStore"}, {"skills", "PkgSkills"}, {"loop", "PkgLoop"}
+                {"store", "PkgStore"}, {"skills", "PkgSkills"}, {"loop", "PkgLoop"},
+                {"import", "PkgImport"}
         };
         for (Object[] it : dexPkgs) {
             String id = (String) it[0];
