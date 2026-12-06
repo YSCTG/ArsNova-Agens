@@ -40,7 +40,7 @@ public final class SubAgent {
                              String systemPrompt, String task, Tools tools, int maxTurns,
                              Team.Hook hook) {
         Result out = new Result();
-        DeepSeekClient client = new DeepSeekClient(apiKey, model, baseUrl);
+        DeepSeekClient client = new DeepSeekClient(apiKey, model, baseUrl, LlmCfg.extras(ctx));
         JSONArray messages = new JSONArray();
         try {
             messages.put(msg("system", systemPrompt));

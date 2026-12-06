@@ -26,6 +26,12 @@ public final class DeepSeekClient implements Llm {
 
     public static final String BASE = "https://api.deepseek.com";
 
+    /**
+     * 要不要发 DeepSeek 专有字段（thinking / reasoning_effort）。
+     * 别的服务商有的直接 400，所以由配置决定，而不是一律发。
+     */
+    private final boolean extras;
+
     public interface Hooks {
         void onContent(String delta);
         void onReasoning(String delta);
@@ -106,6 +112,11 @@ public final class DeepSeekClient implements Llm {
 
     /** baseUrl 可指向自建网关或本地 mock（验证用）；默认官方裸 host。 */
     public DeepSeekClient(String apiKey, String model, String baseUrl) {
+        this(apiKey, model, baseUrl, true);
+    }
+
+    public DeepSeekClient(String apiKey, String model, String baseUrl, boolean extras) {
+        this.extras = extras;
         this.apiKey = apiKey;
         this.model = model;
         String b = (baseUrl == null || baseUrl.trim().isEmpty()) ? BASE : baseUrl.trim();
@@ -199,16 +210,20 @@ public final class DeepSeekClient implements Llm {
         body.put("stream", true);
         // 官方取值：minimal/low/medium/high/xhigh/max/ultra（映射到 low/high/max 三档）。
         // 关闭思考不是 effort 取值，而是 thinking.type=disabled。
-        if ("none".equals(reasoningEffort) || "off".equals(reasoningEffort)) {
+        if (!extras) {
+            // 非 DeepSeek 服务商：不发送任何专有字段
+        } else if ("none".equals(reasoningEffort) || "off".equals(reasoningEffort)) {
             JSONObject th = new JSONObject();
             th.put("type", "disabled");
             body.put("thinking", th);
         } else if (reasoningEffort != null && !reasoningEffort.isEmpty()) {
             body.put("reasoning_effort", reasoningEffort);
         }
-        JSONObject so = new JSONObject();
-        so.put("include_usage", true);
-        body.put("stream_options", so);
+        if (extras) {
+            JSONObject so = new JSONObject();
+            so.put("include_usage", true);
+            body.put("stream_options", so);
+        }
         if (tools != null && tools.length() > 0) {
             body.put("tools", tools);
             body.put("tool_choice", "auto");

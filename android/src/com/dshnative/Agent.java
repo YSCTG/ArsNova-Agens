@@ -187,7 +187,7 @@ public final class Agent {
         new Thread(new Runnable() {
             @Override public void run() { Tools.ensure(c0); }
         }).start();
-        this.client = new DeepSeekClient(apiKey, model, baseUrl);
+        this.client = new DeepSeekClient(apiKey, model, baseUrl, LlmCfg.extras(ctx));
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
         PkgLlm.install(ctx, this.client);
         PkgStore.install(ctx);

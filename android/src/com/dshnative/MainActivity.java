@@ -600,6 +600,28 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 换服务商：指向本机的假 OpenAI 服务，验证请求真的发到配置的地址
+                                try {
+                                    DeepSeekClient fc = new DeepSeekClient("sk-test",
+                                            "gpt-4o-mini", "http://127.0.0.1:39252/v1", false);
+                                    org.json.JSONArray msgs = new org.json.JSONArray();
+                                    org.json.JSONObject m0 = new org.json.JSONObject();
+                                    m0.put("role", "user");
+                                    m0.put("content", "hi");
+                                    msgs.put(m0);
+                                    final StringBuilder got = new StringBuilder();
+                                    DeepSeekClient.Result r0 = fc.complete(msgs, null,
+                                            new DeepSeekClient.Hooks() {
+                                                @Override public void onContent(String d) { got.append(d); }
+                                                @Override public void onReasoning(String d) {}
+                                                @Override public void onNote(String n) {}
+                                            });
+                                    writeTestLog("llm alt   -> 回包「" + got + "」(finish="
+                                            + (r0 == null ? "null" : r0.finish) + ")");
+                                } catch (Throwable e) {
+                                    writeTestLog("llm alt err=" + e);
+                                }
+
                                 // 每个拆出去的包各挑一个工具试跑：注册成功不等于执行成功
                                 final String[][] probes = {
                                         {"fs_list", "{\"path\":\".\"}"},
