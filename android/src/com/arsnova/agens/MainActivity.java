@@ -933,7 +933,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 }
                                 Object uiSvc = Kernel.service(MainActivity.this, "ui");
                                 writeTestLog("ui svc   -> " + (uiSvc != null ? "present" : "missing")
-                                        + " title=" + PkgAppearance.of(MainActivity.this).title());
+                                        + " title=" + Skin.ui(MainActivity.this).title());
                                 Object skillsSvc = Kernel.service(MainActivity.this, "skills");
                                 writeTestLog("skills svc-> " + (skillsSvc != null ? "present" : "missing"));
                                 Object storeOn = Kernel.service(MainActivity.this, "store");
@@ -1058,7 +1058,7 @@ Runtime rt = Runtime.getRuntime();
         }
         // 冷启动底色：主题是 Material.Light，窗口先白一下再被内容盖住，
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
-        getWindow().getDecorView().setBackgroundColor(PkgAppearance.of(this).paper());
+        getWindow().getDecorView().setBackgroundColor(Skin.ui(this).paper());
         // 外观走服务：默认值与原来完全一致，所以这行不改观感，只是把"颜色从哪来"换个地方 catch (Throwable ignored) {}
         // 能力包必须在界面之前装好：外观服务在 Agent 构造时才注册的话，
         // 这里取到的是 Fallback（浅色），改主题等于没改。
@@ -1073,9 +1073,9 @@ Runtime rt = Runtime.getRuntime();
                 startActivity(new android.content.Intent(this, SettingsActivity.class));
             }
         } catch (Throwable ignored) {}
-        Skin.applyFrom(PkgAppearance.of(this));
+        Skin.applyFrom(Skin.ui(this));
         View rootView = withDrawer(buildUi());
-        rootView.setBackgroundColor(PkgAppearance.of(this).paper());
+        rootView.setBackgroundColor(Skin.ui(this).paper());
         setContentView(rootView);
         uiPlugins = UiPlugins.load(this);
         refreshDrawer();
@@ -1194,7 +1194,7 @@ Runtime rt = Runtime.getRuntime();
     }
 
     private void applySystemBars() {
-        int bg = PkgAppearance.of(this).paper();
+        int bg = Skin.ui(this).paper();
         getWindow().setStatusBarColor(bg);
         getWindow().setNavigationBarColor(bg);
         int flags = getWindow().getDecorView().getSystemUiVisibility();
@@ -1212,7 +1212,7 @@ Runtime rt = Runtime.getRuntime();
     private View buildUi() {
         LinearLayout root = new LinearLayout(this);
         root.setOrientation(LinearLayout.VERTICAL);
-        root.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_base, getColor(R.color.bg_base)));
+        root.setBackgroundColor(Skin.colorOf(this, R.color.bg_base, getColor(R.color.bg_base)));
 
         // 顶栏
         LinearLayout header = new LinearLayout(this);
@@ -1375,7 +1375,7 @@ Runtime rt = Runtime.getRuntime();
         envBanner = new TextView(this);
         envBanner.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         envBanner.setTextColor(getColor(R.color.label_caption));
-        envBanner.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
+        envBanner.setBackgroundColor(Skin.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
         envBanner.setPadding(dp(20), dp(9), dp(20), dp(9));
         envBanner.setVisibility(View.GONE);
         envBanner.setOnClickListener(new View.OnClickListener() {
@@ -1709,7 +1709,7 @@ Runtime rt = Runtime.getRuntime();
                 chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10);
                 chip.setTextColor(getColor(R.color.label_secondary));
                 chip.setPadding(dp(7), dp(2), dp(7), dp(2));
-                chip.setBackgroundColor(PkgAppearance.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
+                chip.setBackgroundColor(Skin.colorOf(this, R.color.bg_subtle, getColor(R.color.bg_subtle)));
                 LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
                 lp.rightMargin = dp(6);
@@ -4302,7 +4302,7 @@ Runtime rt = Runtime.getRuntime();
         TextView t = new TextView(this);
         t.setText(title);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 14);
-        t.setTextColor(PkgAppearance.colorOf(this, active ? R.color.label_primary : R.color.label_secondary,
+        t.setTextColor(Skin.colorOf(this, active ? R.color.label_primary : R.color.label_secondary,
                     getColor(active ? R.color.label_primary : R.color.label_secondary)));
         t.setSingleLine(true);
         t.setEllipsize(TextUtils.TruncateAt.END);
@@ -4313,7 +4313,7 @@ Runtime rt = Runtime.getRuntime();
             TextView m = new TextView(this);
             m.setText(meta);
             m.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            m.setTextColor(PkgAppearance.colorOf(this, R.color.label_caption, getColor(R.color.label_caption)));
+            m.setTextColor(Skin.colorOf(this, R.color.label_caption, getColor(R.color.label_caption)));
             LinearLayout.LayoutParams mlp = new LinearLayout.LayoutParams(
                     ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
             mlp.leftMargin = dp(10);

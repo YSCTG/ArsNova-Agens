@@ -199,7 +199,7 @@ public final class Agent {
         Pkgs.ensure(ctx, "store", "PkgStore");
         Pkgs.ensure(ctx, "loop", "PkgLoop");
         Pkgs.ensure(ctx, "skills", "PkgSkills");
-        PkgAppearance.install(ctx);
+        Pkgs.ensure(ctx, "appearance", "PkgAppearance");
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
         Object lp = Kernel.service(ctx, "loop");
         if (lp instanceof Loop) this.maxTurns = ((Loop) lp).maxTurns();

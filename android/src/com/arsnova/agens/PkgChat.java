@@ -55,7 +55,7 @@ public final class PkgChat {
             bubble.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
             bubble.setTextColor(Skin.PAPER);
             bubble.setLineSpacing(dp(c, 5), 1f);
-            Ui ui = PkgAppearance.of(c);
+            Ui ui = Skin.ui(c);
             GradientDrawable bg = new GradientDrawable();
             bg.setColor(Skin.INK);
             bg.setCornerRadius(dp(c, ui.bubbleRadiusDp()));

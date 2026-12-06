@@ -12,8 +12,12 @@ public final class PkgAppearance {
 
     private PkgAppearance() {}
 
-    public static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("appearance", "界面外观");
+        p.label = "界面外观";
+        p.hint = "标题与强调色（关掉用内置默认）";
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
         p.config.add(new Kernel.Conf("title", "string", "应用显示名", "ArsNova Agens"));

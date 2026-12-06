@@ -62,12 +62,42 @@ public final class Skin {
 
     // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
     // 界面代码用这些，常量只作为兜底默认值。
-    public static int paper(Context c) { return PkgAppearance.of(c).paper(); }
-    public static int ink(Context c) { return PkgAppearance.of(c).labelPrimary(); }
-    public static int inkSecond(Context c) { return PkgAppearance.of(c).labelSecondary(); }
-    public static int muted(Context c) { return PkgAppearance.of(c).labelTertiary(); }
-    public static int caption(Context c) { return PkgAppearance.of(c).labelCaption(); }
-    public static int accent(Context c) { return PkgAppearance.of(c).accent(); }
+    /** 资源名 → 外观值；认不出就返回传入的兜底色。 */
+    public static int colorOf(Context c, int resId, int fallback) {
+        try {
+            Ui u = ui(c);
+            String n = c.getResources().getResourceEntryName(resId);
+            if (n == null) return fallback;
+            switch (n) {
+                case "label_primary":   return u.labelPrimary();
+                case "label_secondary": return u.labelSecondary();
+                case "label_tertiary":  return u.labelTertiary();
+                case "label_caption":   return u.labelCaption();
+                case "bg_base":         return u.paper();
+                case "bg_layer":        return u.card();
+                case "bg_subtle":       return u.card();
+                case "bg_bubble":       return u.card();
+                case "border_l1":
+                case "border_l2":       return u.line();
+                default:                return fallback;
+            }
+        } catch (Throwable t) {
+            return fallback;
+        }
+    }
+
+    /** 取界面外观：包在就用包的，包不在就用宿主默认。 */
+    public static Ui ui(Context c) {
+        Object s = Kernel.service(c, "ui");
+        return s instanceof Ui ? (Ui) s : new UiDefault();
+    }
+
+    public static int paper(Context c) { return Skin.ui(c).paper(); }
+    public static int ink(Context c) { return Skin.ui(c).labelPrimary(); }
+    public static int inkSecond(Context c) { return Skin.ui(c).labelSecondary(); }
+    public static int muted(Context c) { return Skin.ui(c).labelTertiary(); }
+    public static int caption(Context c) { return Skin.ui(c).labelCaption(); }
+    public static int accent(Context c) { return Skin.ui(c).accent(); }
     public static final int HAIR = 0x14000000;          // 发丝线
     public static final int STRUCT = 0x2E000000;        // 结构线
     public static final int HAIR_STRONG = 0x33000000;
