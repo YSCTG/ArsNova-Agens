@@ -1271,6 +1271,40 @@ public class SettingsActivity extends Activity {
         dn.show();
     }
     int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
+    /** 外部脚本的知情同意：列清楚会跑什么、从哪来、能干什么。 */
+    void confirmExecPub(final Plugin p, final android.widget.CompoundButton box) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("这个插件会**原样执行**它自带的脚本。开启后：\n\n");
+        org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
+        if (sc != null) {
+            for (int i = 0; i < sc.length() && i < 8; i++) {
+                org.json.JSONObject o = sc.optJSONObject(i);
+                if (o == null) continue;
+                String h = o.optString("sha256", "");
+                sb.append("· ").append(o.optString("path", "?")).append("  ")
+                  .append(h.length() > 8 ? h.substring(0, 8) : h).append("\n");
+            }
+            if (sc.length() > 8) sb.append("… 共 ").append(sc.length()).append(" 个\n");
+        }
+        sb.append("\n它和这个 App **同一个身份**运行：能读你能读的每个文件")
+          .append("（会话记录、工作区都算），能联网把读到的东西发出去。\n\n")
+          .append("脚本一旦升级（hash 变了），这次同意会自动失效，需要你重新确认。");
+        DossierDialog d = DossierDialog.build(SettingsActivity.this,
+                "允许执行外部代码？", "EXECUTE THIRD-PARTY CODE", msgBody(sb.toString()),
+                "取消", "我了解风险");
+        d.onNegative(new Runnable() {
+            @Override public void run() { if (box != null) box.setChecked(false); }
+        });
+        d.onPositive(new Runnable() {
+            @Override public void run() {
+                PluginHooks.grant(SettingsActivity.this, p);
+                toast("已开启 · 每次执行都会记审计");
+                recreate();
+            }
+        });
+        d.show();
+    }
+
     /** 卸载界面插件（原生 uiplug 或独立进程 rplug）。 */
     void confirmUninstallUiPub(final String id, String name, final boolean remote) {
         DossierDialog dn = DossierDialog.build(SettingsActivity.this,

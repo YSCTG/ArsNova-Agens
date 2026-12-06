@@ -83,6 +83,137 @@ public final class PluginHooks {
                 Audit.record(c, pluginId, "钩子异常", String.valueOf(t));
             }
         }
+        return anpHooks(c, event, payload);
+    }
+
+    // ---------------- .anp 插件（导入的生态插件） ----------------
+
+    /** 同意记录：键名 + 是否仍然有效（脚本 hash 变了就算过期）。 */
+    static final String CONSENT_PREFIX = "exec_ok_";
+
+    static org.json.JSONArray hashes(Plugin p) {
+        org.json.JSONArray out = new org.json.JSONArray();
+        org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
+        if (sc == null) return out;
+        for (int i = 0; i < sc.length(); i++) {
+            JSONObject o = sc.optJSONObject(i);
+            if (o != null) out.put(o.optString("sha256", ""));
+        }
+        return out;
+    }
+
+    /** 同意是否有效：存的 hash 集合必须和当前脚本完全一致。 */
+    static boolean consented(Context c, Plugin p) {
+        String raw = Prefs.get(c).getString(CONSENT_PREFIX + p.id, "");
+        if (raw == null || raw.isEmpty()) return false;
+        org.json.JSONArray now = hashes(p);
+        if (now.length() == 0) return false;
+        try {
+            org.json.JSONArray ok = new JSONObject(raw).optJSONArray("hashes");
+            if (ok == null || ok.length() != now.length()) return false;
+            for (int i = 0; i < now.length(); i++) {
+                boolean hit = false;
+                for (int k = 0; k < ok.length(); k++) if (now.optString(i).equals(ok.optString(k))) { hit = true; break; }
+                if (!hit) return false;
+            }
+            return true;
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    static void grant(Context c, Plugin p) {
+        try {
+            org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
+            JSONObject o = new JSONObject().put("at", System.currentTimeMillis()).put("hashes", hashes(p));
+            Prefs.get(c).edit().putString(CONSENT_PREFIX + p.id, o.toString()).apply();
+            Audit.record(c, p.id, "exec", "允许执行外部代码（" + (sc == null ? 0 : sc.length()) + " 个脚本，hash 已记录）");
+        } catch (Throwable ignored) {}
+    }
+
+    static void revoke(Context c, Plugin p) {
+        Prefs.get(c).edit().remove(CONSENT_PREFIX + p.id).apply();
+        Audit.record(c, p.id, "exec", "已关闭外部代码执行");
+    }
+
+    /** 跑 .anp 插件里 pre_tool 的脚本：只认已同意、且 match 命中的。 */
+    private static String anpHooks(Context c, String event, JSONObject payload) {
+        if (!"tool.before".equals(event)) return null;
+        String tool = payload.optString("tool", "");
+        for (Plugin p : Plugin.installed(c)) {
+            if (!"lab".equals(p.scope())) continue;
+            if (!Plugin.isOn(c, p.id)) continue;
+            if (!consented(c, p)) continue;
+            org.json.JSONArray hs = p.manifest.optJSONArray("hooks");
+            if (hs == null) continue;
+            for (int i = 0; i < hs.length(); i++) {
+                JSONObject h = hs.optJSONObject(i);
+                if (h == null || !"pre_tool".equals(h.optString("event", ""))) continue;
+                if (!matchTool(h.optString("match", "*"), tool)) continue;
+                String reason = runOne(c, p, h, tool, payload);
+                if (reason != null) return reason;
+            }
+        }
+        return null;
+    }
+
+    static boolean matchTool(String matcher, String tool) {
+        if (matcher == null || matcher.isEmpty() || "*".equals(matcher)) return true;
+        String m = matcher.toLowerCase(), t = (tool == null ? "" : tool.toLowerCase());
+        if (m.contains("|")) {
+            for (String one : m.split("\\|")) if (!one.trim().isEmpty() && t.contains(one.trim())) return true;
+            return false;
+        }
+        return t.contains(m);
+    }
+
+    /** 单条脚本：事件进 stdin，{allow,reason} 出 stdout；超时放行并记审计。 */
+    private static String runOne(Context c, Plugin p, JSONObject h, String tool, JSONObject payload) {
+        int timeout = h.optInt("timeoutMs", 5000);
+        if (timeout <= 0 || timeout > 30000) timeout = 5000;
+        try {
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", h.optString("command", "true"));
+            pb.directory(new File(Plugin.root(c), p.id));
+            File td = Tools.dir(c);
+            if (td.isDirectory()) {
+                pb.environment().put("PATH", new File(td, "bin").getAbsolutePath() + ":" + System.getenv("PATH"));
+                pb.environment().put("LD_LIBRARY_PATH", new File(td, "lib").getAbsolutePath());
+            }
+            final Process proc = pb.start();
+            OutputStream os = proc.getOutputStream();
+            JSONObject ev = new JSONObject(payload.toString()).put("plugin", p.id);
+            os.write((ev.toString() + "\n").getBytes("UTF-8"));
+            os.close();
+            final StringBuilder sb = new StringBuilder();
+            final BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), "UTF-8"));
+            Thread rd = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        String line;
+                        while ((line = br.readLine()) != null) { if (sb.length() < 4096) sb.append(line).append('\n'); }
+                    } catch (Throwable ignored) {}
+                }
+            });
+            rd.setDaemon(true);
+            rd.start();
+            if (!proc.waitFor(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                proc.destroyForcibly();
+                Audit.record(c, p.id, "钩子", tool + " 超时（放行）");
+                return null;
+            }
+            rd.join(300);
+            String out = sb.toString().trim();
+            if (out.isEmpty()) return null;
+            JSONObject o = new JSONObject(out.split("\n")[0]);
+            if (!o.optBoolean("allow", true)) {
+                String reason = o.optString("reason", "被插件钩子拦下");
+                Audit.record(c, p.id, "钩子", tool + " → 拒绝：" + reason);
+                return reason;
+            }
+            Audit.record(c, p.id, "钩子", tool + " → 放行");
+        } catch (Throwable t) {
+            Audit.record(c, p.id, "钩子", tool + " 异常（放行）：" + t);
+        }
         return null;
     }
 }

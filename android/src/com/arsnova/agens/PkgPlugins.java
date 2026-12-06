@@ -128,6 +128,44 @@ final class PkgPlugins {
                 }
             }
 
+            // 3.6) 外部脚本：原样执行，但必须先同意（同意带脚本 hash，升级后自动失效）
+            boolean anyScripts = false;
+            for (final Plugin sp : Plugin.installed(c)) {
+                final org.json.JSONArray sc = sp.manifest.optJSONArray("scripts");
+                if (sc == null || sc.length() == 0) continue;
+                anyScripts = true;
+                final boolean ok = PluginHooks.consented(c, sp);
+                String stored = Prefs.get(c).getString(PluginHooks.CONSENT_PREFIX + sp.id, "");
+                String state = ok ? "已开启 · 原样运行"
+                        : (stored.isEmpty() ? "关闭" : "**同意已失效**（插件升级过，脚本变了）");
+                org.json.JSONArray hk = sp.manifest.optJSONArray("hooks");
+                String sub = sc.length() + " 个脚本"
+                        + (hk == null || hk.length() == 0 ? "" : " · " + hk.length() + " 条钩子")
+                        + " · " + state;
+                r.divider();
+                android.view.View erow = r.toggle("执行外部代码 · " + sp.name,
+                        sub, ok,
+                        new CompoundButton.OnCheckedChangeListener() {
+                            @Override public void onCheckedChanged(CompoundButton btn, boolean on) {
+                                if (on) a.confirmExecPub(sp, btn);
+                                else { PluginHooks.revoke(c, sp); a.toastPub("已关闭外部代码执行"); }
+                            }
+                        });
+            }
+            if (anyScripts) {
+                r.divider();
+                r.row("全部关闭外部执行", "把已同意的插件统统收回（可撤销是底线）",
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                for (Plugin sp : Plugin.installed(c)) {
+                                    if (PluginHooks.consented(c, sp)) PluginHooks.revoke(c, sp);
+                                }
+                                a.toastPub("已全部关闭");
+                                a.recreate();
+                            }
+                        });
+            }
+
             // 3.5) 界面插件（原生 uiplug / 独立进程 rplug）：点按删除
             for (final String[] u : UiPlugins.installed(c)) {
                 r.divider();

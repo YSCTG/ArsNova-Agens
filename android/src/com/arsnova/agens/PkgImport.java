@@ -95,6 +95,14 @@ public final class PkgImport {
                     sb.append("\nMCP 服务器 ").append(f.mcp.size()).append(" 个：\n");
                     for (String[] m : f.mcp) sb.append("  · ").append(m[0]).append("（").append(m[1]).append("）\n");
                 }
+                if (f.hooks.size() > 0) {
+                    sb.append("\n钩子 ").append(f.hooks.size()).append(" 条（同意后才会执行）：\n");
+                    for (JSONObject h : f.hooks) {
+                        sb.append("  · ").append(h.optString("event")).append(" · match=")
+                          .append(h.optString("match")).append(" → ")
+                          .append(h.optString("command")).append("\n");
+                    }
+                }
                 if (f.scripts.size() > 0) {
                     sb.append("\n发现可执行脚本 ").append(f.scripts.size()).append(" 个（**只登记，不执行**）：\n");
                     for (String s : f.scripts) sb.append("  · ").append(s).append("\n");
@@ -114,8 +122,17 @@ public final class PkgImport {
                         .put("tools", new JSONArray());
                 JSONArray sk = new JSONArray();
                 for (JSONObject s : f.skills) sk.put(s);
-                if (f.scripts.size() > 0) {
-                    m.put("scripts_skipped", new JSONArray(f.scripts));
+                if (f.scriptHashes.size() > 0) {
+                    JSONArray sc = new JSONArray();
+                    for (String[] sh : f.scriptHashes) {
+                        sc.put(new JSONObject().put("path", sh[0]).put("sha256", sh[1]).put("exec", false));
+                    }
+                    m.put("scripts", sc);
+                }
+                if (f.hooks.size() > 0) {
+                    JSONArray hk = new JSONArray();
+                    for (JSONObject h : f.hooks) hk.put(h);
+                    m.put("hooks", hk);
                 }
                 m.put("skills", sk);
                 File target = new File(Plugin.root(ctx.app()), id + "/manifest.json");
@@ -152,6 +169,69 @@ public final class PkgImport {
         final List<JSONObject> skills = new ArrayList<>();
         final List<String[]> mcp = new ArrayList<>();     // {名字, url|command, 值}
         final List<String> scripts = new ArrayList<>();
+        /** 钩子定义：{event, match, command, timeoutMs} */
+        final List<JSONObject> hooks = new ArrayList<>();
+        /** 脚本指纹：{相对路径, sha256} */
+        final List<String[]> scriptHashes = new ArrayList<>();
+    }
+
+    /** Claude Code 的事件名 → 本机的统一事件。认不出的返回 null（不导入）。 */
+    static String mapEvent(String name) {
+        if (name == null) return null;
+        String n = name.toLowerCase();
+        if (n.startsWith("pretooluse")) return "pre_tool";
+        if (n.startsWith("posttooluse")) return "post_tool";
+        if (n.startsWith("userpromptsubmit")) return "prompt";
+        if (n.startsWith("sessionstart")) return "session_start";
+        if (n.startsWith("stop")) return "stop";
+        return null;
+    }
+
+    static void addHook(Found f, String event, String matcher, String command, int timeoutMs) {
+        if (command == null || command.trim().isEmpty()) return;
+        try {
+            f.hooks.add(new JSONObject().put("event", event)
+                    .put("match", matcher == null || matcher.isEmpty() ? "*" : matcher)
+                    .put("command", command.trim())
+                    .put("timeoutMs", timeoutMs > 0 ? timeoutMs : 5000));
+        } catch (Throwable ignored) {}
+    }
+
+    /** 收集脚本文件（相对路径），用来算指纹。 */
+    static List<String> collectScriptFiles(File root) {
+        List<String> out = new ArrayList<>();
+        collectInto(root, root, out);
+        return out;
+    }
+
+    static void collectInto(File root, File dir, List<String> out) {
+        File[] fs = dir.listFiles();
+        if (fs == null) return;
+        for (File f : fs) {
+            String n = f.getName();
+            if (f.isDirectory()) {
+                if ("node_modules".equals(n) || ".git".equals(n)) continue;
+                collectInto(root, f, out);
+                continue;
+            }
+            String l = n.toLowerCase();
+            if (!(l.endsWith(".js") || l.endsWith(".mjs") || l.endsWith(".cjs")
+                    || l.endsWith(".ts") || l.endsWith(".py") || l.endsWith(".sh"))) continue;
+            String rel = f.getAbsolutePath().substring(root.getAbsolutePath().length() + 1);
+            out.add(rel.replace('\\', '/'));
+        }
+    }
+
+    static String sha256(File f) throws Exception {
+        java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+        InputStream in = new FileInputStream(f);
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) md.update(b, 0, n);
+        in.close();
+        StringBuilder sb = new StringBuilder();
+        for (byte x : md.digest()) sb.append(String.format("%02x", x));
+        return sb.toString();
     }
 
     static Found scan(File dir) {
@@ -216,8 +296,48 @@ public final class PkgImport {
             } catch (Throwable ignored) {}
         }
 
-        // 6) 只登记、不执行：hooks 与脚本
+        // 6) 钩子定义：Claude Code 的 hooks.json → 统一事件
+        File hj = new File(dir, "hooks/hooks.json");
+        if (!hj.isFile()) hj = new File(dir, ".claude-plugin/hooks/hooks.json");
+        if (!hj.isFile()) hj = new File(dir, "hooks.json");
+        if (hj.isFile()) {
+            try {
+                JSONObject o = new JSONObject(read(hj));
+                JSONObject hs = o.optJSONObject("hooks");
+                if (hs == null) hs = o;
+                java.util.Iterator<String> it = hs.keys();
+                while (it.hasNext()) {
+                    String raw = it.next();
+                    String event = mapEvent(raw);
+                    JSONArray items = hs.optJSONArray(raw);
+                    if (event == null || items == null) continue;
+                    for (int i = 0; i < items.length(); i++) {
+                        JSONObject h = items.optJSONObject(i);
+                        if (h == null) continue;
+                        String matcher = h.optString("matcher", "*");
+                        JSONArray inner = h.optJSONArray("hooks");
+                        if (inner != null) {
+                            for (int k = 0; k < inner.length(); k++) {
+                                JSONObject c = inner.optJSONObject(k);
+                                if (c == null) continue;
+                                addHook(f, event, matcher, c.optString("command", ""), c.optInt("timeout", 5000));
+                            }
+                        } else {
+                            addHook(f, event, matcher, h.optString("command", ""), h.optInt("timeout", 5000));
+                        }
+                    }
+                }
+            } catch (Throwable ignored) {}
+        }
+
+        // 7) 只登记、不执行：收集脚本并算指纹
         f.scripts.addAll(collectScripts(dir));
+        for (String rel : collectScriptFiles(dir)) {
+            try {
+                File sf = new File(dir, rel);
+                f.scriptHashes.add(new String[]{rel, sha256(sf)});
+            } catch (Throwable ignored) {}
+        }
 
         return f;
     }
