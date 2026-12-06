@@ -1271,6 +1271,24 @@ public class SettingsActivity extends Activity {
         dn.show();
     }
     int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
+    /** 卸载界面插件（原生 uiplug 或独立进程 rplug）。 */
+    void confirmUninstallUiPub(final String id, String name, final boolean remote) {
+        DossierDialog dn = DossierDialog.build(SettingsActivity.this,
+                "卸载 " + name + " ?", "UNINSTALL",
+                msgBody("界面插件的代码会从应用目录里删掉，侧栏那一行也会消失。"),
+                "取消", "卸载");
+        dn.onNegative(null);
+        dn.onPositive(new Runnable() {
+            @Override public void run() {
+                if (remote) RemoteUi.uninstall(SettingsActivity.this, id);
+                else UiPlugins.uninstall(SettingsActivity.this, id);
+                toast("已卸载");
+                recreate();
+            }
+        });
+        dn.show();
+    }
+
     void confirmUninstallDshpPub(final Plugin p) {
         DossierDialog dl = DossierDialog.build(SettingsActivity.this,
                 "卸载 " + p.name + " ?", "UNINSTALL",

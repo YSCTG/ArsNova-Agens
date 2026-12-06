@@ -43,7 +43,7 @@ final class PkgPlugins {
             }
             for (int i = 0; i < shown.size(); i++) {
                 final Kernel.Pkg pk = shown.get(i);
-                r.toggle(pk.label, pk.hint == null ? pk.name : pk.hint, Kernel.isOn(c, pk),
+                View krow = r.toggle(pk.label, pk.hint == null ? pk.name : pk.hint, Kernel.isOn(c, pk),
                         new CompoundButton.OnCheckedChangeListener() {
                             @Override public void onCheckedChanged(CompoundButton b, boolean on) {
                                 Kernel.setOn(c, pk.id, on);
@@ -51,6 +51,18 @@ final class PkgPlugins {
                                 a.toastPub(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
                             }
                         });
+                // 插件也注册成内核包了，所以长按卸载要挂在这一行上；以前那段是死代码。
+                if (krow != null && pk.id.startsWith("anp:")) {
+                    final String pid = pk.id.substring(4);
+                    krow.setOnLongClickListener(new View.OnLongClickListener() {
+                        @Override public boolean onLongClick(View v) {
+                            for (Plugin pl : Plugin.installed(c)) {
+                                if (pl.id.equals(pid)) { a.confirmUninstallDshpPub(pl); return true; }
+                            }
+                            return false;
+                        }
+                    });
+                }
             }
 
             // 2) 市场装的插件：开关启停，点开配置，长按卸载
@@ -114,6 +126,22 @@ final class PkgPlugins {
                         });
                     }
                 }
+            }
+
+            // 3.5) 界面插件（原生 uiplug / 独立进程 rplug）：点按删除
+            for (final String[] u : UiPlugins.installed(c)) {
+                r.divider();
+                r.row("✕ 删除 · " + u[1], "界面插件 · " + u[0] + "（点按卸载）",
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { a.confirmUninstallUiPub(u[0], u[1], false); }
+                        });
+            }
+            for (final String[] u : RemoteUi.list(c)) {
+                r.divider();
+                r.row("✕ 删除 · " + u[1], "隔离进程插件 · " + u[0] + "（点按卸载）",
+                        new View.OnClickListener() {
+                            @Override public void onClick(View v) { a.confirmUninstallUiPub(u[0], u[1], true); }
+                        });
             }
 
             // 4) 重载与示例

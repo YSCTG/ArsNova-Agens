@@ -37,6 +37,44 @@ public final class UiPlugins {
 
     private UiPlugins() {}
 
+    /** 用户删过示例就记住，下次启动别再装回来（删了又长出来，谁都会以为删除坏了）。 */
+    static final String SAMPLE_ID = "com.example.uiplug";
+    static final String GONE_KEY = "uiplug_sample_gone";
+
+    /** 已安装的界面插件清单：只看目录读 plugin.json，不加载 dex，没有副作用。 */
+    static List<String[]> installed(Context c) {
+        List<String[]> out = new ArrayList<>();
+        File[] dirs = root(c).listFiles();
+        if (dirs == null) return out;
+        for (File d : dirs) {
+            File mf = new File(d, "plugin.json");
+            if (!mf.isFile()) continue;
+            try {
+                org.json.JSONObject m = new org.json.JSONObject(Plugin.readText(mf));
+                out.add(new String[]{m.optString("id", d.getName()),
+                        m.optString("title", m.optString("id", d.getName()))});
+            } catch (Throwable ignored) {}
+        }
+        return out;
+    }
+
+    /** 卸载：删目录；删的是示例就置标记，之后不再自动安装。 */
+    public static void uninstall(Context c, String id) {
+        wipe(new File(root(c), id));
+        if (SAMPLE_ID.equals(id)) {
+            Prefs.get(c).edit().putBoolean(GONE_KEY, true).apply();
+        }
+    }
+
+    static void wipe(File f) {
+        try {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) wipe(k);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        } catch (Throwable ignored) {}
+    }
+
     /** 一个已加载的插件。 */
     static final class Loaded {
         final String id, title, subtitle;
@@ -133,6 +171,7 @@ public final class UiPlugins {
 
     /** 首次运行时把内置的示例插件解到私有目录：让"能装界面插件"这件事可以立刻看到。 */
     static void installSample(Context c) {
+        if (Prefs.get(c).getBoolean(GONE_KEY, false)) return;   // 用户删过，别再装回来
         try {
             File dir = new File(root(c), "com.example.uiplug");
             File dex = new File(dir, "classes.dex");

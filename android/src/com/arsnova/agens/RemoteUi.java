@@ -49,8 +49,29 @@ final class RemoteUi {
         return out;
     }
 
+    static final String SAMPLE_ID = "com.example.rplug";
+    static final String GONE_KEY = "rplug_sample_gone";
+
+    /** 卸载：删目录；删的是示例就置标记，之后不再自动安装。 */
+    public static void uninstall(Context c, String id) {
+        wipe(new File(root(c), id));
+        if (SAMPLE_ID.equals(id)) {
+            Prefs.get(c).edit().putBoolean(GONE_KEY, true).apply();
+        }
+    }
+
+    static void wipe(File f) {
+        try {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) wipe(k);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        } catch (Throwable ignored) {}
+    }
+
     /** 首启解出隔离示例插件，让"独立进程的界面"也能立刻看到。 */
     static void installSample(Context c) {
+        if (Prefs.get(c).getBoolean(GONE_KEY, false)) return;   // 用户删过，别再装回来
         try {
             File dir = new File(root(c), "com.example.rplug");
             //noinspection ResultOfMethodCallIgnored
