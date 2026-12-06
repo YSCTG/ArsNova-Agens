@@ -246,3 +246,29 @@ probe fs_list/sh/app_list/ui_dump/team_list/dev_info/dshp_lint/office_read/todo 
 ```
 
 探针说明：注册成功不等于执行成功，所以每个包都真跑了一个工具。
+
+---
+
+## 接别的模型（96.0）
+
+`llm` 服务本来就只有一个很小的方法集（`complete / cancel / model / effort / contextLimit`），
+换服务商原本要换实现类。实际做下来更简单：**协议相同，只换地址和模型**。
+
+设置页「07 模型服务」提供预设：
+
+```
+DeepSeek（官方） / OpenAI / Kimi / 通义千问（兼容模式） / 智谱 GLM / 硅基流动 / 本地 Ollama / 自定义
+```
+
+两个要点：
+
+1. **地址**：`base_url` 决定打到哪家，`/chat/completions` 是 OpenAI 的通用路径。
+2. **专有字段**：本客户端默认会发 `thinking` / `reasoning_effort` / `stream_options`，
+   只有 DeepSeek 认。`LlmCfg.extras()` 按服务商决定发不发——别家一律不发，兼容性优先。
+
+真机验证（假服务 + adb reverse）：
+
+```
+llm alt   -> 回包「你好，来自假服务」(finish=stop)
+假服务收到: path=/v1/chat/completions model=gpt-4o-mini stream=true thinking=false auth=yes
+```
