@@ -50,7 +50,7 @@ public class ScheduleRunService extends Service {
 
         String model = p.getString("model", "deepseek-flash");
         String baseUrl = p.getString("base_url", "https://api.deepseek.com");
-        Mode mode = Mode.byId(p.getString("mode", "standard"));
+        Mode mode = Mode.byId(p.getString("mode", "cordis"));
 
         Session s = Session.create(this);
         s.title = "定时 · " + task.name;

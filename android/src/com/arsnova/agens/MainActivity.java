@@ -3562,7 +3562,7 @@ Runtime rt = Runtime.getRuntime();
         } catch (Throwable ignored) {}
         agent = null;
         // 设置页可能改过模式：新会话要用新的（模式在会话内冻结，只在这里重读）
-        mode = Mode.byId(prefs.getString("mode", "standard"));
+        mode = Mode.byId(prefs.getString("mode", "cordis"));
         running = false;
         setSendState(false);
         assistantView = null;
@@ -4658,7 +4658,7 @@ Runtime rt = Runtime.getRuntime();
     // ---------------- 会话 / 模式 / 工作区 ----------------
 
     private void initSession() {
-        mode = Mode.byId(prefs.getString("mode", "standard"));
+        mode = Mode.byId(prefs.getString("mode", "cordis"));
         String sid = prefs.getString("session_id", "");
         if (!sid.isEmpty()) {
             for (Session s : Session.list(this)) {

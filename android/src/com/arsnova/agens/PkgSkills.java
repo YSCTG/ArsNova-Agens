@@ -21,7 +21,7 @@ final class PkgSkills {
         p.config.add(new Kernel.Conf("active", "string",
                 "常驻目录里的技能 id（逗号分隔；留空 = 内置默认）",
                 "ds-plan-loop,ds-verify-loop,ds-review-loop,ds-unstick,ds-lessons,"
-                        + "ds-jury,ds-tdd,ds-swarm,office-weekly,office-retro,office-proposal"));
+                        + "ds-jury,ds-tdd,ds-swarm,office-weekly,office-retro,office-proposal,anp-plugin"));
         p.services.add(new Kernel.Service("skills", new Impl(c)));
         Kernel.register(p);
     }

@@ -53,7 +53,7 @@ public final class Skill {
             java.util.Arrays.asList(
                     "ds-plan-loop", "ds-verify-loop", "ds-review-loop",
                     "ds-unstick", "ds-lessons", "ds-jury", "ds-tdd", "ds-swarm",
-                    "office-weekly", "office-retro", "office-proposal"));
+                    "office-weekly", "office-retro", "office-proposal", "anp-plugin"));
 
     private Skill() {}
 
