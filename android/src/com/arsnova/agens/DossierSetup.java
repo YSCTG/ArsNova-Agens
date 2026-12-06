@@ -56,10 +56,10 @@ final class DossierSetup {
         root.setBackgroundColor(PAPER);
         root.setPadding(dp(c, 24), dp(c, 26), dp(c, 24), dp(c, 18));
 
-        TextView b1 = text(c, "DEEPSEEK", 15, INK, false);
+        TextView b1 = text(c, "ARSNOVA", 15, INK, false);
         b1.setTypeface(Typeface.DEFAULT_BOLD);
         b1.setIncludeFontPadding(false);
-        TextView b2 = text(c, "SYNTHESIZE INTELLIGENCE", 7.5f, INK, false);
+        TextView b2 = text(c, "EVERYTHING IS A PLUGIN", 7.5f, INK, false);
         b2.setTypeface(Typeface.DEFAULT_BOLD);
         b2.setIncludeFontPadding(false);
         TextView b3 = text(c, "AGENS", 14, INK, false);
@@ -224,10 +224,10 @@ final class DossierSetup {
         left.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.MATCH_PARENT, 34f));
 
-        TextView b1 = text(c, "DEEPSEEK", 20, INK, false);
+        TextView b1 = text(c, "ARSNOVA", 20, INK, false);
         b1.setTypeface(Typeface.DEFAULT_BOLD);
         b1.setIncludeFontPadding(false);
-        TextView b2 = text(c, "SYNTHESIZE INTELLIGENCE", 9.5f, INK, false);
+        TextView b2 = text(c, "EVERYTHING IS A PLUGIN", 9.5f, INK, false);
         b2.setTypeface(Typeface.DEFAULT_BOLD);
         b2.setIncludeFontPadding(false);
         b2.setPadding(0, dp(c, 2), 0, 0);
