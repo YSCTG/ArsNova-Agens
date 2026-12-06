@@ -221,14 +221,31 @@ public final class PkgAgent {
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
-                    new String[]{"task", "model"}, new String[]{"string", "string"},
-                    new String[]{"交给子代理的任务（要写清目标与验收）", "模型，留空用默认"}),
+                    new String[]{"task", "preset", "model"}, new String[]{"string", "string", "string"},
+                    new String[]{"交给子代理的任务（要写清目标与验收）",
+                            "可选：用哪个子代理预设（导入插件里的 agents/*.md，名字见技能目录 agent.*）",
+                            "模型，留空用默认"}),
                     new String[]{"task"});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) {
             String task = a.optString("task", "").trim();
             if (task.isEmpty()) return "错误：task 不能为空";
-            ctx.onTool("subagent", task.length() > 24 ? task.substring(0, 24) + "…" : task);
+
+            // 子代理预设：agents/*.md 导入后会变成 agent.<名字> 技能，
+            // 这里把那段正文当"角色与流程"塞进任务，等价于给子代理一份系统提示。
+            String preset = a.optString("preset", "").trim();
+            if (!preset.isEmpty()) {
+                try {
+                    for (Skill.S sk : Skill.enabled(ctx.app())) {
+                        String id = sk.id == null ? "" : sk.id;
+                        if (!id.equalsIgnoreCase(preset) && !id.equalsIgnoreCase("agent." + preset)) continue;
+                        task = "【角色与流程】\n" + sk.body + "\n\n【任务】\n" + task;
+                        break;
+                    }
+                } catch (Throwable ignored) {}
+            }
+            ctx.onTool("subagent", (preset.isEmpty() ? "" : preset + " · ")
+                    + (task.length() > 24 ? task.substring(0, 24) + "…" : task));
             return ctx.agent().spawn(task, a.optString("model", ""));
         }
     }
