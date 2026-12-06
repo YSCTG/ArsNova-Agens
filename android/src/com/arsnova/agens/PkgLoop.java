@@ -8,11 +8,13 @@ import android.content.Context;
  * 循环本体留在 Agent，但"跑几轮、断流重试几次"这些决定交给这个包。
  * 关掉它，Agent 用代码里的保守默认值——不是不能用，是回到默认行为。
  */
-final class PkgLoop {
+public final class PkgLoop {
 
     private PkgLoop() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("loop", "循环策略");
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;

@@ -13,11 +13,13 @@ import java.io.File;
  * 实现就是 `Session` 那套（JSONL + 索引文件），这里只是把它包成服务。
  * 将来要换存储（sqlite、加密、云同步）时，换一个 `Store` 实现 + 换这个包就行。
  */
-final class PkgStore {
+public final class PkgStore {
 
     private PkgStore() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("store", "会话存储");
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;

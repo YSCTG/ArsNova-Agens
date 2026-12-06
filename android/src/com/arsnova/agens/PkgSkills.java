@@ -8,11 +8,13 @@ import android.content.Context;
  * 技能是数据（Markdown + 清单），不是工具；它的能力形态是"能查、能读"。
  * 包化之后，技能目录与正文的取用都走服务，与文件/技能开关解耦。
  */
-final class PkgSkills {
+public final class PkgSkills {
 
     private PkgSkills() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("skills", "技能");
         p.version = "1.1";
         p.kind = Kernel.Pkg.KIND_SERVICE;

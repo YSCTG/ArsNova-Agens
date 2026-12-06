@@ -79,11 +79,13 @@ final class Pkgs {
      * 启动路径与自检路径都调用这一个方法——之前自检绕过去了，导致工具全丢。
      */
     public static void loadDex(android.content.Context c) {
+        Kernel.attach(c);
         Object[][] dexPkgs = {
                 {"core", "PkgCore"}, {"fs", "PkgFs"}, {"shell", "PkgShell"}, {"web", "PkgWeb"},
                 {"media", "PkgMedia"}, {"office", "PkgOffice"}, {"app", "PkgApp"}, {"ui", "PkgUi"},
                 {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"},
-                {"lab", "PkgLab"}, {"mcp", "PkgMcp"}
+                {"lab", "PkgLab"}, {"mcp", "PkgMcp"},
+                {"store", "PkgStore"}, {"skills", "PkgSkills"}, {"loop", "PkgLoop"}
         };
         for (Object[] it : dexPkgs) {
             String id = (String) it[0];
@@ -102,9 +104,6 @@ final class Pkgs {
         }
         // 服务与界面包：和启动路径共用同一个入口，避免"两条路径不一致"
         PkgAppearance.install(c);
-        PkgStore.install(c);
-        PkgSkills.install(c);
-        PkgLoop.install(c);
         PkgEnv.install(c);
         PkgAbout.install(c);
         PkgMode.install(c);
@@ -112,6 +111,12 @@ final class Pkgs {
         PkgPlugins.install(c);
         labelBuiltins();
         labelBuiltins();
+    }
+
+    /** 服务包按需装载：Agent 构造时可能早于启动路径，这里兜一下。 */
+    static void ensure(android.content.Context c, String id, String cls) {
+        if (Kernel.pkg(id) != null) return;
+        PkgDex.loadOptional(c, "pkgdex/" + id + ".dex", id, "com.arsnova.agens." + cls);
     }
 
     public static void labelBuiltins() {

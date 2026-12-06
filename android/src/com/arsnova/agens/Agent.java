@@ -196,9 +196,9 @@ public final class Agent {
                 LlmCfg.effortField(ctx), LlmCfg.canDisableThinking(LlmCfg.providerId(ctx)));
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
         PkgLlm.install(ctx, this.client);
-        PkgStore.install(ctx);
-        PkgLoop.install(ctx);
-        PkgSkills.install(ctx);
+        Pkgs.ensure(ctx, "store", "PkgStore");
+        Pkgs.ensure(ctx, "loop", "PkgLoop");
+        Pkgs.ensure(ctx, "skills", "PkgSkills");
         PkgAppearance.install(ctx);
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
         Object lp = Kernel.service(ctx, "loop");

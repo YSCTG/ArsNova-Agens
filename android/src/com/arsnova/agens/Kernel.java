@@ -315,6 +315,15 @@ public final class Kernel {
         return new ArrayList<>(REGISTRY.values());
     }
 
+    /** 全局 Application Context：dex 包拿不到宿主构造时的 Context，只能从这里取。 */
+    private static Context APP;
+
+    public static void attach(Context c) {
+        if (c != null) APP = c.getApplicationContext();
+    }
+
+    public static Context app() { return APP; }
+
     public static synchronized Pkg pkg(String id) {
         return REGISTRY.get(id);
     }
