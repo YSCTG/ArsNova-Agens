@@ -65,6 +65,7 @@ public class SetupActivity extends Activity {
             setContentView(buildDossier());
             return;
         }
+        hideSystemBars();   // 和启动动画一致：这一屏也不要顶栏
         getWindow().setStatusBarColor(col(R.color.bg_base));
         getWindow().setNavigationBarColor(col(R.color.bg_base));
 
@@ -253,6 +254,26 @@ public class SetupActivity extends Activity {
         } catch (Throwable t) {
             return "err";
         }
+    }
+
+    /** 全屏沉浸：隐藏状态栏（与启动动画的观感统一）。 */
+    private void hideSystemBars() {
+        try {
+            android.view.Window w = getWindow();
+            w.setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                    android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                w.setDecorFitsSystemWindows(false);
+                android.view.WindowInsetsController c = w.getInsetsController();
+                if (c != null) {
+                    c.hide(android.view.WindowInsets.Type.statusBars());
+                }
+            } else {
+                w.getDecorView().setSystemUiVisibility(
+                        android.view.View.SYSTEM_UI_FLAG_FULLSCREEN
+                                | android.view.View.SYSTEM_UI_FLAG_LAYOUT_STABLE);
+            }
+        } catch (Throwable ignored) {}
     }
 
     @Override

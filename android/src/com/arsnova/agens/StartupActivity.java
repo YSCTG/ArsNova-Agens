@@ -444,6 +444,8 @@ public class StartupActivity extends Activity {
 
     /** 把 assets/startup_audio.txt 里的 base64 音频拼成一次 JS 注入。 */
     private String audioJs() {
+        // 声音已关闭：不注入 __AN_AUDIO__，动画里的语音/音效就不会播
+        if (true) return "";
         StringBuilder sb = new StringBuilder("window.__AN_AUDIO__={");
         try {
             java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
