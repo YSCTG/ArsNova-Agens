@@ -50,7 +50,8 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        dossier = false;   // 旧的档案板样式已废弃，只留新版列表
+        dossier = (this instanceof DossierActivity)
+                || (getIntent() != null && getIntent().getBooleanExtra("dossier", false));
         if (dossier) {
             // 档案板：横屏一屏放完，不滚动
             try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); }
