@@ -82,7 +82,8 @@ final class Pkgs {
         Object[][] dexPkgs = {
                 {"core", "PkgCore"}, {"fs", "PkgFs"}, {"shell", "PkgShell"}, {"web", "PkgWeb"},
                 {"media", "PkgMedia"}, {"office", "PkgOffice"}, {"app", "PkgApp"}, {"ui", "PkgUi"},
-                {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"}
+                {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"},
+                {"lab", "PkgLab"}, {"mcp", "PkgMcp"}
         };
         for (Object[] it : dexPkgs) {
             String id = (String) it[0];
@@ -105,10 +106,8 @@ final class Pkgs {
         PkgSkills.install(c);
         PkgLoop.install(c);
         PkgEnv.install(c);
-        PkgMcp.installSection(c);
         PkgAbout.install(c);
         PkgMode.install(c);
-        PkgLab.install(c);
         PkgChat.install(c);
         PkgPlugins.install(c);
         labelBuiltins();

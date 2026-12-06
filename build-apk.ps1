@@ -137,7 +137,9 @@ $optPkgs = @(
     @{ Name = "PkgAgent";    Dex = "agent" },
     @{ Name = "PkgTeam";     Dex = "team" },
     @{ Name = "PkgDev";      Dex = "dev" },
-    @{ Name = "PkgAuthor";   Dex = "author" }
+    @{ Name = "PkgAuthor";   Dex = "author" },
+    @{ Name = "PkgLab";      Dex = "lab" },
+    @{ Name = "PkgMcp";      Dex = "mcp" }
 )
 foreach ($pk in $optPkgs) {
     $optSrc = Join-Path $Out ("optpkg_" + $pk.Dex)

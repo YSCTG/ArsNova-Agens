@@ -25,6 +25,26 @@ final class PkgDex {
 
     private PkgDex() {}
 
+    /** 已装载的包类：宿主要回调 dex 包里的静态方法时用（不能直接 new/引用）。 */
+    private static final java.util.Map<String, Class<?>> LOADED = new java.util.HashMap<>();
+
+    /** 调一个已装载 dex 包的静态方法；包没装载或签名对不上就返回 null。 */
+    public static Object call(String cls, String method, Object... args) {
+        Class<?> k = LOADED.get(cls);
+        if (k == null) return null;
+        try {
+            for (Method m : k.getDeclaredMethods()) {
+                if (!m.getName().equals(method)) continue;
+                if (m.getParameterTypes().length != args.length) continue;
+                m.setAccessible(true);
+                return m.invoke(null, args);
+            }
+        } catch (Throwable e) {
+            trace("回调失败 " + cls + "." + method + "：" + e);
+        }
+        return null;
+    }
+
     /** 落盘打点：上次装载静默失败就是没日志可看。 */
     static void trace(String line) {
         try (java.io.FileOutputStream fo =
@@ -64,6 +84,7 @@ final class PkgDex {
             Class<?> k = Class.forName(cls, true, loader);
             Method m = k.getMethod("install");
             m.invoke(null);
+            LOADED.put(cls, k);
             trace("装载成功 " + pkgId + "（" + cls + "）");
             return true;
         } catch (Throwable e) {

@@ -13,15 +13,18 @@ import org.json.JSONObject;
  *
  * 和桌面版一致：`mcp-client` 在那里也是一个插件。
  */
-final class PkgMcp {
+public final class PkgMcp {
 
     private PkgMcp() {}
 
     /** 把所有启用的 MCP 服务器注册成包。连不上的服务器自动没有工具（失败即关闭）。 */
     /** 设置页「MCP」这一节：服务器列表 + 添加入口，全部由包描述。 */
-    static void installSection(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("mcp", "MCP");
         p.version = "1.0";
+        p.label = "MCP";
+        p.hint = "外部工具服务器（HTTP / stdio）";
         p.sections.add(new McpSection());
         Kernel.register(p);
     }
@@ -53,7 +56,8 @@ final class PkgMcp {
         }
     }
 
-    static void registerAll(Context c) {
+    /** 宿主通过 PkgDex.call 调它（这个类在 dex 里，宿主不能直接引用）。 */
+    public static void registerAll(Context c) {
         for (Mcp.Server s : Mcp.all(c)) {
             if (!s.enabled) continue;
             try {

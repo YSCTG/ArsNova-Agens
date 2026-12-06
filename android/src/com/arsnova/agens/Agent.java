@@ -1744,7 +1744,7 @@ public final class Agent {
     /** 把 MCP server 的工具映射进清单。连不上就跳过（失败即关闭）。 */
     /** 把 MCP 服务器注册成能力包（工具清单、开关、闸门全部交给内核）。 */
     private void buildMcpTools() {
-        PkgMcp.registerAll(ctx);
+        PkgDex.call("com.arsnova.agens.PkgMcp", "registerAll", ctx);
     }
     // ---------------- 智能体团队 / 开发者工具 ----------------
 

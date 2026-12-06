@@ -20,13 +20,19 @@ import org.json.JSONObject;
  *
  * 另外两个工具是"先搜再写"的入口：能买到/装到就不自己造。
  */
-final class PkgLab {
+public final class PkgLab {
 
     private PkgLab() {}
 
-    static void install(Context c) {
+    /**
+     * 独立 dex 包的入口：内核用反射调用，必须 public + 无参。
+     * 有工具的包必须做成真插件（可开关、可单独装载），而不是编译在宿主里。
+     */
+    public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("lab", "自迭代插件");
         p.version = "1.1";
+        p.label = "自迭代插件";
+        p.hint = "找现成实现 / 装市场条目（自迭代模式用）";
         p.tools.add(new FindTool());
         p.tools.add(new InstallTool());
         p.sections.add(new LabSection());
