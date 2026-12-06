@@ -17,11 +17,13 @@ import java.util.List;
  *
  * 顺序是 20——排在「模式」(10) 之后、「Python 索引」(30) 之前，和原来的版面一致。
  */
-final class PkgPlugins {
+public final class PkgPlugins {
 
     private PkgPlugins() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("pluginsui", "插件管理界面");
         p.version = "1.0";
         p.sections.add(new PluginsSection());

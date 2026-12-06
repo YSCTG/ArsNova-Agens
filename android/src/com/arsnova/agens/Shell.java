@@ -148,7 +148,7 @@ public final class Shell {
     }
 
     /** 仅供调试：把 writer 的字节塞进进程（P0 未使用）。 */
-    static void write(OutputStream os, String s) throws Exception {
+    public static void write(OutputStream os, String s) throws Exception {
         os.write(s.getBytes(StandardCharsets.UTF_8));
         os.flush();
     }

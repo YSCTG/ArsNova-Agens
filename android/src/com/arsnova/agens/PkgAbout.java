@@ -17,11 +17,13 @@ import java.util.Map;
  *
  * 两个"表单"用的是契约里的 form()：包只给字段与保存动作，编辑界面由宿主弹。
  */
-final class PkgAbout {
+public final class PkgAbout {
 
     private PkgAbout() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("about", "关于");
         p.version = "1.0";
         p.sections.add(new AboutSection());

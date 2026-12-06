@@ -23,7 +23,7 @@ public final class Shots {
     private Shots() {}
 
     /** 保存截图用的目录（应用私有缓存，不进相册）。 */
-    static File dir(Context c) {
+    public static File dir(Context c) {
         File d = new File(c.getCacheDir(), "shots");
         //noinspection ResultOfMethodCallIgnored
         d.mkdirs();
@@ -35,12 +35,12 @@ public final class Shots {
     }
 
     /** 这个路径是不是我们自己的临时截图（决定要不要用完即删）。 */
-    static boolean isShot(Context c, String path) {
+    public static boolean isShot(Context c, String path) {
         if (path == null) return false;
         return path.startsWith(dir(c).getAbsolutePath() + "/");
     }
 
-    static void delete(String path) {
+    public static void delete(String path) {
         if (path == null) return;
         //noinspection ResultOfMethodCallIgnored
         new File(path).delete();
@@ -64,7 +64,7 @@ public final class Shots {
      * 这一步解决的是"已经进了相册的那些图"：光删文件不够，
      * 媒体库还有索引记录，需要再扫一次路径才会移除。
      */
-    static int purgeLegacy(Context c, File workspace) {
+    public static int purgeLegacy(Context c, File workspace) {
         File uploads = new File(workspace, "uploads");
         File[] files = uploads.listFiles();
         if (files == null) return 0;

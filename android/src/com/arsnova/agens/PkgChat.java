@@ -20,11 +20,11 @@ import android.widget.TextView;
  * 助手气泡与输入条还在宿主：它们和流式回调、发送按钮状态绑得紧，
  * 拆出来需要先定义回调契约，属于下一层的事，不做在这里。
  */
-final class PkgChat {
+public final class PkgChat {
 
     private PkgChat() {}
 
-    static void install(Context c) {
+    public static void install(Context c) {
         Kernel.Pkg p = new Kernel.Pkg("chat", "聊天外观");
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
@@ -33,7 +33,7 @@ final class PkgChat {
     }
 
     /** 取聊天外观；包关掉时用内置默认，界面不会崩。 */
-    static ChatUi of(Context c) {
+    public static ChatUi of(Context c) {
         Object s = Kernel.service(c, "chat");
         return s instanceof ChatUi ? (ChatUi) s : new Impl();
     }

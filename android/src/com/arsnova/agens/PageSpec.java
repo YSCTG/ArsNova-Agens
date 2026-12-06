@@ -27,11 +27,11 @@ import org.json.JSONObject;
  *
  * 这换来的是：插件进程崩了、乱写文件、起进程，都伤不到主进程。
  */
-final class PageSpec {
+public final class PageSpec {
 
     private PageSpec() {}
 
-    static View render(Context c, JSONObject page) {
+    public static View render(Context c, JSONObject page) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         int pad = dp(c, 18);

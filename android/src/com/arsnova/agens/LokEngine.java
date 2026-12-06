@@ -38,12 +38,12 @@ public final class LokEngine {
     private LokEngine() {}
 
     /** 引擎是否可用（初始化失败就返回 false，调用方退回自己的排版器）。 */
-    static boolean ready(Context ctx) {
+    public static boolean ready(Context ctx) {
         ensureInit(ctx);
         return initError == null;
     }
 
-    static String lastError() { return initError; }
+    public static String lastError() { return initError; }
 
     /**
      * 用真引擎把文档转成 PDF。
@@ -112,7 +112,7 @@ public final class LokEngine {
      * paintTile 的坐标系是 twip：先把页面按目标像素宽度设好 clientZoom，
      * 再整页画到一块 ByteBuffer 里，最后拷进 Bitmap。
      */
-    static String renderPage(Context ctx, File src, int page, File out, int targetWidth) {
+    public static String renderPage(Context ctx, File src, int page, File out, int targetWidth) {
         ensureInit(ctx);
         if (initError != null) return "引擎不可用：" + initError;
         synchronized (LOCK) {
@@ -204,7 +204,7 @@ public final class LokEngine {
      * 这条路如果成立，就不需要模板——和电脑版用 python-docx 写样式是等价的。
      * 命令参数格式没有公开文档，只能试；这里把每一步的结果都返回给调用方。
      */
-    static String unoProbe(Context ctx, File blankDocx, File outDocx, File outPdf, StringBuilder log) {
+    public static String unoProbe(Context ctx, File blankDocx, File outDocx, File outPdf, StringBuilder log) {
         File dbg = new File("/sdcard/Download/uno.log");
         try { dbg.delete(); } catch (Throwable ignored) {}
 
@@ -270,7 +270,7 @@ public final class LokEngine {
     // ===================== 初始化 =====================
 
     /** 引擎引导需要 Activity（它要 AssetManager 和应用路径）。 */
-    static volatile android.app.Activity HOST;
+    public static volatile android.app.Activity HOST;
 
     private static android.app.Activity host(Context c) {
         if (c instanceof android.app.Activity) return (android.app.Activity) c;

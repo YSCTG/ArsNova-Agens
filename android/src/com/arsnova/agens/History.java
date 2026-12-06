@@ -12,7 +12,7 @@ import java.util.Set;
  * 单独拎出来是为了能被自检直接调用——这段逻辑以前埋在 Agent 私有方法里，
  * 出问题时只能靠线上 400 才发现。
  */
-final class History {
+public final class History {
 
     /** 单个 tool 结果最多留多少字符。 */
     private static final int TOOL_KEEP = 1500;
@@ -38,7 +38,7 @@ final class History {
      *
      * @return 有没有真的改动
      */
-    static boolean compact(JSONArray messages, int keepRecent) {
+    public static boolean compact(JSONArray messages, int keepRecent) {
         if (messages == null || messages.length() == 0) return false;
         boolean changed = false;
 
@@ -78,7 +78,7 @@ final class History {
     }
 
     /** 粗略字数：用来判断"够不够小"，不需要精确 token。 */
-    static int chars(JSONArray messages) {
+    public static int chars(JSONArray messages) {
         int total = 0;
         for (int i = 0; i < messages.length(); i++) {
             JSONObject m = messages.optJSONObject(i);
@@ -87,7 +87,7 @@ final class History {
         }
         return total;
     }
-    static int dropOrphans(JSONArray messages) {
+    public static int dropOrphans(JSONArray messages) {
         if (messages == null) return 0;
         Set<String> declared = new HashSet<>();
         for (int i = 0; i < messages.length(); i++) {

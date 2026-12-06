@@ -89,13 +89,13 @@ public final class PluginHooks {
     // ---------------- .anp 插件（导入的生态插件） ----------------
 
     /** 同意记录：键名 + 是否仍然有效（脚本 hash 变了就算过期）。 */
-    static final String CONSENT_PREFIX = "exec_ok_";
+    public static final String CONSENT_PREFIX = "exec_ok_";
     /** 自检用：最近一次钩子的执行情况。 */
-    static int lastRan = 0;
-    static String lastError = "";
-    static int lastHookCount = 0;
+    public static int lastRan = 0;
+    public static String lastError = "";
+    public static int lastHookCount = 0;
 
-    static org.json.JSONArray hashes(Plugin p) {
+    public static org.json.JSONArray hashes(Plugin p) {
         org.json.JSONArray out = new org.json.JSONArray();
         org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
         if (sc == null) return out;
@@ -107,7 +107,7 @@ public final class PluginHooks {
     }
 
     /** 同意是否有效：存的 hash 集合必须和当前脚本完全一致。 */
-    static boolean consented(Context c, Plugin p) {
+    public static boolean consented(Context c, Plugin p) {
         String raw = Prefs.get(c).getString(CONSENT_PREFIX + p.id, "");
         if (raw == null || raw.isEmpty()) return false;
         org.json.JSONArray now = hashes(p);
@@ -127,7 +127,7 @@ public final class PluginHooks {
     }
 
     /** 算脚本指纹（自检和导入器共用）。 */
-    static String sha256Of(File f) {
+    public static String sha256Of(File f) {
         try {
             java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
             java.io.InputStream in = new java.io.FileInputStream(f);
@@ -143,7 +143,7 @@ public final class PluginHooks {
         }
     }
 
-    static void grant(Context c, Plugin p) {
+    public static void grant(Context c, Plugin p) {
         try {
             org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
             JSONObject o = new JSONObject().put("at", System.currentTimeMillis()).put("hashes", hashes(p));
@@ -152,17 +152,89 @@ public final class PluginHooks {
         } catch (Throwable ignored) {}
     }
 
-    static void revoke(Context c, Plugin p) {
+    public static void revoke(Context c, Plugin p) {
         Prefs.get(c).edit().remove(CONSENT_PREFIX + p.id).apply();
         Audit.record(c, p.id, "exec", "已关闭外部代码执行");
+    }
+
+    /** 工具执行完：跑 post_tool 钩子，把它的输出当"提醒"追加给模型。失败即忽略。 */
+    public static String after(Context c, JSONObject payload) {
+        String mode = Prefs.get(c).getString("mode", "cordis");
+        if (!"lab".equals(mode)) return null;
+        String tool = payload.optString("tool", "");
+        StringBuilder notes = new StringBuilder();
+        for (Plugin p : Plugin.installed(c)) {
+            if (!"lab".equals(p.scope())) continue;
+            if (!Plugin.isOn(c, p.id)) continue;
+            if (!consented(c, p)) continue;
+            org.json.JSONArray hs = p.manifest.optJSONArray("hooks");
+            if (hs == null) continue;
+            for (int i = 0; i < hs.length(); i++) {
+                JSONObject h = hs.optJSONObject(i);
+                if (h == null || !"post_tool".equals(h.optString("event", ""))) continue;
+                if (!matchTool(h.optString("match", "*"), tool)) continue;
+                String out = runText(c, p, h, payload);
+                if (out == null || out.trim().isEmpty()) continue;
+                try {
+                    JSONObject o = new JSONObject(out);
+                    String note = o.optString("note", o.optString("remind", ""));
+                    if (!note.isEmpty()) notes.append(note);
+                } catch (Throwable ignored) {
+                    if (out.length() < 500) notes.append(out);
+                }
+            }
+        }
+        return notes.length() == 0 ? null : notes.toString();
+    }
+
+    /** 跑一次脚本，原样返回 stdout（post 钩子用）。 */
+    private static String runText(Context c, Plugin p, JSONObject h, JSONObject payload) {
+        int timeout = h.optInt("timeoutMs", 5000);
+        if (timeout <= 0 || timeout > 30000) timeout = 5000;
+        try {
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", h.optString("command", "true"));
+            pb.directory(new File(Plugin.root(c), p.id));
+            File td = Tools.dir(c);
+            if (td.isDirectory()) {
+                pb.environment().put("PATH", new File(td, "bin").getAbsolutePath() + ":" + System.getenv("PATH"));
+                pb.environment().put("LD_LIBRARY_PATH", new File(td, "lib").getAbsolutePath());
+            }
+            final Process proc = pb.start();
+            OutputStream os = proc.getOutputStream();
+            os.write((payload.toString() + "\n").getBytes("UTF-8"));
+            os.close();
+            final StringBuilder sb = new StringBuilder();
+            final BufferedReader br = new BufferedReader(new InputStreamReader(proc.getInputStream(), "UTF-8"));
+            Thread rd = new Thread(new Runnable() {
+                public void run() {
+                    try {
+                        String line;
+                        while ((line = br.readLine()) != null) { if (sb.length() < 4096) sb.append(line).append('\n'); }
+                    } catch (Throwable ignored) {}
+                }
+            });
+            rd.setDaemon(true);
+            rd.start();
+            if (!proc.waitFor(timeout, java.util.concurrent.TimeUnit.MILLISECONDS)) {
+                proc.destroyForcibly();
+                return null;
+            }
+            rd.join(300);
+            return sb.toString().trim();
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** 跑 .anp 插件里 pre_tool 的脚本：只认已同意、且 match 命中的。 */
     private static String anpHooks(Context c, String event, JSONObject payload) {
         if (!"tool.before".equals(event)) return null;
         String tool = payload.optString("tool", "");
+        String mode = Prefs.get(c).getString("mode", "cordis");
         for (Plugin p : Plugin.installed(c)) {
             if (!"lab".equals(p.scope())) continue;
+            // 隔离要彻底：实验室插件的钩子只在 ArsNova Mode 里生效
+            if (!"lab".equals(mode)) continue;
             if (!Plugin.isOn(c, p.id)) continue;
             if (!consented(c, p)) continue;
             org.json.JSONArray hs = p.manifest.optJSONArray("hooks");
@@ -179,7 +251,7 @@ public final class PluginHooks {
         return null;
     }
 
-    static boolean matchTool(String matcher, String tool) {
+    public static boolean matchTool(String matcher, String tool) {
         if (matcher == null || matcher.isEmpty() || "*".equals(matcher)) return true;
         String m = matcher.toLowerCase(), t = (tool == null ? "" : tool.toLowerCase());
         if (m.contains("|")) {

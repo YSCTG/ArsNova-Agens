@@ -26,8 +26,8 @@ import java.util.List;
  */
 public final class PkgFs {
 
-    static final int READ_LIMIT = 200;
-    static final int READ_MAX_BYTES = 64 * 1024;
+    public static final int READ_LIMIT = 200;
+    public static final int READ_MAX_BYTES = 64 * 1024;
 
     private PkgFs() {}
 
@@ -204,7 +204,7 @@ public final class PkgFs {
     }
 
     /** 路径解析：相对路径永远落在工作区里。 */
-    static File resolve(Kernel.Ctx ctx, String path) {
+    public static File resolve(Kernel.Ctx ctx, String path) {
         if (path == null || path.isEmpty() || ".".equals(path.trim())) return ctx.workspace();
         File f = new File(path);
         return f.isAbsolute() ? f : new File(ctx.workspace(), path);

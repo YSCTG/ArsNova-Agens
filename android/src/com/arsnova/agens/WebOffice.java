@@ -236,7 +236,7 @@ public final class WebOffice {
      * pptx 的幻灯片在 ppt/slides/slideN.xml 里，文字都在 <a:t> 中。
      * 按页码排序抽出来即可；版式不画，界面上会注明这是文字大纲。
      */
-    static String pptxOutline(File f) throws Exception {
+    public static String pptxOutline(File f) throws Exception {
         java.util.zip.ZipFile zf = new java.util.zip.ZipFile(f);
         java.util.List<String> names = new java.util.ArrayList<>();
         java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();

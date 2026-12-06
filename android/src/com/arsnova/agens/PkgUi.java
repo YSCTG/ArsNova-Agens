@@ -10,7 +10,7 @@ import org.json.JSONObject;
  */
 public final class PkgUi {
 
-    static final int UI_MAX_NODES = 400;
+    public static final int UI_MAX_NODES = 400;
 
     public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("ui", "无障碍界面控制");
@@ -139,7 +139,7 @@ public final class PkgUi {
 
     // ===================== 实现（从 Agent 搬来） =====================
 
-    static String uiDump(Kernel.Ctx ctx, int max) {
+    public static String uiDump(Kernel.Ctx ctx, int max) {
         if (!ctx.gate("ui.read", "dump")) return ctx.denied("ui.read");
         if (max <= 0 || max > 300) max = PkgUi.UI_MAX_NODES;
         UiAgentService svc = UiAgentService.get();
@@ -164,7 +164,7 @@ public final class PkgUi {
         return "点哪一项就用 ui_tap text=\"那句话\" 或 index=N\n" + s;
     }
 
-    static String uiTap(JSONObject a, Kernel.Ctx ctx) {
+    public static String uiTap(JSONObject a, Kernel.Ctx ctx) {
         UiAgentService svc = UiAgentService.get();
 
         if (svc == null) return "错误：既没有无障碍，也没有 Shizuku";

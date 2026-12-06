@@ -58,13 +58,13 @@ public final class LlmCfg {
         boolean hasEffort() { return efforts != null && efforts.length > 0 && field != null; }
     }
 
-    static final String[] EFFORT_FULL = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"};
-    static final String[] EFFORT_3 = {"low", "medium", "high"};
-    static final String[] EFFORT_2 = {"low", "high"};
-    static final String[] EFFORT_NONE = {};
+    public static final String[] EFFORT_FULL = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"};
+    public static final String[] EFFORT_3 = {"low", "medium", "high"};
+    public static final String[] EFFORT_2 = {"low", "high"};
+    public static final String[] EFFORT_NONE = {};
 
     /** 每个服务商的模型清单。自定义服务商返回空（用输入框手填）。 */
-    static java.util.List<Model> modelsFor(String providerId) {
+    public static java.util.List<Model> modelsFor(String providerId) {
         java.util.List<Model> out = new java.util.ArrayList<>();
         switch (providerId) {
             case "deepseek":
@@ -121,7 +121,7 @@ public final class LlmCfg {
      *
      * @return 要发送的值；null = 这个档位对这家没有对应值（不发）
      */
-    static String mapEffort(String providerId, String level) {
+    public static String mapEffort(String providerId, String level) {
         if (level == null || level.isEmpty()) return null;
         boolean off = "none".equals(level) || "off".equals(level);
         switch (providerId) {
@@ -152,12 +152,12 @@ public final class LlmCfg {
     }
 
     /** 这家能不能用 thinking:{type:disabled} 关掉思考。 */
-    static boolean canDisableThinking(String providerId) {
+    public static boolean canDisableThinking(String providerId) {
         return "deepseek".equals(providerId) || "glm".equals(providerId);
     }
 
     /** 当前选中的模型（找不到就返回 null）。 */
-    static Model currentModel(Context c) {
+    public static Model currentModel(Context c) {
         String pid = providerId(c);
         String m = model(c);
         for (Model x : modelsFor(pid)) if (x.id.equals(m)) return x;
@@ -165,7 +165,7 @@ public final class LlmCfg {
     }
 
     /** 推理强度发到哪个字段：null = 这个模型不发。 */
-    static String effortField(Context c) {
+    public static String effortField(Context c) {
         String pid = providerId(c);
         if ("custom".equals(pid)) return "reasoning_effort";   // 自定义：按 OpenAI 兼容约定试
         Model m = currentModel(c);
@@ -173,18 +173,18 @@ public final class LlmCfg {
     }
 
     /** 这个模型支持哪些档位（空 = 不支持）。 */
-    static String[] efforts(Context c) {
+    public static String[] efforts(Context c) {
         Model m = currentModel(c);
         if (m != null) return m.efforts;
         return "custom".equals(providerId(c)) ? EFFORT_3 : EFFORT_NONE;
     }
 
     /** 推理强度这一栏有没有意义：当前模型真的支持档位才显示。 */
-    static boolean effortUsable(Context c) {
+    public static boolean effortUsable(Context c) {
         return true;   // 八档推理强度对所有服务商通用，界面不再按模型分叉
     }
 
-    static final Provider[] ALL = {
+    public static final Provider[] ALL = {
             // DeepSeek 的价是公开且稳定的，直接内置
             new Provider("deepseek", "DeepSeek（官方）", "https://api.deepseek.com",
                     "deepseek-flash", true, 0.006, 0.30, 1.20),
@@ -208,30 +208,30 @@ public final class LlmCfg {
 
     private LlmCfg() {}
 
-    static Provider byId(String id) {
+    public static Provider byId(String id) {
         for (Provider p : ALL) if (p.id.equals(id)) return p;
         return ALL[0];
     }
 
-    static String providerId(Context c) {
+    public static String providerId(Context c) {
         return Prefs.get(c).getString("llm_provider", "deepseek");
     }
 
-    static String baseUrl(Context c) {
+    public static String baseUrl(Context c) {
         return Prefs.get(c).getString("base_url", DeepSeekClient.BASE);
     }
 
-    static String model(Context c) {
+    public static String model(Context c) {
         return Prefs.get(c).getString("model", "deepseek-flash");
     }
 
     /** 发不发 DeepSeek 专有字段。自定义服务商按"不发"处理，兼容性优先。 */
-    static boolean extras(Context c) {
+    public static boolean extras(Context c) {
         return byId(providerId(c)).extras;
     }
 
     /** 把当前服务商的单价装进客户端（未知就是全 0 → 界面显示"—"）。 */
-    static void applyPrice(Context c) {
+    public static void applyPrice(Context c) {
         Provider p = byId(providerId(c));
         android.content.SharedPreferences sp = Prefs.get(c);
         double hit = sp.getFloat("price_hit", (float) p.hit);
@@ -243,7 +243,7 @@ public final class LlmCfg {
     }
 
     /** 切到一个预设服务商：地址与模型一起换掉，密钥不动。 */
-    static void use(Context c, Provider p) {
+    public static void use(Context c, Provider p) {
         SharedPreferences.Editor e = Prefs.get(c).edit();
         e.putString("llm_provider", p.id);
         // 换家后单价也要跟着换，否则会拿上一家的价格算钱
@@ -264,7 +264,7 @@ public final class LlmCfg {
     // 其余交给用户在对话框里选厂家 —— 认错比不认更糟，而"猜"的唯一收益只是省一次点击，
     // 不值得拿密钥去换。
     /** 形状能认出来的服务商；认不出返回 null（不代表 key 无效）。 */
-    static Provider detectByFormat(String key) {
+    public static Provider detectByFormat(String key) {
         if (key == null) return null;
         String k = key.trim();
         if (k.isEmpty()) return null;

@@ -12,16 +12,16 @@ import org.json.JSONArray;
  * 明确的能力边界：只支持 SUM / AVERAGE / MIN / MAX / COUNT 与 + - * / 括号、单元格引用、区域引用。
  * 算不出来（不认识的函数、除零、循环引用）就返回 null —— 宁可不写缓存值，也不写错的。
  */
-final class Formulas {
+public final class Formulas {
 
     private Formulas() {}
 
     /** 求值；算不出来返回 null。depth 用来兜住循环引用。 */
-    static Double eval(String expr, JSONArray rows) {
+    public static Double eval(String expr, JSONArray rows) {
         return eval(expr, rows, 0);
     }
 
-    static Double eval(String expr, JSONArray rows, int depth) {
+    public static Double eval(String expr, JSONArray rows, int depth) {
         if (expr == null || rows == null || depth > 12) return null;
         try {
             Parser p = new Parser(expr.trim(), rows, depth);
@@ -215,7 +215,7 @@ final class Formulas {
     }
 
     /** 数值化：数字原样，字符串能解析就用，其它（空、文本）返回 null。 */
-    static Double numeric(Object v) {
+    public static Double numeric(Object v) {
         if (v == null || v == org.json.JSONObject.NULL) return null;
         if (v instanceof Number) return ((Number) v).doubleValue();
         String s = String.valueOf(v).trim();
@@ -228,7 +228,7 @@ final class Formulas {
     }
 
     /** A1 → [行(0基), 列(0基)]；不是合法引用返回 null。 */
-    static int[] cellPos(String ref) {
+    public static int[] cellPos(String ref) {
         if (ref == null) return null;
         String s = ref.trim().toUpperCase();
         int i = 0;

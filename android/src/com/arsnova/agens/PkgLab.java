@@ -40,7 +40,7 @@ public final class PkgLab {
     }
 
     /** 有没有实验室产物（别的包要判断时用）。 */
-    static int count(Context c) {
+    public static int count(Context c) {
         int n = 0;
         for (Plugin p : Plugin.installed(c)) if ("lab".equals(p.scope())) n++;
         return n;

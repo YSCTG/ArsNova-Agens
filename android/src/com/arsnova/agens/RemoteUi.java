@@ -20,11 +20,11 @@ import java.io.File;
  * 拿回来的是 JSON，用 `PageSpec.render` 画成原生控件——
  * 插件进程只产出数据，碰不到主进程的 View 树。
  */
-final class RemoteUi {
+public final class RemoteUi {
 
     private RemoteUi() {}
 
-    static File root(Context c) {
+    public static File root(Context c) {
         File d = new File(c.getFilesDir(), "rplugins");
         //noinspection ResultOfMethodCallIgnored
         d.mkdirs();
@@ -32,7 +32,7 @@ final class RemoteUi {
     }
 
     /** 列出已安装的隔离插件（读 plugin.json 的标题）。 */
-    static java.util.List<String[]> list(Context c) {
+    public static java.util.List<String[]> list(Context c) {
         java.util.List<String[]> out = new java.util.ArrayList<>();
         File[] dirs = root(c).listFiles();
         if (dirs == null) return out;
@@ -49,8 +49,8 @@ final class RemoteUi {
         return out;
     }
 
-    static final String SAMPLE_ID = "com.example.rplug";
-    static final String GONE_KEY = "rplug_sample_gone";
+    public static final String SAMPLE_ID = "com.example.rplug";
+    public static final String GONE_KEY = "rplug_sample_gone";
 
     /** 卸载：删目录；删的是示例就置标记，之后不再自动安装。 */
     public static void uninstall(Context c, String id) {
@@ -60,7 +60,7 @@ final class RemoteUi {
         }
     }
 
-    static void wipe(File f) {
+    public static void wipe(File f) {
         try {
             File[] kids = f.listFiles();
             if (kids != null) for (File k : kids) wipe(k);
@@ -70,7 +70,7 @@ final class RemoteUi {
     }
 
     /** 首启解出隔离示例插件，让"独立进程的界面"也能立刻看到。 */
-    static void installSample(Context c) {
+    public static void installSample(Context c) {
         if (Prefs.get(c).getBoolean(GONE_KEY, false)) return;   // 用户删过，别再装回来
         try {
             File dir = new File(root(c), "com.example.rplug");
@@ -101,7 +101,7 @@ final class RemoteUi {
     }
 
     /** 请求一页描述；回调里给 JSON 字符串（失败时给 null 和原因）。 */
-    static void page(final Context c, final String id, final Callback cb) {
+    public static void page(final Context c, final String id, final Callback cb) {
         final Intent it = new Intent(c, PluginHostService.class);
         final ServiceConnection conn = new ServiceConnection() {
             @Override public void onServiceConnected(ComponentName name, IBinder binder) {

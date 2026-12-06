@@ -1247,17 +1247,17 @@ public class SettingsActivity extends Activity {
     }
 
     /** 给插件层用：卸载插件后重建工具清单（没有活动会话就跳过）。 */
-    static void rebuildToolsQuietly() {
+    public static void rebuildToolsQuietly() {
         try { Agent.rebuildActiveTools(); } catch (Throwable ignored) {}
     }
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
     void helpA11y() { a11yHelp(); }
     // —— 给 PkgPlugins 用的入口（搬设置页插件节时要用） ——
-    int reloadPluginsPub() { return Plugin.reload(SettingsActivity.this); }
-    String installSamplePub() { return Plugin.installSample(SettingsActivity.this); }
-    void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
-    void confirmUninstallPub(org.json.JSONObject np, String id, String name) {
+    public int reloadPluginsPub() { return Plugin.reload(SettingsActivity.this); }
+    public String installSamplePub() { return Plugin.installSample(SettingsActivity.this); }
+    public void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
+    public void confirmUninstallPub(org.json.JSONObject np, String id, String name) {
         DossierDialog dn = DossierDialog.build(SettingsActivity.this, "卸载 " + name, "UNINSTALL",
                 msgBody("会删除这个插件的清单与技能，不可恢复。"), "取消", "卸载");
         dn.onNegative(null);
@@ -1270,9 +1270,9 @@ public class SettingsActivity extends Activity {
         });
         dn.show();
     }
-    int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
+    public int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
     /** 外部脚本的知情同意：列清楚会跑什么、从哪来、能干什么。 */
-    void confirmExecPub(final Plugin p, final android.widget.CompoundButton box) {
+    public void confirmExecPub(final Plugin p, final android.widget.CompoundButton box) {
         StringBuilder sb = new StringBuilder();
         sb.append("这个插件会**原样执行**它自带的脚本。开启后：\n\n");
         org.json.JSONArray sc = p.manifest.optJSONArray("scripts");
@@ -1306,7 +1306,7 @@ public class SettingsActivity extends Activity {
     }
 
     /** 卸载界面插件（原生 uiplug 或独立进程 rplug）。 */
-    void confirmUninstallUiPub(final String id, String name, final boolean remote) {
+    public void confirmUninstallUiPub(final String id, String name, final boolean remote) {
         DossierDialog dn = DossierDialog.build(SettingsActivity.this,
                 "卸载 " + name + " ?", "UNINSTALL",
                 msgBody("界面插件的代码会从应用目录里删掉，侧栏那一行也会消失。"),
@@ -1323,7 +1323,7 @@ public class SettingsActivity extends Activity {
         dn.show();
     }
 
-    void confirmUninstallDshpPub(final Plugin p) {
+    public void confirmUninstallDshpPub(final Plugin p) {
         DossierDialog dl = DossierDialog.build(SettingsActivity.this,
                 "卸载 " + p.name + " ?", "UNINSTALL",
                 msgBody("插件文件会从 plugins/ 里删掉。"), "取消", "卸载");
@@ -1337,11 +1337,11 @@ public class SettingsActivity extends Activity {
         });
         dl.show();
     }
-    void setModePub(Mode m) { setMode(m); }
-    void askMcpPub() { askMcp(); }
-    void toastPub(String s) { toast(s); }
-    void showDiagPub() { showDiag(); }
-    void adbDialogPub() { adbDialog(); }
+    public void setModePub(Mode m) { setMode(m); }
+    public void askMcpPub() { askMcp(); }
+    public void toastPub(String s) { toast(s); }
+    public void showDiagPub() { showDiag(); }
+    public void adbDialogPub() { adbDialog(); }
     void rebuildUi() { recreate(); }
 
     /** 按契约把一个包小节渲染出来（宿主只做这一件事）。 */

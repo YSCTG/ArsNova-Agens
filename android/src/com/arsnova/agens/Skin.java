@@ -31,17 +31,17 @@ import android.widget.TextView;
  *  · 色：纸 #F4F3F1、墨 #1B1B1C、橙 #E46F24。橙只用于"当前/主操作/量"，绝不铺面。
  *  · 动效：120 / 160 / 200 / 260ms，减速曲线；元素入场从下往上浮 6dp。
  */
-final class Skin {
+public final class Skin {
 
     // ---- 颜色 ----
-    static int PAPER = 0xFFF4F3F1;
-    static int PAPER_RAISED = 0xFFF4F3F1;   // 与纸同色：全界面不再有"白底"
-    static int INK = 0xFF1B1B1C;
-    static int INK_SECOND = 0xFF5C5C60;
-    static int MUTED = 0xFF8A8A8E;
-    static int CAPTION = 0xFFA9A9AD;
-    static int ACCENT = 0xFFE46F24;
-    static final int DANGER = 0xFFC0392B;
+    public static int PAPER = 0xFFF4F3F1;
+    public static int PAPER_RAISED = 0xFFF4F3F1;   // 与纸同色：全界面不再有"白底"
+    public static int INK = 0xFF1B1B1C;
+    public static int INK_SECOND = 0xFF5C5C60;
+    public static int MUTED = 0xFF8A8A8E;
+    public static int CAPTION = 0xFFA9A9AD;
+    public static int ACCENT = 0xFFE46F24;
+    public static final int DANGER = 0xFFC0392B;
 
     /**
      * 用外观服务刷新这些颜色。
@@ -50,7 +50,7 @@ final class Skin {
      * 而默认值与原常量完全一致，所以观感不变。
      * 换成深色主题时，只需要服务返回另一套值。
      */
-    static void applyFrom(Ui u) {
+    public static void applyFrom(Ui u) {
         if (u == null) return;
         PAPER = u.paper();
         INK = u.labelPrimary();
@@ -62,29 +62,29 @@ final class Skin {
 
     // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
     // 界面代码用这些，常量只作为兜底默认值。
-    static int paper(Context c) { return PkgAppearance.of(c).paper(); }
-    static int ink(Context c) { return PkgAppearance.of(c).labelPrimary(); }
-    static int inkSecond(Context c) { return PkgAppearance.of(c).labelSecondary(); }
-    static int muted(Context c) { return PkgAppearance.of(c).labelTertiary(); }
-    static int caption(Context c) { return PkgAppearance.of(c).labelCaption(); }
-    static int accent(Context c) { return PkgAppearance.of(c).accent(); }
-    static final int HAIR = 0x14000000;          // 发丝线
-    static final int STRUCT = 0x2E000000;        // 结构线
-    static final int HAIR_STRONG = 0x33000000;
-    static final int VEIL = 0x73000000;
+    public static int paper(Context c) { return PkgAppearance.of(c).paper(); }
+    public static int ink(Context c) { return PkgAppearance.of(c).labelPrimary(); }
+    public static int inkSecond(Context c) { return PkgAppearance.of(c).labelSecondary(); }
+    public static int muted(Context c) { return PkgAppearance.of(c).labelTertiary(); }
+    public static int caption(Context c) { return PkgAppearance.of(c).labelCaption(); }
+    public static int accent(Context c) { return PkgAppearance.of(c).accent(); }
+    public static final int HAIR = 0x14000000;          // 发丝线
+    public static final int STRUCT = 0x2E000000;        // 结构线
+    public static final int HAIR_STRONG = 0x33000000;
+    public static final int VEIL = 0x73000000;
 
     // ---- 间距（4dp 基准） ----
-    static final int S1 = 4, S2 = 8, S3 = 12, S4 = 16, S5 = 20, S6 = 24, S8 = 32;
+    public static final int S1 = 4, S2 = 8, S3 = 12, S4 = 16, S5 = 20, S6 = 24, S8 = 32;
 
     // ---- 动效 ----
-    static final int T_TICK = 120;
-    static final int T_FADE = 160;
-    static final int T_SLIDE = 200;
-    static final int T_REVEAL = 260;
+    public static final int T_TICK = 120;
+    public static final int T_FADE = 160;
+    public static final int T_SLIDE = 200;
+    public static final int T_REVEAL = 260;
 
     private Skin() {}
 
-    static int dp(Context c, float v) {
+    public static int dp(Context c, float v) {
         return Math.round(v * c.getResources().getDisplayMetrics().density);
     }
 
@@ -284,7 +284,7 @@ final class Skin {
 
 
     /** 折角纸卡：包一层 LinearLayout 并挂上 CardDrawable。 */
-    static LinearLayout card(Context c, boolean active) {
+    public static LinearLayout card(Context c, boolean active) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackground(new CardDrawable(c, active));
@@ -292,7 +292,7 @@ final class Skin {
     }
 
     /** 品牌抬头：中文大字 + 等宽英文 + 橙线 + 可选读数。 */
-    static LinearLayout header(Context c, String zh, String en, String readout) {
+    public static LinearLayout header(Context c, String zh, String en, String readout) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, S5), dp(c, S5), dp(c, S5), dp(c, S2));
@@ -333,12 +333,12 @@ final class Skin {
         return box;
     }
 
-    static LinearLayout header(Context c, String zh, String en) {
+    public static LinearLayout header(Context c, String zh, String en) {
         return header(c, zh, en, null);
     }
 
     /** 分区标题：编号 + 中文 + 等宽英文 + 橙线。 */
-    static LinearLayout section(Context c, String index, String zh, String en) {
+    public static LinearLayout section(Context c, String index, String zh, String en) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(0, dp(c, 26), 0, dp(c, S2));
@@ -378,11 +378,11 @@ final class Skin {
         return box;
     }
 
-    static LinearLayout section(Context c, String zh, String en) {
+    public static LinearLayout section(Context c, String zh, String en) {
         return section(c, null, zh, en);
     }
 
-    static TextView mono(Context c, String text) {
+    public static TextView mono(Context c, String text) {
         TextView t = new TextView(c);
         t.setText(text == null ? "" : text.toUpperCase(java.util.Locale.US));
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8);
@@ -392,14 +392,14 @@ final class Skin {
         return t;
     }
 
-    static View rule(Context c, int widthDp) {
+    public static View rule(Context c, int widthDp) {
         View v = new View(c);
         v.setBackgroundColor(ACCENT);
         v.setLayoutParams(new LinearLayout.LayoutParams(dp(c, widthDp), Math.max(2, dp(c, 2))));
         return v;
     }
 
-    static View hairline(Context c) {
+    public static View hairline(Context c) {
         View v = new View(c);
         v.setBackgroundColor(HAIR);
         v.setLayoutParams(new LinearLayout.LayoutParams(
@@ -408,7 +408,7 @@ final class Skin {
     }
 
     /** 虚线分隔：比实线更"制图"。 */
-    static View dashed(Context c) {
+    public static View dashed(Context c) {
         DashView v = new DashView(c);
         v.setLayoutParams(new LinearLayout.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(2, dp(c, 1))));
@@ -434,7 +434,7 @@ final class Skin {
         }
     }
 
-    static TextView button(Context c, String label, boolean primary) {
+    public static TextView button(Context c, String label, boolean primary) {
         TextView b = new TextView(c);
         b.setText(label);
         b.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
@@ -450,7 +450,7 @@ final class Skin {
     }
 
     /** 编号行：01 + 主标题 + 右侧等宽说明。 */
-    static LinearLayout numberedRow(Context c, int index, String title, String meta) {
+    public static LinearLayout numberedRow(Context c, int index, String title, String meta) {
         LinearLayout row = new LinearLayout(c);
         row.setOrientation(LinearLayout.HORIZONTAL);
         row.setGravity(Gravity.CENTER_VERTICAL);
@@ -480,7 +480,7 @@ final class Skin {
         return row;
     }
 
-    static LinearLayout empty(Context c, String text) {
+    public static LinearLayout empty(Context c, String text) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(c, S1), dp(c, S5), dp(c, S1), dp(c, S5));
@@ -495,7 +495,7 @@ final class Skin {
     }
 
     /** 入场动效：淡入 + 上浮 6dp。 */
-    static void enter(View v) {
+    public static void enter(View v) {
         v.setAlpha(0f);
         v.setTranslationY(dp(v.getContext(), 6));
         v.animate().alpha(1f).translationY(0f).setDuration(T_FADE)

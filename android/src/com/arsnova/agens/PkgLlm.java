@@ -9,7 +9,7 @@ import android.content.Context;
  * 它证明"非工具能力也能是包"——以前 LLM 客户端是 Agent 里 new 出来的字段，
  * 换服务商要改 Agent；现在换实现类 + 换个包就行。
  */
-final class PkgLlm {
+public final class PkgLlm {
 
     private PkgLlm() {}
 
@@ -88,7 +88,7 @@ final class PkgLlm {
                 DeepSeekClient.PRICE_HIT, DeepSeekClient.PRICE_MISS, DeepSeekClient.PRICE_OUT);
     }
 
-    static Kernel.Pkg install(Context c, Llm impl) {
+    public static Kernel.Pkg install(Context c, Llm impl) {
         Kernel.Pkg p = new Kernel.Pkg("llm", "模型接入");
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;

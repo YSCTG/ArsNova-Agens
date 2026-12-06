@@ -656,7 +656,7 @@ public final class Plugin {
     }
 
     /** 把字符串转成 Java 字符串字面量（用来把 JSON 塞进 Python 代码里）。 */
-    static String quote(String s) {
+    public static String quote(String s) {
         StringBuilder b = new StringBuilder("\"");
         for (int i = 0; i < s.length(); i++) {
             char ch = s.charAt(i);

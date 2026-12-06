@@ -40,7 +40,7 @@ import java.util.zip.ZipOutputStream;
 public final class DocxRich {
 
 
-    static final int EMU_PER_CM = 360000;
+    public static final int EMU_PER_CM = 360000;
 
     /** 超链接与脚注：都要额外的部件或关系，收集后统一写。 */
     static final class Extras {
@@ -112,7 +112,7 @@ public final class DocxRich {
     }
 
     /** 渲染一份 docx。成功返回 null。 */
-    static String write(File out, JSONObject doc, File baseDir) {
+    public static String write(File out, JSONObject doc, File baseDir) {
         try {
             JSONObject page = doc.optJSONObject("page");
             Media media = new Media();

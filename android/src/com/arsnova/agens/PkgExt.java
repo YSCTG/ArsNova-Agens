@@ -25,12 +25,12 @@ import java.util.List;
  * 唯一的差别只剩"实现怎么写"：内置包是 Java 类，外部包是声明式的五种动作
  * （http / app / file / html / python），最终都落到 `PkgTool.call()`。
  */
-final class PkgExt {
+public final class PkgExt {
 
     private PkgExt() {}
 
     /** 给一个插件建一个能力包，并登记它所有工具的归属。 */
-    static Kernel.Pkg register(Plugin p, Context c) {
+    public static Kernel.Pkg register(Plugin p, Context c) {
         Kernel.Pkg pkg = new Kernel.Pkg("anp:" + p.id, p.name == null ? p.id : p.name);
         pkg.source = "anp";
         pkg.scope = p.scope();   // lab 的只在 ArsNova Mode 里加载
@@ -65,7 +65,7 @@ final class PkgExt {
     }
 
     /** 声明式动作 → 能力档位。 */
-    static String capOf(String kind) {
+    public static String capOf(String kind) {
         if ("http".equals(kind)) return "net.fetch";
         if ("app".equals(kind)) return "app.launch";
         if ("file".equals(kind)) return "fs.read";

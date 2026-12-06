@@ -22,7 +22,7 @@ public final class PkgAgent {
      * 宿主只负责把注册表里的 prompt 拼进系统提示。改了内容、或者哪天换成
      * 插件提供的另一套纪律，动的是这里，不是 Agent。
      */
-    static final String DISCIPLINE =
+    public static final String DISCIPLINE =
             "【工作纪律·常驻】\n"
             + "1. 改之前先读：没读过的文件不改；改哪一段就先读那一段。\n"
             + "2. 不猜：接口、路径、配置、报错原因，去读、去跑，不要凭印象写。\n"

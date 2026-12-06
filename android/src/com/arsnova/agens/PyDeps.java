@@ -146,7 +146,7 @@ public final class PyDeps {
     }
 
     /** 在 simple 索引里找一个能用的纯 Python 轮子，返回绝对 URL。 */
-    static String findWheel(String index, String normalizedName) {
+    public static String findWheel(String index, String normalizedName) {
         String page = index + "/" + normalizedName + "/";
         String html = fetchText(page);
         if (html == null) return null;
@@ -178,13 +178,13 @@ public final class PyDeps {
         return i == 0 ? href.substring(1) : href;
     }
 
-    static String versionOf(String wheelUrl) {
+    public static String versionOf(String wheelUrl) {
         String file = wheelUrl.substring(wheelUrl.lastIndexOf('/') + 1);
         Matcher m = NAME_VER.matcher(file);
         return m.matches() ? m.group(2) : "0";
     }
 
-    static int compareVersions(String a, String b) {
+    public static int compareVersions(String a, String b) {
         String[] x = a.split("[._-]");
         String[] y = b.split("[._-]");
         for (int i = 0; i < Math.max(x.length, y.length); i++) {
@@ -209,12 +209,12 @@ public final class PyDeps {
     }
 
     /** 包名归一化（PEP 503：小写、连续 -_. 变单个 -）。 */
-    static String normalize(String name) {
+    public static String normalize(String name) {
         return name == null ? "" : name.trim().toLowerCase().replaceAll("[-_.]+", "-");
     }
 
     /** 从 `requests (>=2.0) ; extra == 'x'` 里取包名。 */
-    static String packageName(String spec) {
+    public static String packageName(String spec) {
         if (spec == null) return "";
         int cut = spec.length();
         for (int i = 0; i < spec.length(); i++) {
@@ -228,7 +228,7 @@ public final class PyDeps {
         return spec.substring(0, cut);
     }
 
-    static Set<String> installedNormalized(Context c) {
+    public static Set<String> installedNormalized(Context c) {
         Set<String> out = new LinkedHashSet<>();
         for (String s : PyLib.list(c)) {
             int sp = s.indexOf(' ');
@@ -239,7 +239,7 @@ public final class PyDeps {
 
     // ---------------- 网络 ----------------
 
-    static String fetchText(String url) {
+    public static String fetchText(String url) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();
@@ -263,7 +263,7 @@ public final class PyDeps {
         }
     }
 
-    static boolean download(String url, File out) {
+    public static boolean download(String url, File out) {
         HttpURLConnection c = null;
         try {
             c = (HttpURLConnection) new URL(url).openConnection();

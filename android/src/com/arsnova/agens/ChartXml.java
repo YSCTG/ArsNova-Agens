@@ -16,7 +16,7 @@ import org.json.JSONObject;
  * 数据一律写成字面量缓存（numLit / strLit），不引用单元格范围——
  * 这样 pptx 里也能用同一份图表，不必依赖工作表。
  */
-final class ChartXml {
+public final class ChartXml {
 
     private ChartXml() {}
 
@@ -32,7 +32,7 @@ final class ChartXml {
     /**
      * @param chart {type,title,cats,series[,stacking,horizontal,color]}
      */
-    static String chartSpace(JSONObject chart) {
+    public static String chartSpace(JSONObject chart) {
         String type = chart.optString("type", "bar").toLowerCase(java.util.Locale.US);
         String title = chart.optString("title", "");
         String accent = hex(chart.optString("color", "#E46F24"));

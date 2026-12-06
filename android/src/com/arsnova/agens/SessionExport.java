@@ -77,7 +77,7 @@ public final class SessionExport {
     }
 
     /** 文件名里去掉路径分隔符等危险字符。 */
-    static String safeName(String title) {
+    public static String safeName(String title) {
         if (title == null || title.trim().isEmpty()) return "session";
         String s = title.trim().replaceAll("[\\\\/:*?\"<>|\\s]+", "-");
         if (s.length() > 40) s = s.substring(0, 40);

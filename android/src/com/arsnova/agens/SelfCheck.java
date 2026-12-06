@@ -373,6 +373,10 @@ public final class SelfCheck {
                     .put("command", "sh hooks/check.sh").put("timeoutMs", 4000)));
             writeText(new File(dir, "manifest.json"), m.toString());
 
+            // 钩子只在 ArsNova Mode 生效（隔离）：测试期间临时切过去，结束还原
+            String modeBefore = Prefs.get(c).getString("mode", "cordis");
+            Prefs.get(c).edit().putString("mode", "lab").apply();
+
             JSONObject ev = new JSONObject().put("event", "tool.before")
                     .put("tool", "fs_write").put("args", new JSONObject().put("path", "x.txt"));
 
@@ -397,6 +401,7 @@ public final class SelfCheck {
             writeText(new File(dir, "manifest.json"), m.toString());
             String afterEdit = PluginHooks.before(c, "tool.before", ev);
 
+            Prefs.get(c).edit().putString("mode", modeBefore).apply();
             boolean ok = before == null && granted != null && afterEdit == null;
             out.add(new Item("外部代码同意", ok,
                     "未同意=" + desc(before) + "，同意后=" + desc(granted) + "，改脚本后=" + desc(afterEdit)

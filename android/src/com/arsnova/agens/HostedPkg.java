@@ -16,12 +16,12 @@ import java.io.InputStream;
  * 代价：每次工具调用要走一次 IPC（几毫秒），并且 Ctx 只能是最小实现
  *      （app / workspace 真实，其余是空动作）——需要跟界面交互的包不能托管。
  */
-final class HostedPkg {
+public final class HostedPkg {
 
     private HostedPkg() {}
 
     /** 落盘打点：这一轮的教训是"看不见的失败"没法救，所以全程写文件。 */
-    static void trace(String line) {
+    public static void trace(String line) {
         try (java.io.FileOutputStream fo =
                      new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
             fo.write(("hosted: " + line + "\n").getBytes("UTF-8"));
@@ -32,7 +32,7 @@ final class HostedPkg {
      * 后台装载：启动时不能阻塞主线程去等 IPC（主线程在等 = 回调也进不来 = 死等）。
      * 内核的工具清单是每次对话现取的，所以晚几百毫秒注册没有副作用。
      */
-    static void installAsync(final Context c, final String pkgId, final String label,
+    public static void installAsync(final Context c, final String pkgId, final String label,
                              final String dexName, final String cls) {
         Thread t = new Thread(new Runnable() {
             @Override public void run() { install(c, pkgId, label, dexName, cls); }
@@ -46,7 +46,7 @@ final class HostedPkg {
      *
      * @return 注册成功返回包 id；失败返回 null（启动阶段失败就当这个能力不存在）
      */
-    static String install(Context c, String pkgId, String label, String dexName, String cls) {
+    public static String install(Context c, String pkgId, String label, String dexName, String cls) {
         trace("install 开始 " + pkgId + " dex=" + dexName);
         String listJson = RemoteCtxBridge.list(c, dexName, cls);
         trace("list 返回 " + (listJson == null ? "null" : listJson.length() + " 字节"));

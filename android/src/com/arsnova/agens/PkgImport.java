@@ -176,7 +176,7 @@ public final class PkgImport {
     }
 
     /** Claude Code 的事件名 → 本机的统一事件。认不出的返回 null（不导入）。 */
-    static String mapEvent(String name) {
+    public static String mapEvent(String name) {
         if (name == null) return null;
         String n = name.toLowerCase();
         if (n.startsWith("pretooluse")) return "pre_tool";
@@ -187,7 +187,7 @@ public final class PkgImport {
         return null;
     }
 
-    static void addHook(Found f, String event, String matcher, String command, int timeoutMs) {
+    public static void addHook(Found f, String event, String matcher, String command, int timeoutMs) {
         if (command == null || command.trim().isEmpty()) return;
         try {
             f.hooks.add(new JSONObject().put("event", event)
@@ -198,13 +198,13 @@ public final class PkgImport {
     }
 
     /** 收集脚本文件（相对路径），用来算指纹。 */
-    static List<String> collectScriptFiles(File root) {
+    public static List<String> collectScriptFiles(File root) {
         List<String> out = new ArrayList<>();
         collectInto(root, root, out);
         return out;
     }
 
-    static void collectInto(File root, File dir, List<String> out) {
+    public static void collectInto(File root, File dir, List<String> out) {
         File[] fs = dir.listFiles();
         if (fs == null) return;
         for (File f : fs) {
@@ -222,7 +222,7 @@ public final class PkgImport {
         }
     }
 
-    static String sha256(File f) throws Exception {
+    public static String sha256(File f) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
         InputStream in = new FileInputStream(f);
         byte[] b = new byte[8192];
@@ -234,7 +234,7 @@ public final class PkgImport {
         return sb.toString();
     }
 
-    static Found scan(File dir) {
+    public static Found scan(File dir) {
         Found f = new Found();
 
         // 1) Claude Code 插件清单
@@ -343,7 +343,7 @@ public final class PkgImport {
     }
 
     /** 读一个 SKILL.md：frontmatter 的 name/description + 正文。 */
-    static JSONObject skillFrom(File md, String prefix) throws Exception {
+    public static JSONObject skillFrom(File md, String prefix) throws Exception {
         String text = read(md);
         String name = md.getParentFile() == null ? md.getName() : md.getParentFile().getName();
         String desc = "";
@@ -364,7 +364,7 @@ public final class PkgImport {
         return skill(prefix + "." + slug(name), name, desc.isEmpty() ? firstLine(body) : desc, body);
     }
 
-    static List<JSONObject> mdDir(File dir, String sub, String prefix) {
+    public static List<JSONObject> mdDir(File dir, String sub, String prefix) {
         List<JSONObject> out = new ArrayList<>();
         File d = new File(dir, sub);
         if (!d.isDirectory()) return out;
@@ -380,7 +380,7 @@ public final class PkgImport {
         return out;
     }
 
-    static JSONObject skill(String id, String name, String desc, String body) {
+    public static JSONObject skill(String id, String name, String desc, String body) {
         try {
             return new JSONObject().put("id", id).put("name", name)
                     .put("desc", desc == null ? "" : desc).put("body", body);
@@ -389,7 +389,7 @@ public final class PkgImport {
         }
     }
 
-    static List<String> collectScripts(File dir) {
+    public static List<String> collectScripts(File dir) {
         List<String> out = new ArrayList<>();
         File[] fs = dir.listFiles();
         if (fs == null) return out;
@@ -408,7 +408,7 @@ public final class PkgImport {
         return out;
     }
 
-    static List<File> find(File dir, String filename, int depth) {
+    public static List<File> find(File dir, String filename, int depth) {
         List<File> out = new ArrayList<>();
         File[] fs = dir.listFiles();
         if (fs == null || depth <= 0) return out;
@@ -425,7 +425,7 @@ public final class PkgImport {
 
     // ---------------- 小工具 ----------------
 
-    static String slug(String s) {
+    public static String slug(String s) {
         StringBuilder sb = new StringBuilder();
         for (char c : (s == null ? "" : s).toCharArray()) {
             if ((c >= 'a' && c <= 'z') || (c >= 'A' && c <= 'Z') || (c >= '0' && c <= '9')) sb.append(Character.toLowerCase(c));
@@ -436,14 +436,14 @@ public final class PkgImport {
         return r.isEmpty() ? "plugin" : (r.length() > 40 ? r.substring(0, 40) : r);
     }
 
-    static String unquote(String s) {
+    public static String unquote(String s) {
         if (s.length() >= 2 && ((s.startsWith("\"") && s.endsWith("\"")) || (s.startsWith("'") && s.endsWith("'")))) {
             return s.substring(1, s.length() - 1);
         }
         return s;
     }
 
-    static String firstLine(String body) {
+    public static String firstLine(String body) {
         for (String l : body.split("\n")) {
             String t = l.replace("#", "").trim();
             if (t.length() > 4) return t.length() > 80 ? t.substring(0, 80) + "…" : t;
@@ -451,7 +451,7 @@ public final class PkgImport {
         return "";
     }
 
-    static String read(File f) throws Exception {
+    public static String read(File f) throws Exception {
         InputStream in = new FileInputStream(f);
         java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
         byte[] b = new byte[8192];
@@ -461,7 +461,7 @@ public final class PkgImport {
         return bo.toString("UTF-8");
     }
 
-    static void write(File f, String s) throws Exception {
+    public static void write(File f, String s) throws Exception {
         File d = f.getParentFile();
         if (d != null && !d.isDirectory() && !d.mkdirs()) throw new Exception("建目录失败");
         FileOutputStream fo = new FileOutputStream(f);
@@ -469,7 +469,7 @@ public final class PkgImport {
         fo.close();
     }
 
-    static void unzip(File zip, File out) throws Exception {
+    public static void unzip(File zip, File out) throws Exception {
         ZipFile zf = new ZipFile(zip);
         java.util.Enumeration<? extends ZipEntry> en = zf.entries();
         while (en.hasMoreElements()) {
@@ -492,7 +492,7 @@ public final class PkgImport {
         zf.close();
     }
 
-    static void wipe(File f) {
+    public static void wipe(File f) {
         try {
             File[] kids = f.listFiles();
             if (kids != null) for (File k : kids) wipe(k);

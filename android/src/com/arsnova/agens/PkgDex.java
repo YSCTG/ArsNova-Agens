@@ -21,7 +21,7 @@ import dalvik.system.DexClassLoader;
  * 局限（如实）：类一旦装进 ART 就不会卸载，所以"关掉"是"不加载/不注册"，
  * 不是从内存里抹掉。真正做到可卸载需要在独立进程里跑，那是下一步。
  */
-final class PkgDex {
+public final class PkgDex {
 
     private PkgDex() {}
 
@@ -46,7 +46,7 @@ final class PkgDex {
     }
 
     /** 落盘打点：上次装载静默失败就是没日志可看。 */
-    static void trace(String line) {
+    public static void trace(String line) {
         try (java.io.FileOutputStream fo =
                      new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
             fo.write(("dex trace: " + line + "\n").getBytes("UTF-8"));
@@ -61,7 +61,7 @@ final class PkgDex {
      * @param cls      包类名（如 com.arsnova.agens.PkgGoal）
      * @return 是否装载成功
      */
-    static boolean loadOptional(Context c, String asset, String pkgId, String cls) {
+    public static boolean loadOptional(Context c, String asset, String pkgId, String cls) {
         Kernel.Pkg pkg = Kernel.pkg(pkgId);
         if (pkg != null && !Kernel.isOn(c, pkg)) return false;
         try {

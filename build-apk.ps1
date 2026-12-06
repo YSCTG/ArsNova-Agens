@@ -143,7 +143,11 @@ $optPkgs = @(
     @{ Name = "PkgStore";    Dex = "store" },
     @{ Name = "PkgSkills";   Dex = "skills" },
     @{ Name = "PkgLoop";     Dex = "loop" },
-    @{ Name = "PkgImport";   Dex = "import" }
+    @{ Name = "PkgImport";   Dex = "import" },
+    @{ Name = "PkgMode";     Dex = "modesel" },
+    @{ Name = "PkgPlugins";  Dex = "plugins" },
+    @{ Name = "PkgAbout";    Dex = "about" },
+    @{ Name = "PkgEnv";      Dex = "env" }
 )
 foreach ($pk in $optPkgs) {
     $optSrc = Join-Path $Out ("optpkg_" + $pk.Dex)

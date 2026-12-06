@@ -20,12 +20,12 @@ import android.widget.TextView;
  *   decorView
  *     + 遮罩(#73000000) + 纸面卡片(86% 宽 / 发丝描边 / 淡入上浮)
  */
-final class DossierDialog {
+public final class DossierDialog {
 
-    static final int PAPER = 0xFFF4F3F1;
-    static final int INK = 0xFF1B1B1C;
-    static final int CAPTION = 0xFFA9A9AD;
-    static final int ACCENT = 0xFFE46F24;
+    public static final int PAPER = 0xFFF4F3F1;
+    public static final int INK = 0xFF1B1B1C;
+    public static final int CAPTION = 0xFFA9A9AD;
+    public static final int ACCENT = 0xFFE46F24;
 
     private final Activity act;
     private final FrameLayout veil;
@@ -63,7 +63,7 @@ final class DossierDialog {
         bodyBox.setOrientation(LinearLayout.VERTICAL);
     }
 
-    static DossierDialog build(Context c, String zh, String en, View body,
+    public static DossierDialog build(Context c, String zh, String en, View body,
                                String negativeLabel, String positiveLabel) {
         Activity a = (Activity) c;
         DossierDialog d = new DossierDialog(a);

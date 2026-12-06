@@ -31,7 +31,7 @@ import java.util.zip.ZipOutputStream;
  *   }
  * }
  */
-final class PptxRich {
+public final class PptxRich {
 
     private PptxRich() {}
 
@@ -40,7 +40,7 @@ final class PptxRich {
     private static final long EMU_W_43 = 9144000L;
     private static final long EMU_H_43 = 6858000L;
 
-    static String write(File out, JSONObject spec) {
+    public static String write(File out, JSONObject spec) {
         try {
             JSONObject theme = spec.optJSONObject("theme");
             String bg = hex(theme, "bg", "#0F1115");

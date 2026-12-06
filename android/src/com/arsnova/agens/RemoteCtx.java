@@ -13,7 +13,7 @@ import java.io.File;
  *   app / workspace 是真的（路径由主进程传进来前先落盘约定），
  *   其余全是安全空动作——gate 一律放行（主进程那侧已经过过闸门）。
  */
-final class RemoteCtx implements Kernel.Ctx {
+public final class RemoteCtx implements Kernel.Ctx {
 
     private final Context c;
 

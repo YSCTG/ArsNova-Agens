@@ -234,7 +234,7 @@ public final class Market {
 
 
     /** 读一个小文本文件（技能表、清单等）。 */
-    static String readTextFile(File f) {
+    public static String readTextFile(File f) {
         try {
             java.io.BufferedReader br = new java.io.BufferedReader(
                     new java.io.InputStreamReader(new java.io.FileInputStream(f), "UTF-8"));
@@ -541,7 +541,7 @@ public final class Market {
                 : "未拉取 · 已配置 " + url;
     }
 
-    static String readAsset(Context c) {
+    public static String readAsset(Context c) {
         try {
             InputStream in = c.getAssets().open("market.json");
             ByteArrayOutputStream bo = new ByteArrayOutputStream();
@@ -555,7 +555,7 @@ public final class Market {
         }
     }
 
-    static String read(File f) {
+    public static String read(File f) {
         try {
             FileInputStream in = new FileInputStream(f);
             ByteArrayOutputStream bo = new ByteArrayOutputStream();

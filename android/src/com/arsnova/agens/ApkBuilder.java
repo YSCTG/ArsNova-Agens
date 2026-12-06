@@ -270,7 +270,7 @@ public final class ApkBuilder {
         }
     }
 
-    static String[] pkgAndActivity(File proj) {
+    public static String[] pkgAndActivity(File proj) {
         String pkg = "", act = "";
         try {
             String xml = readSmall(new File(proj, "AndroidManifest.xml"));
@@ -355,7 +355,7 @@ public final class ApkBuilder {
     }
 
     /** dumpsys 的前台记录里是不是这个包。 */
-    static boolean resumedIs(String dumpsysOut, String pkg) {
+    public static boolean resumedIs(String dumpsysOut, String pkg) {
         if (dumpsysOut == null || pkg == null || pkg.isEmpty()) return false;
         return dumpsysOut.contains(pkg + "/") || dumpsysOut.contains(pkg + " ");
     }
@@ -364,7 +364,7 @@ public final class ApkBuilder {
      * 从 logcat 里挑出"最能说明问题"的几行：优先 FATAL/AndroidRuntime（崩溃栈），
      * 没有就退化成普通行。别把几百行系统广播倒给调用方。
      */
-    static String crashHint(String log) {
+    public static String crashHint(String log) {
         if (log == null || log.trim().isEmpty()) return "";
         String[] lines = log.split("\n");
         StringBuilder fatal = new StringBuilder();
@@ -385,7 +385,7 @@ public final class ApkBuilder {
     }
 
     /** 取文本最后 n 行（日志回传别一股脑塞给模型）。 */
-    static String tailMatching(String text, int n) {
+    public static String tailMatching(String text, int n) {
         if (text == null) return "";
         String[] lines = text.split("\n");
         int from = Math.max(0, lines.length - n);

@@ -8,11 +8,11 @@ import android.content.Context;
  * 主题色是包配置，不是硬编码常量。默认值就是设计系统 v2「技术图纸」那套：
  * 纸 #F4F3F1 · 墨 #1B1B1C · 橙 #E46F24。
  */
-final class PkgAppearance {
+public final class PkgAppearance {
 
     private PkgAppearance() {}
 
-    static void install(Context c) {
+    public static void install(Context c) {
         Kernel.Pkg p = new Kernel.Pkg("appearance", "界面外观");
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
@@ -61,7 +61,7 @@ final class PkgAppearance {
     }
 
     /** 颜色资源 → 外观服务的映射。没映射到的资源仍然走 getColor。 */
-    static int colorOf(Context c, int resId, int fallback) {
+    public static int colorOf(Context c, int resId, int fallback) {
         Ui u = of(c);
         String n = c.getResources().getResourceEntryName(resId);
         if (n == null) return fallback;
@@ -81,7 +81,7 @@ final class PkgAppearance {
     }
 
     /** 取界面外观；包关掉时用代码里的默认值，界面不会崩。 */
-    static Ui of(Context c) {
+    public static Ui of(Context c) {
         Object s = Kernel.service(c, "ui");
         return s instanceof Ui ? (Ui) s : new Fallback();
     }

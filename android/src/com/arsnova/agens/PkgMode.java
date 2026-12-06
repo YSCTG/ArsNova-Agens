@@ -12,11 +12,13 @@ import android.widget.LinearLayout;
  *
  * 这个包没有工具、没有服务，只贡献界面，所以不设 label。
  */
-final class PkgMode {
+public final class PkgMode {
 
     private PkgMode() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("modesel", "模式与软件源");
         p.version = "1.0";
         p.sections.add(new ModeSection());

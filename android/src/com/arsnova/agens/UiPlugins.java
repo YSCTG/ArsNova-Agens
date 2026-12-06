@@ -33,16 +33,16 @@ import dalvik.system.DexClassLoader;
 public final class UiPlugins {
 
     /** 契约版本：只加载这个版本。 */
-    static final int API = 1;
+    public static final int API = 1;
 
     private UiPlugins() {}
 
     /** 用户删过示例就记住，下次启动别再装回来（删了又长出来，谁都会以为删除坏了）。 */
-    static final String SAMPLE_ID = "com.example.uiplug";
-    static final String GONE_KEY = "uiplug_sample_gone";
+    public static final String SAMPLE_ID = "com.example.uiplug";
+    public static final String GONE_KEY = "uiplug_sample_gone";
 
     /** 已安装的界面插件清单：只看目录读 plugin.json，不加载 dex，没有副作用。 */
-    static List<String[]> installed(Context c) {
+    public static List<String[]> installed(Context c) {
         List<String[]> out = new ArrayList<>();
         File[] dirs = root(c).listFiles();
         if (dirs == null) return out;
@@ -66,7 +66,7 @@ public final class UiPlugins {
         }
     }
 
-    static void wipe(File f) {
+    public static void wipe(File f) {
         try {
             File[] kids = f.listFiles();
             if (kids != null) for (File k : kids) wipe(k);
@@ -84,7 +84,7 @@ public final class UiPlugins {
         }
     }
 
-    static File root(Context c) {
+    public static File root(Context c) {
         File d = new File(c.getFilesDir(), "uiplugins");
         //noinspection ResultOfMethodCallIgnored
         d.mkdirs();
@@ -170,7 +170,7 @@ public final class UiPlugins {
     }
 
     /** 首次运行时把内置的示例插件解到私有目录：让"能装界面插件"这件事可以立刻看到。 */
-    static void installSample(Context c) {
+    public static void installSample(Context c) {
         if (Prefs.get(c).getBoolean(GONE_KEY, false)) return;   // 用户删过，别再装回来
         try {
             File dir = new File(root(c), "com.example.uiplug");
@@ -197,7 +197,7 @@ public final class UiPlugins {
     }
 
     /** 扫目录，返回所有能加载的插件（失败的跳过并记日志）。 */
-    static List<Loaded> load(Context c) {
+    public static List<Loaded> load(Context c) {
         installSample(c);
         List<Loaded> out = new ArrayList<>();
         File[] dirs = root(c).listFiles();
@@ -215,7 +215,7 @@ public final class UiPlugins {
     }
 
     /** 文件的 sha256（十六进制小写）。 */
-    static String sha256(File f) throws Exception {
+    public static String sha256(File f) throws Exception {
         java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
         java.io.FileInputStream in = new java.io.FileInputStream(f);
         byte[] buf = new byte[8192];
@@ -228,7 +228,7 @@ public final class UiPlugins {
     }
 
     /** 校验签名：签名对象是 "dex 的 sha256 十六进制字符串"，算法 SHA256withECDSA。 */
-    static boolean verifySig(String dexSha256, String pubKeyB64, String sigB64) {
+    public static boolean verifySig(String dexSha256, String pubKeyB64, String sigB64) {
         try {
             byte[] key = android.util.Base64.decode(pubKeyB64, android.util.Base64.NO_WRAP);
             byte[] sig = android.util.Base64.decode(sigB64, android.util.Base64.NO_WRAP);
@@ -313,7 +313,7 @@ public final class UiPlugins {
     }
 
     /** 把已加载的插件打开成全屏 Dialog。 */
-    static void show(Context c, Loaded p) {
+    public static void show(Context c, Loaded p) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setBackgroundColor(0xFFF4F3F1);

@@ -33,7 +33,7 @@ import java.util.zip.ZipOutputStream;
  *   }]
  * }
  */
-final class XlsxRich {
+public final class XlsxRich {
 
     private XlsxRich() {}
 
@@ -45,7 +45,7 @@ final class XlsxRich {
     private static final int S_NOTE = 4;
     private static final int S_TITLE = 5;
 
-    static String write(File out, JSONObject spec) {
+    public static String write(File out, JSONObject spec) {
         try {
             JSONArray sheets = spec.optJSONArray("sheets");
             if (sheets == null || sheets.length() == 0) return "错误：sheets 不能为空";

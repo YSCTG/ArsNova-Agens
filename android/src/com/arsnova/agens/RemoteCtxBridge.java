@@ -20,18 +20,18 @@ import java.util.concurrent.TimeUnit;
  * 同步等待是刻意的：工具调用本来就是同步语义，agent 那侧拿不到结果没法继续。
  * 超时保护在 20 秒——插件卡死不能把整个对话拖住。
  */
-final class RemoteCtxBridge {
+public final class RemoteCtxBridge {
 
     private RemoteCtxBridge() {}
 
     /** 取托管包的工具清单（JSON 数组字符串）；失败返回 null。 */
-    static String list(Context c, String dexName, String cls) {
+    public static String list(Context c, String dexName, String cls) {
         Bundle out = send(c, PluginHostService.MSG_PKG_LIST, dexName, cls, null, null);
         return out == null ? null : out.getString(PluginHostService.K_LIST);
     }
 
     /** 调一个托管工具；失败返回 null。 */
-    static String call(Context c, String dexName, String cls, String tool, String argsJson) {
+    public static String call(Context c, String dexName, String cls, String tool, String argsJson) {
         Bundle out = send(c, PluginHostService.MSG_PKG_CALL, dexName, cls, tool, argsJson);
         if (out == null) return null;
         String err = out.getString(PluginHostService.K_ERR);

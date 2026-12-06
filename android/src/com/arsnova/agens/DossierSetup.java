@@ -19,16 +19,16 @@ import android.widget.TextView;
  * 左栏是品牌与进度，右栏是 7 项授权（两列网格）。这样横屏一屏就能看全，
  * 不用滚动——滚动条出现在一个档案式界面上会立刻破坏观感。
  */
-final class DossierSetup {
+public final class DossierSetup {
 
-    static final int PAPER = 0xFFF4F3F1;
-    static final int CARD = 0xFFF4F3F1;
-    static final int INK = 0xFF1B1B1C;
-    static final int INK_SOFT = 0xFF5C5C60;
-    static final int MUTED = 0xFF9A9A9E;
-    static final int ACCENT = 0xFFE46F24;
-    static final int DANGER = 0xFFC0392B;
-    static final int HAIR = 0x1F000000;
+    public static final int PAPER = 0xFFF4F3F1;
+    public static final int CARD = 0xFFF4F3F1;
+    public static final int INK = 0xFF1B1B1C;
+    public static final int INK_SOFT = 0xFF5C5C60;
+    public static final int MUTED = 0xFF9A9A9E;
+    public static final int ACCENT = 0xFFE46F24;
+    public static final int DANGER = 0xFFC0392B;
+    public static final int HAIR = 0x1F000000;
 
     /** 一项授权。 */
     static final class Item {
@@ -206,7 +206,7 @@ final class DossierSetup {
     /**
      * 整页。返回的根视图已经按横屏排好：左栏 34%，右栏 66%。
      */
-    static View build(final android.app.Activity act, java.util.List<Item> items,
+    public static View build(final android.app.Activity act, java.util.List<Item> items,
                       final boolean[] ready, final Runnable onItem, final Runnable onDone) {
         final Context c = act;
         if (c.getResources().getConfiguration().orientation

@@ -11,13 +11,13 @@ package com.arsnova.agens;
  *   2. 再把实现从 Agent 搬进包里（register + tools），office 已经搬完两个。
  * 两步都在同一张表里，所以"哪些搬了、哪些没搬"一眼可见。
  */
-final class Pkgs {
+public final class Pkgs {
 
     private Pkgs() {}
 
     private static boolean installed;
 
-    static synchronized void installAll() {
+    public static synchronized void installAll() {
         if (installed) return;
         installed = true;
 
@@ -66,7 +66,7 @@ final class Pkgs {
     }
 
     /** 给一个包打上"设置页里的显示名"；等价于原来的内置能力列表。 */
-    static void show(String pkgId, String label, String hint) {
+    public static void show(String pkgId, String label, String hint) {
         Kernel.Pkg p = Kernel.pkg(pkgId);
         if (p == null) return;
         p.label = label;
@@ -86,6 +86,8 @@ final class Pkgs {
                 {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"},
                 {"lab", "PkgLab"}, {"mcp", "PkgMcp"},
                 {"store", "PkgStore"}, {"skills", "PkgSkills"}, {"loop", "PkgLoop"},
+                {"modesel", "PkgMode"}, {"plugins", "PkgPlugins"},
+                {"about", "PkgAbout"}, {"env", "PkgEnv"},
                 {"import", "PkgImport"}
         };
         for (Object[] it : dexPkgs) {
@@ -105,17 +107,13 @@ final class Pkgs {
         }
         // 服务与界面包：和启动路径共用同一个入口，避免"两条路径不一致"
         PkgAppearance.install(c);
-        PkgEnv.install(c);
-        PkgAbout.install(c);
-        PkgMode.install(c);
         PkgChat.install(c);
-        PkgPlugins.install(c);
         labelBuiltins();
         labelBuiltins();
     }
 
     /** 服务包按需装载：Agent 构造时可能早于启动路径，这里兜一下。 */
-    static void ensure(android.content.Context c, String id, String cls) {
+    public static void ensure(android.content.Context c, String id, String cls) {
         if (Kernel.pkg(id) != null) return;
         PkgDex.loadOptional(c, "pkgdex/" + id + ".dex", id, "com.arsnova.agens." + cls);
     }

@@ -16,11 +16,13 @@ import android.widget.LinearLayout;
  *
  * 这个包没有工具、没有服务，只贡献界面——所以不设 label，不会出现在「插件」列表里。
  */
-final class PkgEnv {
+public final class PkgEnv {
 
     private PkgEnv() {}
 
-    static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("env", "环境与权限");
         p.version = "1.0";
         p.sections.add(new EnvSection());

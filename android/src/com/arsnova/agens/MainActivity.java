@@ -1124,7 +1124,7 @@ Runtime rt = Runtime.getRuntime();
 
 
     /** 外部指令的令牌：随机串存在偏好里，界面里能看到，adb 调用要带上。 */
-    static String extToken(android.content.Context c) {
+    public static String extToken(android.content.Context c) {
         android.content.SharedPreferences p = Prefs.get(c);
         String t = p.getString("ext_token", "");
         if (t == null || t.isEmpty()) {
@@ -1167,7 +1167,7 @@ Runtime rt = Runtime.getRuntime();
     /** 主界面是否还活着（进程在、Activity 没销毁）。启动动画据此判断要不要重放。 */
     private static volatile boolean LIVE = false;
 
-    static boolean isAlive() { return LIVE; }
+    public static boolean isAlive() { return LIVE; }
 
     private boolean isNight() {
         int m = getResources().getConfiguration().uiMode & Configuration.UI_MODE_NIGHT_MASK;

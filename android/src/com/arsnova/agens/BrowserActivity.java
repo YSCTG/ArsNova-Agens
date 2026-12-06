@@ -28,14 +28,14 @@ import java.util.concurrent.TimeUnit;
  */
 public class BrowserActivity extends Activity {
 
-    static volatile BrowserActivity current;
+    public static volatile BrowserActivity current;
 
     private WebView web;
     private TextView urlBar;
 
     /** 加载完成信号：Browser.open 靠它知道页面好了。 */
-    static volatile CountDownLatch finished;
-    static volatile String lastUrl = "";
+    public static volatile CountDownLatch finished;
+    public static volatile String lastUrl = "";
 
     public static boolean alive() { return current != null; }
 

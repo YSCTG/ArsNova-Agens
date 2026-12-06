@@ -70,9 +70,9 @@ public final class Agent {
 
     /** 轮次兜底（数的是模型往返，不是工具数）。默认 400；设置里可用 max_turns 覆盖。 */
     private static final int MAX_TURNS = 400;
-    static final int READ_LIMIT = 200;
+    public static final int READ_LIMIT = 200;
     private static final int READ_MAX_BYTES = 64 * 1024;
-    static final int UI_MAX_NODES = 120;
+    public static final int UI_MAX_NODES = 120;
 
     final Context ctx;
     private final File filesDir;
@@ -97,8 +97,8 @@ public final class Agent {
             new java.util.concurrent.CopyOnWriteArrayList<>();
 
     /** 工具清单变化时通知界面（比如重绘"当前可用工具"）。 */
-    static void addToolWatcher(Runnable r) { TOOL_WATCHERS.add(r); }
-    static void removeToolWatcher(Runnable r) { TOOL_WATCHERS.remove(r); }
+    public static void addToolWatcher(Runnable r) { TOOL_WATCHERS.add(r); }
+    public static void removeToolWatcher(Runnable r) { TOOL_WATCHERS.remove(r); }
 
     /**
      * 重建工具清单：清空后按当前开关重新填。
@@ -120,7 +120,7 @@ public final class Agent {
     }
 
     /** 设置页调用：有活动会话就当场重建。 */
-    static void rebuildActiveTools() {
+    public static void rebuildActiveTools() {
         Agent a = ACTIVE;
         if (a != null) a.rebuildTools();
     }
@@ -1375,7 +1375,7 @@ public final class Agent {
     }
 
     /** 状态摘要正文（自检也用它，所以是静态纯函数）。 */
-    static String buildStateNote(String goal, java.util.Collection<String> files) {
+    public static String buildStateNote(String goal, java.util.Collection<String> files) {
         StringBuilder sb = new StringBuilder("【会话状态·压缩后重建】\n");
         if (goal != null && !goal.trim().isEmpty()) sb.append("目标：").append(goal.trim()).append("\n");
         if (files != null && !files.isEmpty()) {
@@ -1462,7 +1462,17 @@ public final class Agent {
                 }
             }
         } catch (Throwable ignored) {}
-        return box[0] == null ? "" : box[0];
+        String done = box[0] == null ? "" : box[0];
+        // 工具跑完：post_tool 钩子可以补一句提醒（改不结果，只追加）
+        try {
+            org.json.JSONObject after = new org.json.JSONObject();
+            after.put("event", "tool.after");
+            after.put("tool", name);
+            after.put("args", args);
+            String note = PluginHooks.after(ctx, after);
+            if (note != null && !note.isEmpty()) done = done + "\n\n[插件提醒] " + note;
+        } catch (Throwable ignored) {}
+        return done;
     }
     private String execute(String name, String argsJson) {
         try {
@@ -1678,7 +1688,7 @@ public final class Agent {
      * 用户根本看不出自己停的这一下才是原因。
      */
     /** 停止原因的文案（纯函数，便于单测）。 */
-    static String stopNote(String reason) {
+    public static String stopNote(String reason) {
         String r = reason == null ? "user" : reason;
         if (r.startsWith("watchdog-tool:")) {
             String tool = r.substring("watchdog-tool:".length());

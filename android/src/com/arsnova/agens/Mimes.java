@@ -1,11 +1,11 @@
 package com.arsnova.agens;
 
 /** 扩展名 → MIME。够覆盖这个应用会产出的文件类型即可。 */
-final class Mimes {
+public final class Mimes {
 
     private Mimes() {}
 
-    static String of(String name) {
+    public static String of(String name) {
         String n = name == null ? "" : name.toLowerCase();
         if (n.endsWith(".png")) return "image/png";
         if (n.endsWith(".jpg") || n.endsWith(".jpeg")) return "image/jpeg";

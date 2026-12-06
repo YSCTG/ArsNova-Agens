@@ -41,7 +41,7 @@ public final class DeepSeekClient implements Llm {
      * 当前单价（USD / 1M tokens）：命中缓存输入 / 未命中输入 / 输出。
      * 默认是 deepseek-flash 的价格，换服务商时由 LlmCfg 覆盖；全 0 表示未知。
      */
-    static double PRICE_HIT = 0.006, PRICE_MISS = 0.30, PRICE_OUT = 1.20;
+    public static double PRICE_HIT = 0.006, PRICE_MISS = 0.30, PRICE_OUT = 1.20;
 
     public interface Hooks {
         void onContent(String delta);

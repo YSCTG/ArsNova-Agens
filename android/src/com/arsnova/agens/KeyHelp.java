@@ -19,9 +19,9 @@ import android.widget.TextView;
  *
  * 刻意不写"技术术语"：不提 API、token、endpoint，只说"登录 → 创建 → 复制以 sk- 开头的那串"。
  */
-final class KeyHelp {
+public final class KeyHelp {
 
-    static final String KEYS_URL = "https://platform.deepseek.com/api_keys";
+    public static final String KEYS_URL = "https://platform.deepseek.com/api_keys";
 
     private KeyHelp() {}
 
@@ -29,7 +29,7 @@ final class KeyHelp {
         return Math.round(v * a.getResources().getDisplayMetrics().density);
     }
 
-    static void show(Activity a) {
+    public static void show(Activity a) {
         LinearLayout box = new LinearLayout(a);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(a, 20), dp(a, 12), dp(a, 20), dp(a, 4));

@@ -158,7 +158,7 @@ public final class PkgWeb {
 
     // ===================== 实现（从 Agent 搬来） =====================
 
-    static final String[] SEARCH_ENGINES = {
+    public static final String[] SEARCH_ENGINES = {
             "https://cn.bing.com/search?format=rss&q=",
             "https://www.bing.com/search?format=rss&q=",
     };
@@ -182,7 +182,7 @@ public final class PkgWeb {
         }
     }
 
-    static String parseResults(String xml) {
+    public static String parseResults(String xml) {
         StringBuilder sb = new StringBuilder();
         int n = 0;
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
@@ -199,7 +199,7 @@ public final class PkgWeb {
         return n > 0 ? sb.toString() : null;
     }
 
-    static String netFetch(Kernel.Ctx ctx, String url) {
+    public static String netFetch(Kernel.Ctx ctx, String url) {
         if (url == null || url.isEmpty()) return "错误：空 URL";
         if (!url.startsWith("http://") && !url.startsWith("https://")) return "错误：只支持 http/https";
         String host;
@@ -228,7 +228,7 @@ public final class PkgWeb {
         }
     }
 
-    static String webSearch(Kernel.Ctx ctx, String query) {
+    public static String webSearch(Kernel.Ctx ctx, String query) {
         if (query == null || query.trim().isEmpty()) return "错误：空查询";
         if (!ctx.gate("net.fetch", "search: " + query)) return ctx.denied("net.fetch");
         ctx.onTool("web_search", query);
@@ -268,7 +268,7 @@ public final class PkgWeb {
     }
 
 
-    static String xmlText(String item, String tag) {
+    public static String xmlText(String item, String tag) {
         java.util.regex.Matcher m = java.util.regex.Pattern.compile(
                 "<" + tag + ">([\\s\\S]*?)</" + tag + ">").matcher(item);
         if (!m.find()) return "";
@@ -280,7 +280,7 @@ public final class PkgWeb {
     }
 
 
-    static String stripTags(String s) {
+    public static String stripTags(String s) {
         return s.replaceAll("<[^>]+>", " ").replaceAll("\\s+", " ").trim();
     }
 }
