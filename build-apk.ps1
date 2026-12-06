@@ -125,7 +125,19 @@ New-Item -ItemType Directory -Force -Path $pkgDex | Out-Null
 # 要拆成独立 dex 的包（加一项就多一个可选包）
 $optPkgs = @(
     @{ Name = "PkgGoal";     Dex = "goal" },
-    @{ Name = "PkgSchedule"; Dex = "schedule" }
+    @{ Name = "PkgSchedule"; Dex = "schedule" },
+    @{ Name = "PkgCore";     Dex = "core" },
+    @{ Name = "PkgFs";       Dex = "fs" },
+    @{ Name = "PkgShell";    Dex = "shell" },
+    @{ Name = "PkgWeb";      Dex = "web" },
+    @{ Name = "PkgMedia";    Dex = "media" },
+    @{ Name = "PkgOffice";   Dex = "office" },
+    @{ Name = "PkgApp";      Dex = "app" },
+    @{ Name = "PkgUi";       Dex = "ui" },
+    @{ Name = "PkgAgent";    Dex = "agent" },
+    @{ Name = "PkgTeam";     Dex = "team" },
+    @{ Name = "PkgDev";      Dex = "dev" },
+    @{ Name = "PkgAuthor";   Dex = "author" }
 )
 foreach ($pk in $optPkgs) {
     $optSrc = Join-Path $Out ("optpkg_" + $pk.Dex)
@@ -135,7 +147,10 @@ foreach ($pk in $optPkgs) {
     New-Item -ItemType Directory -Force -Path $tmpOut | Out-Null
 
     $moved = @()
-    foreach ($f in (Get-ChildItem $Cls -Recurse -Filter ($pk.Name + "*.class"))) {
+    # 只搬这个包自己的类：PkgApp.class / PkgApp$Inner.class，
+    # 不能写成 PkgApp* —— 那会把 PkgAppearance 也搬走（踩过）。
+    $pat = "^" + $pk.Name + "(\$|\.class$)"
+    foreach ($f in (Get-ChildItem $Cls -Recurse -Filter "*.class" | Where-Object { $_.Name -match $pat })) {
         $dest = Join-Path $optPkgDir $f.Name
         Move-Item $f.FullName $dest -Force
         $moved += $dest

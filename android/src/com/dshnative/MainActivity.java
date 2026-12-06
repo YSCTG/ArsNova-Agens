@@ -600,6 +600,29 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 每个拆出去的包各挑一个工具试跑：注册成功不等于执行成功
+                                final String[][] probes = {
+                                        {"fs_list", "{\"path\":\".\"}"},
+                                        {"sh", "{\"cmd\":\"echo ok\"}"},
+                                        {"app_list", "{}"},
+                                        {"ui_dump", "{}"},
+                                        {"team_list", "{}"},
+                                        {"dev_info", "{}"},
+                                        {"dshp_lint", "{}"},
+                                        {"office_read", "{\"path\":\"nope.docx\"}"},
+                                        {"todo", "{}"}
+                                };
+                                for (String[] pr : probes) {
+                                    try {
+                                        String out = Kernel.call(pr[0],
+                                                new org.json.JSONObject(pr[1]), kc);
+                                        writeTestLog("probe " + pr[0] + " -> ok"
+                                                + (out == null ? "(null)" : ""));
+                                    } catch (Throwable e) {
+                                        writeTestLog("probe " + pr[0] + " -> " + e);
+                                    }
+                                }
+
                                 // 平台能力对照：报告里必须如实写出手机端缺什么
                                 try {
                                     String rep = SelfCheck.report(MainActivity.this);
@@ -1000,6 +1023,20 @@ Runtime rt = Runtime.getRuntime();
             PkgChat.install(this);
             PkgPlugins.install(this);
             // 可选包跑在 :plugin 独立进程（第一版：先把流程跑通并全程打点）
+            // 能力包都在独立 dex 里：按开关装载（不在主 dex，所以主 dex 里没有能力代码）
+            Object[][] dexPkgs = {
+                    {"core", "PkgCore"}, {"fs", "PkgFs"}, {"shell", "PkgShell"}, {"web", "PkgWeb"},
+                    {"media", "PkgMedia"}, {"office", "PkgOffice"}, {"app", "PkgApp"}, {"ui", "PkgUi"},
+                    {"agent", "PkgAgent"}, {"team", "PkgTeam"}, {"dev", "PkgDev"}, {"author", "PkgAuthor"}
+            };
+            for (Object[] it : dexPkgs) {
+                String id = (String) it[0];
+                String cls = "com.dshnative." + it[1];
+                Kernel.Pkg kp = Kernel.pkg(id);
+                if (kp != null && !Kernel.isOn(this, kp)) continue;
+                PkgDex.loadOptional(this, "pkgdex/" + id + ".dex", id, cls);
+            }
+            // 目标 / 定时任务：跑在 :plugin 独立进程
             if (Kernel.pkg("goal") == null || Kernel.isOn(this, Kernel.pkg("goal"))) {
                 HostedPkg.installAsync(this, "goal", "目标", "pkgdex/goal.dex", "com.dshnative.PkgGoal");
             }
@@ -1007,6 +1044,7 @@ Runtime rt = Runtime.getRuntime();
                 HostedPkg.installAsync(this, "schedule", "定时任务",
                         "pkgdex/schedule.dex", "com.dshnative.PkgSchedule");
             }
+            Pkgs.labelBuiltins();
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
