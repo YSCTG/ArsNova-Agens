@@ -210,3 +210,39 @@ pkgdex -> 关掉后 97→94（少 3 个）
 
 **仍然存在的边界**：主进程侧的 PkgTool 壳是永久注册的（类在主 dex），
 所以"关掉"= 不再绑定/不转发，插件进程可被回收；真正连壳都不留需要连工具定义也搬走。
+
+---
+
+## 主 dex 里没有能力代码（95.0）
+
+14 个能力包全部从主 dex 拆出，各自一个 `assets/pkgdex/<id>.dex`：
+
+```
+core fs shell web media office app ui agent team dev author goal schedule
+```
+
+主 dex 只剩三类东西：内核与契约（`Kernel`）、宿主界面（Activity / 渲染管线 / 服务实现）、
+以及装载器本身（`PkgDex` / `HostedPkg` / `RemoteCtxBridge`）。
+
+**装载方式**
+
+| 包 | 在哪跑 | 装载 |
+|---|---|---|
+| core fs shell web media office app ui agent team dev author | 主进程 | `PkgDex.loadOptional`（按开关） |
+| goal schedule | `:plugin` 进程 | `HostedPkg` + IPC |
+
+**踩过的两个坑**
+
+1. `PkgApp*` 会连 `PkgAppearance` 一起搬走 → 启动即 `NoClassDefFoundError`
+   构建脚本改成精确匹配 `^PkgX(\$|\.class$)`。
+2. 独立 dex 的类属于**不同运行时包**，包私有成员访问会 `IllegalAccessError`
+   （`ToolCatalog` 那次）→ 被包引用的宿主类/方法必须 public。
+
+**真机证据**
+
+```
+kernel pkgs=26 · tools 90（拆之前也是 90）
+probe fs_list/sh/app_list/ui_dump/team_list/dev_info/dshp_lint/office_read/todo -> 全 ok
+```
+
+探针说明：注册成功不等于执行成功，所以每个包都真跑了一个工具。

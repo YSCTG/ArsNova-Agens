@@ -22,45 +22,45 @@ final class Pkgs {
         installed = true;
 
         // —— 核心：不可关闭（实现已搬进包） ——
-        PkgCore.install();
+        // PkgCore.install();  —— 独立 dex，运行时装载
 
         // —— 文件（实现已搬进包） ——
-        PkgFs.install();
+        // PkgFs.install();  —— 独立 dex，运行时装载
 
         // —— 命令行与运行时（job_* 已搬；其余 6 个待抽 Run.java） ——
-        PkgShell.install();
+        // PkgShell.install();  —— 独立 dex，运行时装载
 
         // —— 网络与浏览器（实现已搬进包） ——
-        PkgWeb.install();
+        // PkgWeb.install();  —— 独立 dex，运行时装载
 
         // —— 媒体（image_read / render 已搬实现） ——
-        PkgMedia.install();
+        // PkgMedia.install();  —— 独立 dex，运行时装载
         Kernel.declare("media", "video_scan", "video_audio", "video_frame", "screenshot");
 
         // —— 文档（已搬实现） ——
-        PkgOffice.install();
+        // PkgOffice.install();  —— 独立 dex，运行时装载
 
         // —— 安卓应用与构建（实现已搬进包） ——
-        PkgApp.install();
+        // PkgApp.install();  —— 独立 dex，运行时装载
 
         // —— 界面控制（实现已搬进包） ——
-        PkgUi.install();
+        // PkgUi.install();  —— 独立 dex，运行时装载
 
         // —— 智能体（只读那四个已搬；其余要等 agent/session 服务） ——
-        PkgAgent.install();
+        // PkgAgent.install();  —— 独立 dex，运行时装载
 
         // —— 目标：独立 dex，运行时按需装载（见 PkgDex） ——
         // PkgGoal.install() 不在这里调用：它的类不在主 dex 里。
 
         // —— 智能体团队（team_spawn 之外的 9 个已搬） ——
-        PkgTeam.install();
+        // PkgTeam.install();  —— 独立 dex，运行时装载
 
         // —— 定时任务：独立 dex，运行时按需装载（见 HostedPkg） ——
         // PkgSchedule.install() 不在这里调用。
 
         // —— 开发工具（selfcheck / webui 已搬实现） ——
-        PkgDev.install();
-        PkgAuthor.install();
+        // PkgDev.install();  —— 独立 dex，运行时装载
+        // PkgAuthor.install();  —— 独立 dex，运行时装载
         Kernel.declare("devtools", "dev_diag", "dev_info", "dev_export");
 
         labelBuiltins();
@@ -75,7 +75,7 @@ final class Pkgs {
     }
 
     /** 原来 Plugin.BUILTINS 里那 8 项，现在由包自己声明。 */
-    static void labelBuiltins() {
+    public static void labelBuiltins() {
         show("agent",    "子智能体",   "独立上下文跑一件事，只回结论");
         show("web",      "网页搜索",   "Bing RSS，返回标题 + 链接");
         show("loop",     "agent 循环", "同一件事反复做，见「完成」即停");
