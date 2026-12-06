@@ -600,6 +600,26 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 String gr = Kernel.call("fs_glob", g, kc);
                                 writeTestLog("fs_glob  -> " + (gr == null ? "null" : gr.split("\n")[0]));
 
+                                // 价格随服务商走：单价未知时不能算出假数字
+                                try {
+                                    String keep = Prefs.get(MainActivity.this).getString("llm_provider", "deepseek");
+                                    Prefs.get(MainActivity.this).edit().putString("llm_provider", "custom").apply();
+                                    LlmCfg.applyPrice(MainActivity.this);
+                                    DeepSeekClient.Usage u1 = new DeepSeekClient.Usage();
+                                    u1.out = 1000000;
+                                    boolean known1 = DeepSeekClient.Usage.priced();
+                                    double c1 = u1.costUsd();
+                                    Prefs.get(MainActivity.this).edit().putString("llm_provider", keep).apply();
+                                    LlmCfg.applyPrice(MainActivity.this);
+                                    DeepSeekClient.Usage u2 = new DeepSeekClient.Usage();
+                                    u2.out = 1000000;
+                                    writeTestLog("price     -> 未知单价 priced=" + known1
+                                            + " cost=" + c1
+                                            + " / deepseek 100万输出=$" + String.format("%.3f", u2.costUsd()));
+                                } catch (Throwable e) {
+                                    writeTestLog("price err=" + e);
+                                }
+
                                 // 换服务商：指向本机的假 OpenAI 服务，验证请求真的发到配置的地址
                                 try {
                                     DeepSeekClient fc = new DeepSeekClient("sk-test",
@@ -1066,6 +1086,7 @@ Runtime rt = Runtime.getRuntime();
                 HostedPkg.installAsync(this, "schedule", "定时任务",
                         "pkgdex/schedule.dex", "com.dshnative.PkgSchedule");
             }
+            LlmCfg.applyPrice(this);
             Pkgs.labelBuiltins();
         } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
@@ -3584,6 +3605,12 @@ Runtime rt = Runtime.getRuntime();
     /** 拉一次余额。60 秒内复用缓存，别每轮都打一次接口。 */
     private void refreshBalance() {
         if (!Secret.hasKey(prefs)) return;
+        // 余额查询是 DeepSeek 的私有接口；换了服务商就别去问，也别显示一个假数字
+        if (!"deepseek".equals(LlmCfg.providerId(this))) {
+            balance = "—（该服务商用不了余额查询）";
+            refreshMeta();
+            return;
+        }
         if (System.currentTimeMillis() - balanceAge < 60000L) return;
         final String key = apiKey();
         final String base = prefs.getString("base_url", DEFAULT_BASE);

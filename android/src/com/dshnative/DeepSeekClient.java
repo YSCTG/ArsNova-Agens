@@ -32,6 +32,12 @@ public final class DeepSeekClient implements Llm {
      */
     private final boolean extras;
 
+    /**
+     * 当前单价（USD / 1M tokens）：命中缓存输入 / 未命中输入 / 输出。
+     * 默认是 deepseek-flash 的价格，换服务商时由 LlmCfg 覆盖；全 0 表示未知。
+     */
+    static double PRICE_HIT = 0.006, PRICE_MISS = 0.30, PRICE_OUT = 1.20;
+
     public interface Hooks {
         void onContent(String delta);
         void onReasoning(String delta);
@@ -44,9 +50,19 @@ public final class DeepSeekClient implements Llm {
         public long ms;
         public int promptTokens() { return hit + miss; }
         public double hitRate() { return (hit + miss) == 0 ? 0 : (double) hit / (hit + miss); }
-        /** deepseek-flash 峰时单价（USD / 1M tokens）。 */
+        /**
+         * 按当前服务商的单价算钱（USD / 1M tokens）。
+         * 单价未知（比如刚换了一家还没填）时返回 -1——界面上显示"—"，
+         * 而不是拿 DeepSeek 的价格硬算出一个错数字。
+         */
         public double costUsd() {
-            return hit * 0.006 / 1e6 + miss * 0.30 / 1e6 + out * 1.20 / 1e6;
+            if (!priced()) return -1;
+            return hit * PRICE_HIT / 1e6 + miss * PRICE_MISS / 1e6 + out * PRICE_OUT / 1e6;
+        }
+
+        /** 这家服务商的单价我们知道吗。 */
+        public static boolean priced() {
+            return PRICE_HIT > 0 || PRICE_MISS > 0 || PRICE_OUT > 0;
         }
         public void add(Usage o) { hit += o.hit; miss += o.miss; out += o.out; ms += o.ms; }
     }

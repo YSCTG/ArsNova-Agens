@@ -1652,7 +1652,7 @@ public final class Agent {
         sb.append("session   ").append(session == null ? "-" : session.id)
           .append(" · ").append(sessionUsage.promptTokens()).append(" in / ")
           .append(sessionUsage.out).append(" out · $")
-          .append(String.format("%.4f", sessionUsage.costUsd())).append('\n');
+          .append(money(sessionUsage.costUsd())).append('\n');
         sb.append("audit     ").append(Policy.Audit.count(filesDir)).append(" 条\n");
         File ws = Ws.active(ctx);
         File[] fs = ws.listFiles();
@@ -1774,8 +1774,13 @@ public final class Agent {
     // ---------------- 账本 / 日志 ----------------
 
     private String statusLine(DeepSeekClient.Usage u) {
-        return String.format("本轮 in %d（命中 %.0f%%）/ out %d · %.0fms · $%.4f",
-                u.promptTokens(), u.hitRate() * 100, u.out, (double) u.ms, u.costUsd());
+        return String.format("本轮 in %d（命中 %.0f%%）/ out %d · %.0fms · %s",
+                u.promptTokens(), u.hitRate() * 100, u.out, (double) u.ms, money(u.costUsd()));
+    }
+
+    /** 钱：不知道单价就显示"—"，不要拿别家的价硬算。 */
+    private static String money(double usd) {
+        return usd < 0 ? "—（未填单价）" : String.format("$%.4f", usd);
     }
 
 
