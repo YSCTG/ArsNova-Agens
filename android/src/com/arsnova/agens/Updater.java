@@ -27,7 +27,7 @@ import java.net.URL;
 public final class Updater {
 
     private static final String API =
-            "https://api.github.com/repos/YSCTG/dsh-native/releases/latest";
+            "https://api.github.com/repos/YSCTG/ArsNova-Agens/releases/latest";
 
     /** 一次查到的结果。 */
     public static final class Info {
@@ -66,10 +66,10 @@ public final class Updater {
      * 并把**实际用到的来源**回传给界面显示。
      */
     private static final String[] MANIFESTS = {
-            "https://cdn.jsdelivr.net/gh/YSCTG/dsh-native@master/update.json",
-            "https://raw.githubusercontent.com/YSCTG/dsh-native/master/update.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/YSCTG/dsh-native/master/update.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/YSCTG/dsh-native/master/update.json",
+            "https://cdn.jsdelivr.net/gh/YSCTG/ArsNova-Agens@master/update.json",
+            "https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
+            "https://ghproxy.net/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
+            "https://gh-proxy.com/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
     };
 
     /** 上次检查时每个源的结果，失败时给用户看，避免"不知道为什么不行"。 */

@@ -29,7 +29,7 @@ GitHub 的 release 资产（74 MB 的 APK）在手机上经常**卡死**：小�
   "version": "29.7",
   "apk": "https://你的域名/dsh/ArsNovaAgens.apk",
   "apk_mirrors": [
-    "https://github.com/YSCTG/dsh-native/releases/download/v29.7/ArsNovaAgens.apk"
+    "https://github.com/YSCTG/ArsNova-Agens/releases/download/v29.7/ArsNovaAgens.apk"
   ],
   "size": 77680,
   "notes": "本次更新说明"
@@ -46,11 +46,11 @@ npm i -g wrangler
 wrangler login
 
 # 建桶
-wrangler r2 bucket create dsh-native
+wrangler r2 bucket create arsnova-agens
 
 # 上传（每次发版）
-wrangler r2 object put dsh-native/apk/ArsNovaAgens.apk --file ArsNovaAgens.apk
-wrangler r2 object put dsh-native/update.json     --file update.json
+wrangler r2 object put arsnova-agens/apk/ArsNovaAgens.apk --file ArsNovaAgens.apk
+wrangler r2 object put arsnova-agens/update.json     --file update.json
 ```
 
 然后在 Cloudflare 控制台给桶绑定自定义域名（例如 `dl.example.com`），那两个文件的地址就是：

@@ -1,4 +1,4 @@
-# iOS 版构想（dsh-native · iOS）
+# iOS 版构想（ArsNova Agens · iOS）
 
 > 状态：设计稿。**本机是 Windows，没有 Xcode / iOS SDK，无法编译或验证**。
 > 下面所有"可实现"的判断依据是 iOS 平台公开能力与 App Store 审核规则，不是实机验证结论。

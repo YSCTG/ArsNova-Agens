@@ -324,7 +324,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "{\"images\":{\"cols\":2,\"items\":["
                                     + "{\"path\":\"/sdcard/Download/logo.png\"},{\"path\":\"/sdcard/Download/logo.png\"}],"
                                     + "\"captions\":[\"图 2a 并排左\",\"图 2b 并排右\"]}},"
-                                    + "{\"p\":{\"runs\":[{\"t\":\"官网\",\"link\":\"https://github.com/YSCTG/dsh-native\"},"
+                                    + "{\"p\":{\"runs\":[{\"t\":\"官网\",\"link\":\"https://github.com/YSCTG/ArsNova-Agens\"},"
                                     + "{\"t\":\"（点得开）\"},"
                                     + "{\"t\":\"脚注说明\",\"footnote\":\"脚注：引擎渲染验证于 2026-12-04\"}]}},"
                                     + "{\"style\":\"body\",\"text\":\"以上数据由内置引擎渲染验证。\"}"
@@ -2952,7 +2952,7 @@ Runtime rt = Runtime.getRuntime();
                                     "查不到更新",
                                     "试过这些来源都失败：\n" + (diag.isEmpty() ? "（无记录）" : diag)
                                             + "\n常见原因：网络不通、被运营商或代理拦截。"
-                                            + "\n可以手动下载：github.com/YSCTG/dsh-native/releases",
+                                            + "\n可以手动下载：github.com/YSCTG/ArsNova-Agens/releases",
                                     "知道了", R.color.accent, null));
                             return;
                         }

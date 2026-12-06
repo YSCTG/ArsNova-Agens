@@ -22,7 +22,7 @@
 1. **装 Swift Playgrounds**（App Store，免费）。
 2. **拿到 `EngineSelfCheck.swift`**（约 31 KB，引擎全源码 + 自检断言拼成的单文件）
    - 方式 A：Safari 打开
-     `https://raw.githubusercontent.com/YSCTG/dsh-native/master/ios/selfcheck/EngineSelfCheck.swift`
+     `https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/ios/selfcheck/EngineSelfCheck.swift`
      → 分享 → 存储到「文件」
    - 方式 B：电脑上 AirDrop / iCloud 云盘传过去
 3. **运行**：Playgrounds → 新建 Playground（Blank）→ 打开那个 `.swift` 文件（或把内容粘贴进去）→ ▶ 运行。

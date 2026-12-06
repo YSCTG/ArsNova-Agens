@@ -67,7 +67,7 @@ Playgrounds 的「App 项目」不需要实时视图面板，界面是原生的�
 
 1. **App 项目 + 微信发小段**（2–3 KB 一段，分几条发）
 2. **Safari 打开 gh-proxy 链接 → 文件 App 预览 → 全选拷贝 → 粘贴**
-   `https://gh-proxy.org/https://raw.githubusercontent.com/YSCTG/dsh-native/master/ios/selfcheck/<文件名>`
+   `https://gh-proxy.org/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/ios/selfcheck/<文件名>`
 3. 快捷指令：`获取 URL 的内容` → `拷贝到剪贴板`
 4. **有电脑就 AirDrop**（最快；本机可以先把文件放桌面）
 

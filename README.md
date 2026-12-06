@@ -1,6 +1,6 @@
 # ArsNova Agens
 
-[![Download APK](https://img.shields.io/badge/download-APK-2ea44f?style=flat-square&logo=android&logoColor=white)](https://github.com/YSCTG/dsh-native/releases/latest)
+[![Download APK](https://img.shields.io/badge/download-APK-2ea44f?style=flat-square&logo=android&logoColor=white)](https://github.com/YSCTG/ArsNova-Agens/releases/latest)
 ![Android 8+](https://img.shields.io/badge/android-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![arm64](https://img.shields.io/badge/arch-arm64--v8a-555?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial-blue?style=flat-square)
@@ -132,7 +132,7 @@ user message and the most recent exchanges.
 
 ### Install
 
-Grab the APK from [**Releases**](https://github.com/YSCTG/dsh-native/releases/latest), install
+Grab the APK from [**Releases**](https://github.com/YSCTG/ArsNova-Agens/releases/latest), install
 it, paste a DeepSeek API key. The setup screen walks through five permissions and shows what
 each one unlocks.
 
@@ -324,7 +324,7 @@ WAV 头按小端读出 44100、m4a 和 mp4 第 4 字节是 `ftyp`。另外还跑
 
 ### 安装
 
-从 [**Releases**](https://github.com/YSCTG/dsh-native/releases/latest) 下载 APK，装上，
+从 [**Releases**](https://github.com/YSCTG/ArsNova-Agens/releases/latest) 下载 APK，装上，
 填一个 DeepSeek API key。设置页会带你过五个权限，并说明每个开了能干什么。
 
 > Android 8.0+（API 26），arm64-v8a。不需要 root，不需要电脑，没有配套软件。
