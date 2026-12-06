@@ -68,6 +68,8 @@ public final class SelfCheck {
         checkSession(out, c);
         checkJsonPairing(out);
         checkCompact(out);
+        checkKeyDetect(out);
+        checkLabScope(out, c);
         checkPluginMarket(out, c);
         checkUnitTests(out, c);
 
@@ -303,8 +305,66 @@ public final class SelfCheck {
 
     /** tool 消息必须跟在它对应的 tool_calls 后面，否则 API 直接 400。 */
     /** 上下文压缩：超长工具结果要截断，历史要能收缩。 */
-    private static void checkCompact(List<Item> out) {
+    private static String idOf(LlmCfg.Provider p) { return p == null ? "" : p.id; }
+
+    /** 实验室作用域：写进去是 lab，提升成 user，删掉就没了 —— 这条链路不能靠点界面验。 */
+    private static void checkLabScope(List<Item> out, Context c) {
+        final String id = "selfcheck.lab";
         try {
+            java.io.File d = new java.io.File(Plugin.root(c), id);
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+            JSONObject m = new JSONObject()
+                    .put("format", 1).put("id", id).put("name", "自检实验室插件")
+                    .put("version", "0.1.0").put("scope", "lab")
+                    .put("capabilities", new JSONArray().put("fs.read"))
+                    .put("tools", new JSONArray().put(new JSONObject()
+                            .put("name", "selfcheck_lab_probe")
+                            .put("description", "探针")
+                            .put("impl", new JSONObject().put("kind", "file").put("path", "x.txt"))));
+            java.io.FileOutputStream fo = new java.io.FileOutputStream(new java.io.File(d, "manifest.json"));
+            fo.write(m.toString().getBytes("UTF-8"));
+            fo.close();
+
+            String s1 = scopeOf(c, id);
+            boolean up = Plugin.setScope(c, id, "user");
+            String s2 = scopeOf(c, id);
+            boolean rm = Plugin.remove(c, id);
+            boolean gone = scopeOf(c, id) == null;
+            boolean ok = "lab".equals(s1) && up && "user".equals(s2) && rm && gone;
+            out.add(new Item("实验室作用域", ok,
+                    "写入=" + s1 + "，提升后=" + s2 + "，删除后=" + (gone ? "无" : "还在")));
+        } catch (Throwable e) {
+            out.add(new Item("实验室作用域", false, e.toString()));
+        } finally {
+            try { Plugin.remove(c, id); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static String scopeOf(Context c, String id) {
+        for (Plugin p : Plugin.installed(c)) if (p.id.equals(id)) return p.scope();
+        return null;
+    }
+
+    /** key 形状识别：能认的要认出来，认不出的不许瞎猜（认错比不认更糟）。 */
+    private static void checkKeyDetect(List<Item> out) {
+        try {
+            boolean glm = "glm".equals(idOf(LlmCfg.detectByFormat(
+                    "0123456789abcdef0123456789abcdef.ABCDEFGHIJKLMNOPQRSTUVWXYZ012345")));
+            boolean mm = "minimax".equals(idOf(LlmCfg.detectByFormat(
+                    repeat('a', 120) + ".b.c")));
+            boolean amb = LlmCfg.detectByFormat("sk-57e402a2b95c4d439fdd6c445435d637") == null;
+            boolean junk = LlmCfg.detectByFormat("") == null && LlmCfg.detectByFormat(null) == null;
+            out.add(new Item("key 形状识别", glm && mm && amb && junk,
+                    (glm ? "GLM ✓" : "GLM ✗") + "，" + (mm ? "MiniMax ✓" : "MiniMax ✗")
+                            + "，" + (amb ? "sk- 不瞎猜 ✓" : "sk- 乱猜 ✗")
+                            + "，" + (junk ? "空值 ✓" : "空值 ✗")));
+        } catch (Throwable e) {
+            out.add(new Item("key 形状识别", false, e.toString()));
+        }
+    }
+
+    private static void checkCompact(List<Item> out) {        try {
             JSONArray msgs = new JSONArray();
             JSONObject sys = new JSONObject();
             sys.put("role", "system");
@@ -331,6 +391,34 @@ public final class SelfCheck {
             boolean keptSys = "system".equals(msgs.optJSONObject(0).optString("role"));
             out.add(new Item("上下文压缩", changed && shorten && keptSys,
                     before + " → " + after + " 字符"));
+
+            // 压缩后重建的状态：插在系统提示后面，且再压一次也还在
+            JSONObject st = new JSONObject();
+            st.put("role", "system");
+            st.put("content", Agent.buildStateNote("把界面换成纸色",
+                    java.util.Arrays.asList("/sdcard/a.txt", "/sdcard/b.txt")));
+            msgs.put(1, st);
+            for (int i = 0; i < 20; i++) {
+                JSONObject u = new JSONObject();
+                u.put("role", "user");
+                u.put("content", "再问" + i);
+                msgs.put(u);
+                JSONObject t = new JSONObject();
+                t.put("role", "tool");
+                t.put("content", repeat('y', 30000));
+                msgs.put(t);
+            }
+            History.compact(msgs, 14);
+            JSONObject keep = msgs.length() > 1 ? msgs.optJSONObject(1) : null;
+            boolean keptState = keep != null
+                    && keep.optString("content", "").startsWith("【会话状态·压缩后重建】");
+            String stText = keptState ? keep.optString("content", "") : "";
+            boolean hasGoal = stText.contains("把界面换成纸色");
+            boolean hasFile = stText.contains("/sdcard/a.txt");
+            out.add(new Item("压缩后状态保留", keptState && hasGoal && hasFile,
+                    keptState
+                            ? ("目标" + (hasGoal ? "在" : "丢了") + "，改过文件" + (hasFile ? "在" : "丢了"))
+                            : "状态消息被压掉了"));
         } catch (Throwable e) {
             out.add(new Item("上下文压缩", false, e.toString()));
         }

@@ -47,7 +47,15 @@ final class PkgDex {
         try {
             File dir = new File(c.getFilesDir(), "pkgdex");
             if (!dir.isDirectory() && !dir.mkdirs()) { trace("建目录失败"); return false; }
-            File dex = new File(dir, new File(asset).getName());
+            // 解压文件名带 versionCode：只按"文件不存在"解压会让升级后继续跑旧 dex ——
+            // 包里的改动永远不生效，表现为"代码写了但没执行到"（踩过）。
+            int vc = 0;
+            try {
+                vc = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+            } catch (Throwable ignored) {}
+            String base = new File(asset).getName();                       // agent.dex
+            String stamped = base.replace(".dex", "") + "-" + vc + ".dex"; // agent-274.dex
+            File dex = new File(dir, stamped);
             if (!dex.isFile() || dex.length() == 0) extract(c, asset, dex);
 
             DexClassLoader loader = new DexClassLoader(dex.getAbsolutePath(),

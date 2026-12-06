@@ -81,6 +81,11 @@ public final class Agent {
     private final Llm client;
     /** 单轮最多多少次模型往返（可配置，默认 400）。 */
     private int maxTurns = MAX_TURNS;
+    /** 上次看到的插件目录 mtime：变了就重建工具清单（模型刚写了新插件）。 */
+    private long pluginsStamp;
+
+    /** 本会话写过的文件（压缩后重建"做过什么"用；LinkedHashSet 保序去重）。 */
+    private final java.util.LinkedHashSet<String> touchedFiles = new java.util.LinkedHashSet<>();
     private final Listener listener;
     private final JSONArray messages = new JSONArray();
     private final JSONArray tools = new JSONArray();
@@ -137,7 +142,7 @@ public final class Agent {
     private final Session session;
     private final boolean root;
     private final boolean adb;
-    private final java.util.List<Plugin> plugins;
+    private java.util.List<Plugin> plugins;   // 每次重建工具清单都重扫（模型可能刚写了新插件）
     private final java.util.Map<String, String[]> mcpIndex = new java.util.HashMap<>();
     /** 会话开始时冻结的档位：账本要显示"这一轮真正有哪些工具"，不是此刻的实时状态。 */
     private final String frozenTiers;
@@ -236,6 +241,9 @@ public final class Agent {
     /** 读界面/操作界面/截屏，现在只剩无障碍一条路。 */
     private boolean uiReady() { return a11y(); }
 
+    // 常驻工作纪律不写在这里：它是 agent 包贡献的 prompt 扩展点（见 PkgAgent.install）。
+    // 宿主只负责消费 Ext.promptText()，"改之前先读/改完必验"这几条的归属是包，不是 Agent。
+
     private JSONObject sysMessage() {
         String base =
                 "你是运行在 Android 手机上的 agent。你不是聊天助手。\n" +
@@ -293,7 +301,8 @@ public final class Agent {
                 "。git 的 HOME 是应用私有目录，clone 到工作区即可；curl 有完整 TLS。";
         // 目标写进系统提示：会话内冻结是既有设计，所以只在建提示时读一次
         String goalNow = Goal.get(ctx, session == null ? "" : session.id);
-        String sys = base + (mode.promptExtra.isEmpty() ? "" : "\n\n" + mode.promptExtra)
+        String sys = base
+                + (mode.promptExtra.isEmpty() ? "" : "\n\n" + mode.promptExtra)
                 + (goalNow.isEmpty() ? "" : "\n\n【本轮目标】" + goalNow
                    + "\n（用户确认过的终点，别偏离；做完用 goal_clear 清掉。）");
         // 插件自己写的"什么时候用我"：这段文字直接进系统提示，
@@ -323,6 +332,7 @@ public final class Agent {
             String extPrompt = Ext.promptText();
             if (!extPrompt.isEmpty()) {
                 sys = sys + "\n\n## 补充说明（由扩展点提供）" + extPrompt + "\n";
+                android.util.Log.i("ARN", "prompt 扩展点贡献 " + extPrompt.length() + " 字符");
             }
         } catch (Throwable ignored) {}
 
@@ -332,6 +342,12 @@ public final class Agent {
                 sys += "\n\n技能（ArsNova Workflow）：动手做下面这类工作之前，先用 skill 工具读它的完整流程，"
                         + "不要凭印象做；读完按它的步骤执行。\n" + cat;
             }
+            android.util.Log.i("ARN", "系统提示 " + sys.length() + " 字符，技能目录 "
+                    + cat.length() + " 字符 / " + Skill.enabledCount(ctx) + " 条常驻");
+        }
+        if ("lab".equals(mode.id)) {
+            sys += "\n\n【实验室】插件目录：" + Plugin.root(ctx).getAbsolutePath()
+                 + "\n在这里新建 <id>/manifest.json（scope 写 \"lab\"），本模式下立刻可见。";
         }
         JSONObject m = new JSONObject();
         try {
@@ -418,6 +434,9 @@ public final class Agent {
      * 现在注册进内核后，工具清单、开关、闸门、对账全部自动一致。
      */
     private void buildPluginTools() {
+        // 重扫一遍再建：构造时那份快照会漏掉刚写好的实验室插件，
+        // 表现就是插件写了、工具清单里没有、模型说调不起来。
+        plugins = Plugin.installed(ctx);
         if (plugins == null || plugins.isEmpty()) return;
         for (Plugin p : plugins) {
             try {
@@ -449,8 +468,35 @@ public final class Agent {
         return s instanceof Store ? (Store) s : null;
     }
 
+    private boolean hasTool(String name) {
+        synchronized (tools) {
+            for (int i = 0; i < tools.length(); i++) {
+                try {
+                    JSONObject f = tools.getJSONObject(i).optJSONObject("function");
+                    if (f != null && name.equals(f.optString("name"))) return true;
+                } catch (Throwable ignored) {}
+            }
+        }
+        return false;
+    }
+
     void add(String cap, JSONObject tool) throws Exception {
         String name = tool.optJSONObject("function").optString("name");
+        // 重名直接跳过。
+        // 模型侧要求工具名唯一，重名会让**整个请求**返回 400 "Tool names must be unique"，
+        // 而这里有两份历史来源：能力包注册的定义、以及 ToolCatalog 里早先硬写的那一份。
+        // 谁先注册谁生效（包在前），重复的直接丢，并留一行日志，别再靠人肉保证两份一致。
+        if (name != null && !name.isEmpty() && hasTool(name)) {
+            android.util.Log.w("ARN", "工具重名，跳过重复定义：" + name
+                    + "（包 " + Kernel.ownerOf(name) + "）");
+            return;
+        }
+        // 实验室产物只在"自迭代模式"里出现：标准模式的工具清单一个字节都不变
+        Kernel.Pkg labOwner = Kernel.pkgOfTool(name);
+        if (labOwner != null && "lab".equals(labOwner.scope) && !"lab".equals(mode.id)) {
+            android.util.Log.i("ARN", "实验室工具（标准模式不加载）：" + name);
+            return;
+        }
         // 能力包关掉 = 工具真的不存在（不是画个删除线）
         if (!Kernel.allowed(ctx, name)) {
             android.util.Log.i("ARN", "能力包已关，工具不注册：" + name
@@ -458,13 +504,9 @@ public final class Agent {
             return;
         }
         // 能力名写错会让工具凭空消失——这个坑踩过两次（job_* 一次、todo 一次）。
-        // 未知名字、被模式拦、被策略拦，三种情况分开报，别再静默。
+        // 未知名字、被策略拦，两种情况分开报，别再静默。
         if (Policy.cap(cap) == null) {
             android.util.Log.e("ARN", "工具用了未声明的能力名：" + cap + "（" + name + "）");
-            return;
-        }
-        if (!mode.allows(cap)) {
-            android.util.Log.w("ARN", "工具被模式拦下：" + name + "（能力 " + cap + "）");
             return;
         }
         if (Policy.decide(cap, root, a11y(), adb || shell()) == Policy.Decision.DENY) {
@@ -680,8 +722,24 @@ public final class Agent {
             String guardNote = null;         // 被某道闸拦下时的说明（null = 正常结束）
             String lastSig = null, lastOut = null;
             int sameSig = 0, sameOut = 0;
+            // 验证闸的记账：改文件与跑检查各自的序号，谁的序号大谁在后发生。
+            int toolSeq = 0, lastMutate = -1, lastCheck = -1;
+            boolean verifyNudged = false;
             for (int turn = 0; turn < maxTurns && !cancelled; turn++) {
                 turnsUsed = turn + 1;
+                // 模型刚在实验室目录写了新插件？重建工具清单，同一会话立刻能用。
+                // 只 stat 一次目录 mtime，代价可以忽略。
+                try {
+                    long stamp = Plugin.root(ctx).lastModified();
+                    if (pluginsStamp == 0) pluginsStamp = stamp;
+                    else if (stamp != pluginsStamp) {
+                        pluginsStamp = stamp;
+                        rebuildTools();
+                        Skill.invalidate();
+                        listener.onStatus("检测到新插件，工具清单已刷新");
+                        android.util.Log.i("ARN", "插件目录有变化，工具清单已重建");
+                    }
+                } catch (Throwable ignored) {}
                 // 插话：上一轮工具跑完、下一次请求还没发时把它接进来。
                 // 只在这个位置注入，消息序列才合法（tool 结果紧跟着它的 tool_calls）。
                 drainSteers();
@@ -757,7 +815,40 @@ public final class Agent {
 
 
                 JSONArray calls = r.assistant.optJSONArray("tool_calls");
-                if (calls == null || calls.length() == 0) break;
+                if (calls == null || calls.length() == 0) {
+                    // 验证闸：改过文件、改完之后却没有任何检查 —— 先补一轮，别直接收尾。
+                    // 策略与文案在 loop 包里（verify_before_done / verifyNudge / unverifiedNote），
+                    // 这里只负责"问一句"和"补一句"。
+                    Object lsvc2 = Kernel.service(ctx, "loop");
+                    Loop lp = lsvc2 instanceof Loop ? (Loop) lsvc2 : null;
+                    boolean gate = lastMutate >= 0 && lastCheck < lastMutate
+                            && lp != null && lp.verifyBeforeDone();
+                    if (gate && !verifyNudged) {
+                        verifyNudged = true;
+                        listener.onStatus("改过文件但还没验证，先补一次检查…");
+                        android.util.Log.i("ARN",
+                                "验证闸：第 " + turnsUsed + " 轮收尾，但最后一次检查早于最后一次改动，补一轮");
+                        try {
+                            JSONObject nudge = new JSONObject();
+                            nudge.put("role", "user");
+                            nudge.put("content", lp.verifyNudge());
+                            addMessage(nudge);
+                        } catch (Throwable ignored) {}
+                        continue;
+                    }
+                    if (gate) {
+                        String note = lp.unverifiedNote();
+                        android.util.Log.w("ARN", "验证闸：补过一轮仍未验证，按未验证收尾");
+                        try {
+                            JSONObject m2 = new JSONObject();
+                            m2.put("role", "assistant");
+                            m2.put("content", note);
+                            addMessage(m2);
+                        } catch (Throwable ignored) {}
+                        listener.onAssistant("\n\n" + note);
+                    }
+                    break;
+                }
 
                 // 并行执行：整批都是只读工具时并发跑（省时间），否则按原顺序串行。
                 // 只读才安全：写操作彼此有依赖，并发会互相踩。
@@ -799,6 +890,16 @@ public final class Agent {
                     // 一旦它们卡住，用户看到的就是"卡死 + 停止按钮也没反应"。
                     String out = preOut != null ? preOut[i] : executeGuarded(name, args);
                     listener.onToolDone(name, System.currentTimeMillis() - tTool);
+
+                    // 给验证闸记账：写文件的工具与"能判定对错"的检查各记一个序号
+                    toolSeq++;
+                    if (MUTATING_TOOLS.contains(name)) {
+                        lastMutate = toolSeq;
+                        try {
+                            String p = new JSONObject(args).optString("path", "");
+                            if (!p.isEmpty()) touchedFiles.add(p);
+                        } catch (Throwable ignored) {}
+                    } else if (CHECKING_TOOLS.contains(name)) lastCheck = toolSeq;
 
                     if (out != null && out.equals(lastOut)) sameOut++; else { lastOut = out; sameOut = 1; }
                     if (sameOut >= 5) {
@@ -1212,23 +1313,100 @@ public final class Agent {
         } catch (Throwable ignored) {}
     }
 
-    private void autoCompact() {
-        try {
-            int lim = contextLimit();
+    private void autoCompact() {        try {
+            int lim = contextBudget();
             if (lim <= 0) return;
             if (lastPromptTokens < lim * 0.65) return;
             int before = History.chars(messages);
             if (!History.compact(messages, 14)) return;
             compactions++;
+            // 压缩只保留 system + 最近若干条，目标/改过什么会一起没掉。
+            // 这里按"能从会话之外查到的状态"重建一条，放在系统提示后面（压缩时 i<2 必留）。
+            boolean stateOk = restoreStateNote();
             saveAll(messages);
             String note = "上下文已压缩：" + before + " → " + History.chars(messages)
-                    + " 字符（第 " + compactions + " 次）";
+                    + " 字符（第 " + compactions + " 次）" + (stateOk ? "，状态已重建" : "，状态重建失败");
             android.util.Log.i("ARN", note);
             listener.onStatus(note);
         } catch (Throwable e) {
             android.util.Log.i("ARN", "压缩失败: " + e);
         }
     }
+
+    /**
+     * 有效上下文预算：模型上限之外，还有一条"别把 1M 窗口塞满"的实践上限
+     * （budget 由循环包给，默认 200k tokens）。1M 窗口里跑 65 万 token 的请求
+     * 一轮就几十上百块，没必要等到那时才压。
+     */
+    private int contextBudget() {
+        int lim = contextLimit();
+        Object lsvc = Kernel.service(ctx, "loop");
+        if (lsvc instanceof Loop) {
+            try {
+                int b = ((Loop) lsvc).compactBudgetTokens();
+                if (b > 0 && b < lim) return b;
+            } catch (Throwable ignored) {}
+        }
+        return lim;
+    }
+
+    /** 压缩后用可查证的会话状态重建一条系统消息；失败返回 false（不影响主流程）。 */
+    private boolean restoreStateNote() {
+        try {
+            String goal = Goal.get(ctx, session == null ? "" : session.id);
+            String note = buildStateNote(goal, touchedFiles);
+            for (int i = messages.length() - 1; i >= 0; i--) {
+                JSONObject m = messages.optJSONObject(i);
+                if (m != null && "system".equals(m.optString("role"))
+                        && m.optString("content", "").startsWith("【会话状态·压缩后重建】")) {
+                    messages.remove(i);
+                }
+            }
+            JSONObject s = new JSONObject();
+            s.put("role", "system");
+            s.put("content", note);
+            if (messages.length() > 1) messages.put(1, s); else messages.put(s);
+            return true;
+        } catch (Throwable e) {
+            android.util.Log.i("ARN", "状态重建失败: " + e);
+            return false;
+        }
+    }
+
+    /** 状态摘要正文（自检也用它，所以是静态纯函数）。 */
+    static String buildStateNote(String goal, java.util.Collection<String> files) {
+        StringBuilder sb = new StringBuilder("【会话状态·压缩后重建】\n");
+        if (goal != null && !goal.trim().isEmpty()) sb.append("目标：").append(goal.trim()).append("\n");
+        if (files != null && !files.isEmpty()) {
+            sb.append("本会话改过的文件：\n");
+            int n = 0;
+            for (String p : files) {
+                if (n++ >= 12) {
+                    sb.append("- …共 ").append(files.size()).append(" 个\n");
+                    break;
+                }
+                sb.append("- ").append(p).append("\n");
+            }
+        }
+        sb.append("（更早的对话已被压缩；需要细节就重新读文件或工具结果，不要凭记忆编。）");
+        return sb.toString();
+    }
+    /**
+     * 验证闸的两份名单：改文件的和能判定对错的。
+     *
+     * 只列"明确动文件"的写工具：sh / python 不该被当成写，否则一条 ls 也会被
+     * 要求验证。反过来 sh / python 算检查（跑测试、跑 lint 都走它们）。
+     */
+    private static final java.util.Set<String> MUTATING_TOOLS =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "fs_write", "fs_edit", "office_write", "office_restyle"));
+
+    private static final java.util.Set<String> CHECKING_TOOLS =
+            new java.util.HashSet<>(java.util.Arrays.asList(
+                    "fs_read", "fs_list", "fs_grep", "office_read", "office_preview",
+                    "sh", "python", "node", "browser_open", "browser_text",
+                    "screenshot", "video_frame"));
+
     private String executeGuarded(final String name, final String args) {
         // 插件钩子：tool.before —— 可以在真正执行前拦下（做审计、白名单、危险命令拦截）
         try {
@@ -1566,7 +1744,6 @@ public final class Agent {
     /** 把 MCP server 的工具映射进清单。连不上就跳过（失败即关闭）。 */
     /** 把 MCP 服务器注册成能力包（工具清单、开关、闸门全部交给内核）。 */
     private void buildMcpTools() {
-        if (!mode.allows("mcp.call")) return;
         PkgMcp.registerAll(ctx);
     }
     // ---------------- 智能体团队 / 开发者工具 ----------------

@@ -31,7 +31,12 @@ final class PkgMode {
 
         public void fill(final Context c, LinearLayout card, final Kernel.Rows r) {
             final SettingsActivity a = (SettingsActivity) c;
-            final Mode cur = Mode.byId(Prefs.get(c).getString("mode", "standard"));
+            String stored = Prefs.get(c).getString("mode", "standard");
+            final Mode cur = Mode.byId(stored);
+            if (!cur.id.equals(stored)) {
+                // 旧版存过 ptc / minimal，这两种已经删了：顺手把偏好改写成回落后的值
+                Prefs.get(c).edit().putString("mode", cur.id).apply();
+            }
             r.row("✓  " + cur.label, "当前模式 · " + cur.hint, null);
             for (final Mode m : Mode.ALL) {
                 if (m.id.equals(cur.id)) continue;

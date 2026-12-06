@@ -18,7 +18,7 @@ import java.io.File;
  * 3. 启动时清掉历史遗留：工作区里以前那些 `screen-*.png` 一并删掉，
  *    并让媒体库把它们从索引里移除
  */
-final class Shots {
+public final class Shots {
 
     private Shots() {}
 
@@ -30,7 +30,7 @@ final class Shots {
         return d;
     }
 
-    static File newFile(Context c) {
+    public static File newFile(Context c) {
         return new File(dir(c), "screen-" + System.currentTimeMillis() + ".png");
     }
 
@@ -47,7 +47,7 @@ final class Shots {
     }
 
     /** 清掉超过一小时没被用掉的截图（比如中途取消的任务留下的）。 */
-    static int cleanup(Context c) {
+    public static int cleanup(Context c) {
         File[] files = dir(c).listFiles();
         if (files == null) return 0;
         long cutoff = System.currentTimeMillis() - 60L * 60L * 1000L;

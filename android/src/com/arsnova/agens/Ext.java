@@ -107,6 +107,21 @@ public final class Ext {
         notifyChanged();
     }
 
+    /**
+     * 包贡献一段系统提示。**必须是 public 的入口**：独立 dex 里的包
+     * （PkgAgent 等）跑在另一个 ClassLoader 上，直接 new Contribution 会因为
+     * 构造器是包私有而抛 IllegalAccessError —— 被 catch 吞掉后表现就是
+     * "代码写了、提示里没有"。贡献一律走这里。
+     */
+    public static void contributePrompt(String id, String text) {
+        if (id == null || id.isEmpty() || text == null || text.trim().isEmpty()) return;
+        try {
+            JSONObject d = new JSONObject();
+            d.put("text", text.trim());
+            register(new Contribution(id, "builtin", PROMPT, "系统提示", "", d, null));
+        } catch (Throwable ignored) {}
+    }
+
     public static void unregister(String id) {
         if (items.remove(id) != null) notifyChanged();
     }

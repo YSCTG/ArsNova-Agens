@@ -14,8 +14,14 @@ final class PkgSkills {
 
     static void install(Context c) {
         Kernel.Pkg p = new Kernel.Pkg("skills", "技能");
-        p.version = "1.0";
+        p.version = "1.1";
         p.kind = Kernel.Pkg.KIND_SERVICE;
+        // 哪些技能进常驻目录：这是技能包自己的设置，不是宿主里的常量。
+        // 留空 = 用 Skill 里的内置默认（11 条长流程 + 3 个 Office 模板）。
+        p.config.add(new Kernel.Conf("active", "string",
+                "常驻目录里的技能 id（逗号分隔；留空 = 内置默认）",
+                "ds-plan-loop,ds-verify-loop,ds-review-loop,ds-unstick,ds-lessons,"
+                        + "ds-jury,ds-tdd,ds-swarm,office-weekly,office-retro,office-proposal"));
         p.services.add(new Kernel.Service("skills", new Impl(c)));
         Kernel.register(p);
     }

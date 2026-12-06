@@ -214,6 +214,8 @@ public final class Kernel {
         public final List<String> skills = new ArrayList<>();
         /** 来自哪里：builtin / anp / market。 */
         public String source = "builtin";
+        /** 作用域：user = 正常；lab = 自迭代模式的实验室产物（标准模式不加载）。 */
+        public String scope = "user";
         /** 包的形态：能力包（工具）或服务包（只有服务）。 */
         public String kind = "tool";
         public static final String KIND_TOOL = "tool";
@@ -331,6 +333,14 @@ public final class Kernel {
             for (PkgTool t : p.tools) {
                 if (t.name().equals(name)) return t;
             }
+        }
+        return null;
+    }
+
+    /** 按工具名找它所属的包（插件包的 id 是 anp:<pluginId>）。 */
+    public static synchronized Pkg pkgOfTool(String toolName) {
+        for (Pkg p : REGISTRY.values()) {
+            for (PkgTool t : p.tools) if (t.name().equals(toolName)) return p;
         }
         return null;
     }

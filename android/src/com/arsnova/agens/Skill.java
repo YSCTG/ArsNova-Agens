@@ -11,11 +11,12 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * DSH Workflow：29 个 ds-* 技能，随 APK 一起发（assets/skills.json）。
+ * DSH Workflow：32 条技能，随 APK 一起发（assets/skills.json），插件还能再追加。
  *
  * 「集成」在这里的含义很具体：
- *  - 一个总开关（builtin.skills），关掉就完全不进系统提示、也不注册 skill 工具
- *  - 每个技能一个开关，默认全开；关掉的不进提示、也不能被 skill 读到
+ *  - 一个总开关（builtin.skills），关掉就完全不进系统提示、skill 工具也读不到
+ *  - 常驻目录只列 {@link #ACTIVE} 那 11 条（省上下文，也免得多到每条都不执行）；
+ *    其余仍可按 id 读到——总开关是全有或全无，没有"每技能一个开关"这种东西
  *  - 模型看到的是「技能目录 + 什么时候该读」，正文按需用 skill 工具取，不塞进每一轮
  */
 public final class Skill {
@@ -35,6 +36,24 @@ public final class Skill {
     }
 
     private static List<S> cache;
+    /** 内置技能的 id（用来区分"内置但没进常驻目录"和"插件带来的"）。 */
+    private static java.util.Set<String> builtinIds = new java.util.HashSet<>();
+
+    /**
+     * 常驻目录只列这些，其余不进系统提示。
+     *
+     * 32 条全列是 3.7k 字符、每一轮都要付；更要紧的是规则越多，模型对每一条的执行率越低。
+     * 所以常驻只留两类：手机场景真的会走的**长流程**，和三个中文产出模板。
+     * PR 生命周期那几条（ship / pr / pr-comments / ready / revive / adopt / watch-pr）
+     * 与桌面长会话那几条（catchup / context-reset / ledger / sharpen / help）仍留在 skills.json，
+     * 被点名时按 id 照样读得到，只是不占常驻目录。
+     * 插件带来的技能不受这个白名单限制，照旧全列。
+     */
+    private static final java.util.Set<String> ACTIVE = new java.util.HashSet<>(
+            java.util.Arrays.asList(
+                    "ds-plan-loop", "ds-verify-loop", "ds-review-loop",
+                    "ds-unstick", "ds-lessons", "ds-jury", "ds-tdd", "ds-swarm",
+                    "office-weekly", "office-retro", "office-proposal"));
 
     private Skill() {}
 
@@ -55,8 +74,10 @@ public final class Skill {
             }
             in.close();
             JSONArray arr = new JSONArray(new String(buf, 0, read, "UTF-8"));
+            builtinIds = new java.util.HashSet<>();
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
+                builtinIds.add(o.optString("id"));
                 out.add(new S(o.optString("id"), o.optString("name"),
                         o.optString("desc"), o.optString("body")));
             }
@@ -86,9 +107,30 @@ public final class Skill {
         return null;
     }
 
-    /** 整包一起用：开关只有总开关一个，所以这里就是全部。 */
+    /**
+     * 进常驻目录的技能：内置的按 ACTIVE 白名单筛，插件带来的全要。
+     * （正文不受此限——{@link #byId} 对全部技能有效，被点名时照样能读。）
+     */
     public static List<S> enabled(Context c) {
-        return all(c);
+        java.util.Set<String> keep = activeIds(c);
+        List<S> out = new ArrayList<>();
+        for (S s : all(c)) {
+            if (!builtinIds.contains(s.id) || keep.contains(s.id)) out.add(s);
+        }
+        return out;
+    }
+
+    /** 常驻白名单：优先读技能包的 active 配置（PkgSkills），读不到才用内置默认。 */
+    private static java.util.Set<String> activeIds(Context c) {
+        String v = null;
+        try { v = Kernel.conf(c, "skills", "active"); } catch (Throwable ignored) {}
+        if (v == null || v.trim().isEmpty()) return ACTIVE;
+        java.util.Set<String> out = new java.util.HashSet<>();
+        for (String one : v.split(",")) {
+            String t = one.trim();
+            if (!t.isEmpty()) out.add(t);
+        }
+        return out.isEmpty() ? ACTIVE : out;
     }
 
     public static int enabledCount(Context c) {

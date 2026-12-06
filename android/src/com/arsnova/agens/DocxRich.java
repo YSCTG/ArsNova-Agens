@@ -37,7 +37,7 @@ import java.util.zip.ZipOutputStream;
  * 单位换算：字号用半磅（24pt → 48）、间距与缩进用 twip（1pt = 20 twip）、
  * 页面与边距用 twip（A4 = 11906×16838）。
  */
-final class DocxRich {
+public final class DocxRich {
 
 
     static final int EMU_PER_CM = 360000;
@@ -106,7 +106,7 @@ final class DocxRich {
     private static final int A4_H = 16838;
 
     /** 只生成正文块（不含 sectPr），给"模板 + 追加内容"用。 */
-    static String blocks(JSONObject doc, File baseDir) {
+    public static String blocks(JSONObject doc, File baseDir) {
         Media media = new Media();
         return body(doc, doc.optJSONObject("styles"), media, new Extras(), baseDir);
     }

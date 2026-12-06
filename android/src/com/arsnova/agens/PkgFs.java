@@ -33,16 +33,174 @@ public final class PkgFs {
 
     public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("fs", "文件");
-        p.version = "1.1";
+        p.version = "1.2";
         p.tools.add(new Read());
         p.tools.add(new Write());
         p.tools.add(new Edit());
+        p.tools.add(new Restore());
         p.tools.add(new ListDir());
         p.tools.add(new Glob());
         p.tools.add(new Grep());
         p.tools.add(new ClipRead());
         p.tools.add(new ClipWrite());
         Kernel.register(p);
+    }
+
+    // ===================== 检查点（改之前留档，能回滚） =====================
+    //
+    // 没别的机制兜底时，一次写错就只能靠 git；手机上很多目录根本没有 git。
+    // 这里在每次 fs_write / fs_edit 之前把原文件复制一份，index.tsv 记一行，
+    // 再用 fs_restore 还原。存不下就不存（宁可不备份，也不让写文件失败）。
+
+    private static final int CP_MAX = 100;                          // 最多留多少份
+    private static final long CP_MAX_BYTES = 4L * 1024 * 1024;      // 超过这个大小不留档
+
+    private static File cpDir(Kernel.Ctx ctx) {
+        File d = new File(ctx.app().getFilesDir(), "checkpoints");
+        if (!d.isDirectory()) {
+            //noinspection ResultOfMethodCallIgnored
+            d.mkdirs();
+        }
+        return d;
+    }
+
+    private static File cpIndex(Kernel.Ctx ctx) {
+        return new File(cpDir(ctx), "index.tsv");
+    }
+
+    /** 改文件之前留档。任何失败都吞掉：备份不该挡住主操作。 */
+    private static void snapshot(Kernel.Ctx ctx, File f, String tool) {
+        try {
+            if (f == null || !f.isFile()) return;              // 新文件没有旧内容
+            long size = f.length();
+            if (size > CP_MAX_BYTES) return;                   // 太大不存
+            long ms = System.currentTimeMillis();
+            String stored = ms + "_" + f.getName();
+            copy(f, new File(cpDir(ctx), stored));
+            FileOutputStream idx = new FileOutputStream(cpIndex(ctx), true);
+            idx.write((ms + "\t" + tool + "\t" + f.getAbsolutePath() + "\t"
+                    + stored + "\t" + size + "\n").getBytes(StandardCharsets.UTF_8));
+            idx.close();
+            prune(ctx);
+        } catch (Throwable ignored) {}
+    }
+
+    /** 只留最近 CP_MAX 份。 */
+    private static void prune(Kernel.Ctx ctx) {
+        try {
+            File idx = cpIndex(ctx);
+            if (!idx.isFile()) return;
+            List<String> lines = new ArrayList<>();
+            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(idx), StandardCharsets.UTF_8));
+            String line;
+            while ((line = r.readLine()) != null) if (!line.trim().isEmpty()) lines.add(line);
+            r.close();
+            if (lines.size() <= CP_MAX) return;
+            int drop = lines.size() - CP_MAX;
+            for (int i = 0; i < drop; i++) {
+                String[] c = lines.get(i).split("\t");
+                if (c.length >= 4) {
+                    //noinspection ResultOfMethodCallIgnored
+                    new File(cpDir(ctx), c[3]).delete();
+                }
+            }
+            FileOutputStream fo = new FileOutputStream(idx);
+            for (int i = drop; i < lines.size(); i++) {
+                fo.write((lines.get(i) + "\n").getBytes(StandardCharsets.UTF_8));
+            }
+            fo.close();
+        } catch (Throwable ignored) {}
+    }
+
+    private static void copy(File from, File to) throws Exception {
+        File parent = to.getParentFile();
+        if (parent != null && !parent.isDirectory()) {
+            //noinspection ResultOfMethodCallIgnored
+            parent.mkdirs();
+        }
+        FileInputStream in = new FileInputStream(from);
+        FileOutputStream out = new FileOutputStream(to);
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+        out.flush();
+        out.close();
+        in.close();
+    }
+
+    private static String stamp(String ms) {
+        try {
+            return new java.text.SimpleDateFormat("MM-dd HH:mm:ss", java.util.Locale.US)
+                    .format(new java.util.Date(Long.parseLong(ms.trim())));
+        } catch (Throwable t) {
+            return ms;
+        }
+    }
+
+    private static String fsRestore(Kernel.Ctx ctx, String path, String id, boolean list) {
+        File idx = cpIndex(ctx);
+        if (!idx.isFile()) return "（还没有检查点：每次 fs_write / fs_edit 之前都会自动留一份）";
+        List<String[]> rows = new ArrayList<>();
+        try {
+            BufferedReader r = new BufferedReader(new InputStreamReader(new FileInputStream(idx), StandardCharsets.UTF_8));
+            String line;
+            while ((line = r.readLine()) != null) {
+                String[] c = line.split("\t");
+                if (c.length >= 5) rows.add(c);
+            }
+            r.close();
+        } catch (Exception e) {
+            return "错误：" + e.getMessage();
+        }
+        if (rows.isEmpty()) return "（检查点目录是空的）";
+
+        if (list || (path.trim().isEmpty() && id.trim().isEmpty())) {
+            int from = Math.max(0, rows.size() - 10);
+            StringBuilder sb = new StringBuilder("最近 " + (rows.size() - from) + " 个检查点（id / 时间 / 字节 / 文件）：\n");
+            for (int i = rows.size() - 1; i >= from; i--) {
+                String[] c = rows.get(i);
+                sb.append("- ").append(c[0]).append("  ").append(stamp(c[0])).append("  ")
+                        .append(c[4]).append(" B  ").append(c[2]).append("\n");
+            }
+            sb.append("还原：fs_restore path=…（取最新一版）或 fs_restore id=…（指定版本）");
+            return sb.toString();
+        }
+
+        File target = path.trim().isEmpty() ? null : resolve(ctx, path);
+        int pick = -1;
+        for (int i = rows.size() - 1; i >= 0; i--) {
+            String[] c = rows.get(i);
+            if (!id.trim().isEmpty() && id.trim().equals(c[0])) { pick = i; break; }
+            if (id.trim().isEmpty() && target != null && target.getAbsolutePath().equals(c[2])) { pick = i; break; }
+        }
+        if (pick < 0) return "错误：没找到匹配的检查点（不给参数调用可以先看列表）。";
+        String[] c = rows.get(pick);
+        if (!ctx.gate("fs.write", "restore " + c[2])) return ctx.denied("fs.write");
+        File src = new File(cpDir(ctx), c[3]);
+        if (!src.isFile()) return "错误：备份文件不见了：" + c[3];
+        try {
+            copy(src, new File(c[2]));
+            ctx.onTool("fs_restore", c[2]);
+            return "已还原 " + c[2] + "（来自 " + stamp(c[0]) + " 的检查点 " + c[0] + "）";
+        } catch (Exception e) {
+            return "错误：" + e.getMessage();
+        }
+    }
+
+    static final class Restore extends Kernel.PkgTool {
+        public String name() { return "fs_restore"; }
+        public String capability() { return "fs.write"; }
+        public String description() { return "回滚文件：不给参数列出最近的检查点；path=… 还原该文件最新一版；id=… 还原指定版本。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path", "id", "list"},
+                    new String[]{"string", "string", "boolean"},
+                    new String[]{"要还原的文件路径", "检查点 id（列表第一列）", "true = 只列不还原"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            return fsRestore(ctx, a.optString("path", ""), a.optString("id", ""), a.optBoolean("list", false));
+        }
     }
 
     /** 路径解析：相对路径永远落在工作区里。 */
@@ -315,6 +473,7 @@ public final class PkgFs {
         if (!ctx.gate("fs.write", f.getAbsolutePath() + "  (" + bytes + " 字节)")) return ctx.denied("fs.write");
         ctx.onTool("fs_write", f.getAbsolutePath());
         try {
+            snapshot(ctx, f, "fs_write");          // 覆盖之前先留一版旧的
             File parent = f.getParentFile();
             if (parent != null && !parent.isDirectory()) parent.mkdirs();
             FileOutputStream os = new FileOutputStream(f);
@@ -334,6 +493,7 @@ public final class PkgFs {
         if (!ctx.gate("fs.write", "edit " + f.getAbsolutePath())) return ctx.denied("fs.write");
         ctx.onTool("fs_edit", f.getAbsolutePath());
         try {
+            snapshot(ctx, f, "fs_edit");           // 改之前先留一版旧的
             String content = readText(f);
             int at = content.indexOf(oldText);
             if (at < 0) return "错误：文件里找不到这段原文，未做修改。先用 fs_read 确认。";

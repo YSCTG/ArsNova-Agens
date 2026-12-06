@@ -20,22 +20,22 @@ import java.util.zip.ZipOutputStream;
  * 只在**字符层**做替换：不解析样式、不重建文档，其余字节原样拷贝。
  * 占位符支持 ${key}、{{key}}、[[key]] 三种写法。
  */
-final class OfficeTemplate {
+public final class OfficeTemplate {
 
     private OfficeTemplate() {}
 
     /** 结果：成功了几处、哪些没替换（跨了多个 run 或者没提供值）。 */
-    static final class Result {
-        int replaced;
-        int missing;
-        final List<String> unresolved = new ArrayList<>();
+    public static final class Result {
+        public int replaced;
+        public int missing;
+        public final List<String> unresolved = new ArrayList<>();
     }
 
     /**
      * @param values  占位符 → 文本
      * @param outFile 输出 docx
      */
-    static Result fill(File template, Map<String, String> values, File outFile) throws Exception {
+    public static Result fill(File template, Map<String, String> values, File outFile) throws Exception {
         return fill(template, values, outFile, null);
     }
 
@@ -46,7 +46,7 @@ final class OfficeTemplate {
      * 于是"品牌版式来自模板、正文来自结构化内容"可以在同一份文件里成立。
      * 图片不参与追加（追加内容只进 document.xml，不带 media 部件）。
      */
-    static Result fill(File template, Map<String, String> values, File outFile,
+    public static Result fill(File template, Map<String, String> values, File outFile,
                        String appendBlocks) throws Exception {
         Result result = new Result();
         try (ZipFile zip = new ZipFile(template);

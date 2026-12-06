@@ -53,12 +53,21 @@ final class RemoteUi {
     static void installSample(Context c) {
         try {
             File dir = new File(root(c), "com.example.rplug");
-            if (new File(dir, "classes.dex").isFile()) return;
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             for (String n : new String[]{"plugin.json", "classes.dex"}) {
+                File dst = new File(dir, n);
+                long want = -1;
+                try {
+                    android.content.res.AssetFileDescriptor fd = c.getAssets().openFd("rplug-sample/" + n);
+                    want = fd.getLength();
+                    fd.close();
+                } catch (Throwable ignored) {}
+                // 只按"文件存在"跳过会让升级后继续用旧样例（改名那次就是这样，
+                // 界面上表现为"装好了但类找不到"）。长度一变就重解压。
+                if (dst.isFile() && want > 0 && dst.length() == want) continue;
                 java.io.InputStream in = c.getAssets().open("rplug-sample/" + n);
-                java.io.FileOutputStream out = new java.io.FileOutputStream(new File(dir, n));
+                java.io.FileOutputStream out = new java.io.FileOutputStream(dst);
                 byte[] buf = new byte[8192];
                 int k;
                 while ((k = in.read(buf)) > 0) out.write(buf, 0, k);

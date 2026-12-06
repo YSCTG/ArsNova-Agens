@@ -108,6 +108,7 @@ final class Pkgs {
         PkgMcp.installSection(c);
         PkgAbout.install(c);
         PkgMode.install(c);
+        PkgLab.install(c);
         PkgChat.install(c);
         PkgPlugins.install(c);
         labelBuiltins();

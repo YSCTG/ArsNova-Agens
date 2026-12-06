@@ -17,13 +17,13 @@ import java.util.List;
  *   error   拒绝装载（缺 id、申请不存在的能力、工具没有 impl…）
  *   warning 照常装载，但说出来（工具名会和内置冲突、缺 description…）
  */
-final class PluginLint {
+public final class PluginLint {
 
     private PluginLint() {}
 
-    static final class Issue {
-        final boolean fatal;
-        final String where, why;
+    public static final class Issue {
+        public final boolean fatal;
+        public final String where, why;
         Issue(boolean fatal, String where, String why) {
             this.fatal = fatal; this.where = where; this.why = why;
         }
@@ -32,7 +32,7 @@ final class PluginLint {
         }
     }
 
-    static List<Issue> check(File dir, JSONObject m) {
+    public static List<Issue> check(File dir, JSONObject m) {
         List<Issue> out = new ArrayList<>();
         if (m == null) {
             out.add(new Issue(true, "manifest.json", "读不出来或者不是 JSON"));
@@ -121,7 +121,7 @@ final class PluginLint {
     }
 
     /** 给人看的一段话：没问题就一句"通过"，有问题逐条列。 */
-    static String report(List<Issue> issues) {
+    public static String report(List<Issue> issues) {
         if (issues.isEmpty()) return "清单检查通过。";
         StringBuilder sb = new StringBuilder();
         int fatal = 0;

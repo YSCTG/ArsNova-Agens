@@ -148,6 +148,8 @@ public final class Tests {
                     .put("format", 1)
                     .put("id", "selfcheck-py")
                     .put("name", "自检 Python 插件")
+                    // 清单检查器要求 capabilities 必须是数组（哪怕空）；python 动作要 shell
+                    .put("capabilities", new org.json.JSONArray().put("shell"))
                     .put("skills", new org.json.JSONArray().put(new JSONObject()
                             .put("id", "selfcheck-skill")
                             .put("name", "自检技能")
@@ -225,6 +227,7 @@ public final class Tests {
             try {
                 JSONObject pm = new JSONObject()
                         .put("format", 1).put("id", "selfcheck-panel").put("name", "自检面板插件")
+                        .put("capabilities", new org.json.JSONArray())
                         .put("contributes", new JSONObject().put("panel",
                                 new org.json.JSONArray().put(new JSONObject()
                                         .put("id", "demo").put("title", "自检面板唯一名")
@@ -261,6 +264,7 @@ public final class Tests {
             try {
                 JSONObject hm = new JSONObject()
                         .put("format", 1).put("id", "selfcheck-html").put("name", "自检 HTML 插件")
+                        .put("capabilities", new org.json.JSONArray().put("agent.render"))
                         .put("tools", new org.json.JSONArray().put(new JSONObject()
                                 .put("name", "html_card")
                                 .put("description", "画一张卡片")
@@ -433,10 +437,16 @@ public final class Tests {
             int count2 = Ext.count();
             total++; if (n1 != n2) fails.add("重载插件数不一致：" + n1 + " vs " + n2);
             // 顺带确认示例插件的 toolstyle 真的注册上了（工具卡样式依赖它）
-            // 只有装了插件才检查：全新安装（没有示例插件）时不该算失败
-            boolean hasPlugins = !Plugin.installed(c).isEmpty();
+            // 前提要收紧：只有"某个已装插件确实声明了 toolstyle"才该检查。
+            // 之前写成"装了任何插件就要求有 toolstyle"——实验里留一个实验室插件就误报。
+            boolean hasStyleOwner = false;
+            for (Plugin pl : Plugin.installed(c)) {
+                JSONObject contrib = pl.manifest.optJSONObject("contributes");
+                JSONArray ts2 = contrib == null ? null : contrib.optJSONArray("toolstyle");
+                if (ts2 != null && ts2.length() > 0) { hasStyleOwner = true; break; }
+            }
             JSONObject sampleStyle = Ext.toolStyle("fs_write");
-            total++; if (hasPlugins && sampleStyle == null) {
+            total++; if (hasStyleOwner && sampleStyle == null) {
                 StringBuilder pts = new StringBuilder();
                 for (String pt : new String[]{Ext.SIDEBAR, Ext.SETTINGS, Ext.PANEL,
                         Ext.PROMPT, Ext.MESSAGE, Ext.TOOLSTYLE, Ext.TOOL}) {

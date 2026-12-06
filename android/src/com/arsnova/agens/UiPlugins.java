@@ -30,7 +30,7 @@ import dalvik.system.DexClassLoader;
  *
  * 这里刻意做得"失败即关闭"：任何一个插件出错只影响它自己，宿主照常运行。
  */
-final class UiPlugins {
+public final class UiPlugins {
 
     /** 契约版本：只加载这个版本。 */
     static final int API = 1;
@@ -61,8 +61,12 @@ final class UiPlugins {
      * 能力才算真的可用，而不是"理论上支持"。
      *
      * zip 里必须有 plugin.json 和 classes.dex（可以在根，也可以在一个子目录里）。
+     *
+     * 注意：**类和方法都必须是 public**。调用方 ui_plugin_install 在独立 dex 里，
+     * 跑在另一个 ClassLoader 上；包私有会抛 Illegal class access（踩过，表现是
+     * 工具报错但没人看得出为什么）。
      */
-    static String installFromZip(Context c, File zip) throws Exception {
+    public static String installFromZip(Context c, File zip) throws Exception {
         if (zip == null || !zip.isFile()) return "错误：找不到 zip";
         if (!zip.getName().toLowerCase().endsWith(".zip")) return "错误：不是 .zip 文件";
 

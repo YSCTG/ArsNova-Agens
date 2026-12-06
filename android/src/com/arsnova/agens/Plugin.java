@@ -99,6 +99,48 @@ public final class Plugin {
         return out;
     }
 
+    /** 作用域：lab = 自迭代模式的实验室产物，只在那个模式里加载；其余一律 user。 */
+    public String scope() {
+        String s = manifest.optString("scope", "user").trim();
+        return "lab".equals(s) ? "lab" : "user";
+    }
+
+    /** 把插件在 lab / user 之间搬（只改 manifest 里的 scope 一个字段）。 */
+    public static boolean setScope(Context c, String id, String scope) {
+        for (Plugin p : installed(c)) {
+            if (!p.id.equals(id)) continue;
+            try {
+                p.manifest.put("scope", scope);
+                write(new File(p.dir, "manifest.json"), p.manifest.toString());
+                Skill.invalidate();
+                return true;
+            } catch (Throwable t) {
+                return false;
+            }
+        }
+        return false;
+    }
+
+    /** 删掉一个插件目录（实验室里"丢掉"用）。 */
+    public static boolean remove(Context c, String id) {
+        for (Plugin p : installed(c)) {
+            if (!p.id.equals(id)) continue;
+            wipe(p.dir);
+            Skill.invalidate();
+            return true;
+        }
+        return false;
+    }
+
+    private static void wipe(File f) {
+        try {
+            File[] kids = f.listFiles();
+            if (kids != null) for (File k : kids) wipe(k);
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        } catch (Throwable ignored) {}
+    }
+
     public static File root(Context c) {
         File d = new File(c.getFilesDir(), "plugins");
         //noinspection ResultOfMethodCallIgnored
@@ -480,7 +522,10 @@ public final class Plugin {
                     }
                     if ("python".equals(kind)) {
                         // 差距弥补：让插件能写自己的代码（内嵌 CPython 3.14）
-                        if (!gate.allow("python", p.name)) return "用户拒绝了插件的代码执行请求";
+                        // 能力名必须和 Policy 认识的一致：python 实现申请的是 shell。
+                        // 以前这里写的是 "python"，Policy.cap() 不认识 → 永远 deny，
+                        // 表现成"用户拒绝了插件的代码执行请求"，python 插件一个都跑不起来。
+                        if (!gate.allow("shell", p.name)) return "用户拒绝了插件的代码执行请求";
                         if (!Python.available(c)) {
                             return "错误：这台设备上没有可用的 Python 运行时";
                         }

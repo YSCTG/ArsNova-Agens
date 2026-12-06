@@ -28,7 +28,7 @@ import java.util.zip.ZipFile;
  *
  * 线程模型：LOK 不是线程安全的。所有调用串行化在一把锁里，一次只转一个文档。
  */
-final class LokEngine {
+public final class LokEngine {
 
     private static final Object LOCK = new Object();
     private static final AtomicBoolean INITED = new AtomicBoolean(false);
@@ -50,7 +50,7 @@ final class LokEngine {
      *
      * @return null 表示成功；否则是错误说明
      */
-    static String toPdf(Context ctx, File src, File out) {
+    public static String toPdf(Context ctx, File src, File out) {
         ensureInit(ctx);
         if (initError != null) return "引擎不可用：" + initError;
 
@@ -404,7 +404,7 @@ final class LokEngine {
      *
      * 比 saveAs("txt") 稳：导出滤镜会走一遍 save，遇到域/宏会卡；取选区是一次内存操作。
      */
-    static String extractText(Context ctx, File src) {
+    public static String extractText(Context ctx, File src) {
         ensureInit(ctx);
         if (initError != null) return null;
         synchronized (LOCK) {

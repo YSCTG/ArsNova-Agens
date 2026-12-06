@@ -15,9 +15,26 @@ import org.json.JSONObject;
  */
 public final class PkgAgent {
 
+    /**
+     * 常驻工作纪律（系统提示的 prompt 扩展点贡献）。
+     *
+     * 为什么是"贡献"而不是写进 Agent：这五条属于 agent 包的行为策略，
+     * 宿主只负责把注册表里的 prompt 拼进系统提示。改了内容、或者哪天换成
+     * 插件提供的另一套纪律，动的是这里，不是 Agent。
+     */
+    static final String DISCIPLINE =
+            "【工作纪律·常驻】\n"
+            + "1. 改之前先读：没读过的文件不改；改哪一段就先读那一段。\n"
+            + "2. 不猜：接口、路径、配置、报错原因，去读、去跑，不要凭印象写。\n"
+            + "3. 改完必验：动过文件之后必须跑一次能判定对错的检查（回读改动、跑该目录的测试或 lint、"
+            + "Office 产物渲染一页），并在回复里贴出它的关键输出。\n"
+            + "4. 报告分级：区分「已验证（附命令与输出）」和「未验证（说明为什么没跑）」，"
+            + "不许把未验证说成完成。\n"
+            + "5. 最小改动：只改完成这件事必需的；发现别的问题先说出来，不擅自扩大范围。";
+
     public static void install() {
         Kernel.Pkg p = new Kernel.Pkg("agent", "智能体与工作流");
-        p.version = "1.2";
+        p.version = "1.3";
         // 评审用哪几个模型——这是 agent 包自己的设置，不该是全局偏好
         p.config.add(new Kernel.Conf("jury_models", "string", "评审用的模型（逗号分隔，留空 = 主模型 + reasoner）", ""));
         p.tools.add(new SkillTool());
@@ -33,6 +50,10 @@ public final class PkgAgent {
         p.tools.add(new Workflow());
         p.tools.add(new WorkflowScript());
         p.tools.add(new UiPluginInstall());
+        // 常驻纪律走扩展点（prompt 贡献），不写死在宿主里。
+        // 注意必须走 Ext.contributePrompt —— 构造 Contribution 是包私有的，
+        // 独立 dex 里直接 new 会 IllegalAccessError（踩过）。
+        Ext.contributePrompt("builtin.agent:discipline", DISCIPLINE);
         Kernel.register(p);
         Kernel.declare("agent", "skill", "mcp_resources", "mcp_read", "plugin_inspect",
                 "plan_present", "plan_submit", "subagent", "loop", "best_of", "jury", "workflow", "workflow_script", "ui_plugin_install");
