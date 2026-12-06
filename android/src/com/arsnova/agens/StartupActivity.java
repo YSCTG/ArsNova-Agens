@@ -113,9 +113,9 @@ public class StartupActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // 必须在 splash.js 执行前写入：脚本一跑就快照了配置
+                // 启动动画已经完全静音：这里只写设备身份，不再注入任何音频。
                 String js = "window.__AN_DEVICE__={identity:" + jsStr(deviceName())
-                        + ",identityId:" + jsStr(deviceId()) + "};"
-                        + audioJs();
+                        + ",identityId:" + jsStr(deviceId()) + "};";
                 v.evaluateJavascript(js, null);
             }
 
@@ -140,6 +140,8 @@ public class StartupActivity extends Activity {
 
         setContentView(web, new ViewGroup.LayoutParams(
                 ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        // 强制放完：边缘内划不再等于"退出动画"
+        blockEdgeBackGesture();
 
         // 页面里的 console.error / 未捕获异常都打到 logcat，否则一片黑只能瞎猜
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
@@ -155,7 +157,19 @@ public class StartupActivity extends Activity {
         android.util.Log.i("ARNSTART", "加载 " + pageUrl + "（存在=" + new java.io.File(local, "index.html").isFile() + "）");
         web.loadUrl(pageUrl);
 
-        // 载入 4 秒后探一次 DOM：一眼看出"页面根本没渲染"还是"动画停住了"
+        // 探一次 DOM：一眼看出"页面根本没渲染"还是"动画停住了"
+        probeStartup(4000, 0);
+    }
+
+    /**
+     * 探针。返回键被拦着，所以"脚本压根没跑起来"必须自己兜底，
+     * 否则会永远停在这一屏。
+     *
+     * 注意不要写成"45/90 秒还没进主界面就放行"那种全局计时：动画本来就会
+     * 停在两幕上等用户点按钮（授权页可能开好几分钟），那样的计时会把正常的
+     * 等待直接砍掉。判据只认一件事：splash.js 到底有没有执行（__AN_STARTUP_API__）。
+     */
+    private void probeStartup(long delayMs, final int attempt) {
         web.postDelayed(new Runnable() {
             @Override public void run() {
                 try {
@@ -169,11 +183,21 @@ public class StartupActivity extends Activity {
                             new android.webkit.ValueCallback<String>() {
                                 @Override public void onReceiveValue(String v) {
                                     android.util.Log.i("ARNSTART", "探针: " + v);
+                                    boolean alive = v != null && v.indexOf("api=true") >= 0;
+                                    if (alive) return;
+                                    if (attempt < 2) {
+                                        // 冷启动慢的机器再给一次机会
+                                        probeStartup(4000, attempt + 1);
+                                        return;
+                                    }
+                                    android.util.Log.w("ARNSTART",
+                                            "启动脚本没跑起来，返回又被拦着 —— 兜底进主界面: " + v);
+                                    if (!wentToMain) enterMain();
                                 }
                             });
                 } catch (Throwable ignored) {}
             }
-        }, 4000);
+        }, delayMs);
     }
 
 
@@ -212,6 +236,9 @@ public class StartupActivity extends Activity {
             return dir;
         }
         android.util.Log.i("ARNSTART", "重新解压启动资源（" + have + " -> " + want + "）");
+        // 整包换内容时必须先清空：上一版解出来的东西（比如已删除的音频素材）
+        // 不会被新 zip 覆盖，会一直躺在 files/startup 里。
+        wipe(dir);
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         try {
@@ -245,6 +272,19 @@ public class StartupActivity extends Activity {
         return dir;
     }
 
+
+    /** 递归删除（解压前清空旧资源用）。 */
+    private static void wipe(java.io.File f) {
+        try {
+            if (f == null) return;
+            java.io.File[] kids = f.listFiles();
+            if (kids != null) {
+                for (java.io.File k : kids) wipe(k);
+            }
+            //noinspection ResultOfMethodCallIgnored
+            f.delete();
+        } catch (Throwable ignored) {}
+    }
 
     /** 五项环境授权是否都已经有了；齐了就不弹授权页，让动画完整播。 */
     private boolean envReady() {
@@ -442,31 +482,7 @@ public class StartupActivity extends Activity {
     }
 
 
-    /** 把 assets/startup_audio.txt 里的 base64 音频拼成一次 JS 注入。 */
-    private String audioJs() {
-        // 声音已关闭：不注入 __AN_AUDIO__，动画里的语音/音效就不会播
-        if (true) return "";
-        StringBuilder sb = new StringBuilder("window.__AN_AUDIO__={");
-        try {
-            java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
-                    getAssets().open("startup_audio.txt"), "UTF-8"));
-            String line;
-            boolean first = true;
-            while ((line = r.readLine()) != null) {
-                int tab = line.indexOf('\t');
-                if (tab <= 0) continue;
-                if (!first) sb.append(',');
-                first = false;
-                sb.append("'").append(line.substring(0, tab)).append("':'")
-                  .append(line.substring(tab + 1)).append("'");
-            }
-            r.close();
-        } catch (Throwable t) {
-            android.util.Log.w("ARNSTART", "音频注入失败: " + t);
-        }
-        sb.append("};");
-        return sb.toString();
-    }
+    // 音频注入方法已删除：启动动画不出声（素材、base64 注入、WebAudio、TTS 全部移除）。
 
 
     // 注意：这里刻意**不**放行动画。
@@ -683,10 +699,44 @@ public class StartupActivity extends Activity {
         finish();
     }
 
+    /**
+     * 启动动画是强制的：返回键和边缘返回手势都不放行。
+     *
+     * 之前这里是 enterMain()，所以从屏幕左/右边缘内划一下就把动画划没了
+     * （手势导航下边缘内划 = 系统返回 → onBackPressed）。现在只记录、不动作；
+     * 出口只有两个：动画自己播完（桥回调 onDone），或终幕之后进主界面。
+     */
     @Override
     public void onBackPressed() {
-        // 启动动画不响应返回：否则会退到空白桌面，看起来像崩了
-        enterMain();
+        android.util.Log.i("ARNSTART", "返回被拦截：启动动画必须走完");
+    }
+
+    /**
+     * 把左右两条边缘排除出系统返回手势区。
+     *
+     * 只忽略 onBackPressed 不够 —— 手势导航会先播放"窗口缩小"的返回动画，
+     * 观感上还是"划走了"。Android Q 起提供 setSystemGestureExclusionRects，
+     * 声明这一段不要当返回手势（系统对单边高度有 200dp 上限，够盖住拇指区）。
+     */
+    private void blockEdgeBackGesture() {
+        try {
+            final View decor = getWindow().getDecorView();
+            decor.post(new Runnable() {
+                @Override public void run() {
+                    try {
+                        int w = decor.getWidth();
+                        int h = decor.getHeight();
+                        if (w <= 0 || h <= 0) return;
+                        int edge = Math.max(dp(8), Math.round(28 * getResources().getDisplayMetrics().density));
+                        java.util.List<android.graphics.Rect> rects = new java.util.ArrayList<>();
+                        rects.add(new android.graphics.Rect(0, 0, edge, h));        // 左边缘
+                        rects.add(new android.graphics.Rect(w - edge, 0, w, h));   // 右边缘
+                        decor.setSystemGestureExclusionRects(rects);
+                        android.util.Log.i("ARNSTART", "已排除边缘返回手势区 " + edge + "px");
+                    } catch (Throwable ignored) {}
+                }
+            });
+        } catch (Throwable ignored) {}
     }
 
     @Override
