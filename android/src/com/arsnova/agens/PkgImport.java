@@ -76,6 +76,14 @@ public final class PkgImport {
                     src = tmp;
                 }
                 Found f = scan(src);
+                if (f.cordis) {
+                    // 带代码的 DSH 插件：声明式那套对它没用，直接指路
+                    return "识别为：DSH 插件（Cordis）—— 它带的是代码，不是声明式清单。\n\n"
+                            + "这类要走单独安装：\n"
+                            + "  plugin_dsh_install path=" + src.getAbsolutePath() + "\n\n"
+                            + "装完在 设置 → 插件 里会出现「DSH · 名字」，默认关闭；\n"
+                            + "打开开关会先弹安全声明，确认后才执行外部 Node 代码。\n";
+                }
                 if (f.skills.size() == 0 && f.mcp.size() == 0) {
                     return "没找到可导入的东西（技能 / MCP 配置 / 规则一个都没有）。\n"
                             + "支持：SKILL.md、commands/*.md、agents/*.md、.mcp.json、AGENTS.md、"
@@ -164,6 +172,8 @@ public final class PkgImport {
 
     static final class Found {
         String kind = "未知";
+        /** 这是 Cordis（DSH）插件：带代码，要走 plugin_dsh_install 单独装。 */
+        boolean cordis = false;
         String name = "imported";
         String version = "0.1.0";
         final List<JSONObject> skills = new ArrayList<>();
@@ -234,8 +244,32 @@ public final class PkgImport {
         return sb.toString();
     }
 
+    /** 认一下是不是 Cordis 插件：package.json 里有 cordis 依赖，或入口导出 apply(ctx)。 */
+    static boolean looksCordis(File dir) {
+        try {
+            File pkg = new File(dir, "package.json");
+            if (pkg.isFile()) {
+                String t = read(pkg);
+                if (t.contains("cordis") || t.contains("@deepseek-ai/")) return true;
+            }
+            for (String n : new String[]{"index.mjs", "index.js", "main.mjs", "main.js"}) {
+                File e = new File(dir, n);
+                if (!e.isFile()) continue;
+                String t = read(e);
+                if (t.contains("apply(") && (t.contains("export") || t.contains("module.exports"))) return true;
+            }
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
     public static Found scan(File dir) {
         Found f = new Found();
+
+        // 0) Cordis（DSH）插件：这类带代码，走单元装，不在这里假装能"导入"
+        if (looksCordis(dir)) {
+            f.kind = "DSH 插件（Cordis）";
+            f.cordis = true;
+        }
 
         // 1) Claude Code 插件清单
         File cj = new File(dir, ".claude-plugin/plugin.json");
