@@ -266,6 +266,20 @@ DeepSeek（官方） / OpenAI / Kimi / 通义千问（兼容模式） / 智谱 G
 2. **专有字段**：本客户端默认会发 `thinking` / `reasoning_effort` / `stream_options`，
    只有 DeepSeek 认。`LlmCfg.extras()` 按服务商决定发不发——别家一律不发，兼容性优先。
 
+### 单价随服务商变（96.1）
+
+成本按"命中输入 / 未命中输入 / 输出"三档单价算。单价来源：
+
+- DeepSeek：内置（0.006 / 0.30 / 1.20 USD 每 1M）
+- 其他：**不内置假数字**，用户自己在「07 模型服务 → 填单价」里填；没填就显示 `—（未填单价）`
+- 余额查询只有 DeepSeek 有（`/user/balance` 是它家私有接口），换别家直接显示"用不了余额查询"
+
+真机验证：
+
+```
+price -> 未知单价 priced=false cost=-1.0 / deepseek 100万输出=$1.200
+```
+
 真机验证（假服务 + adb reverse）：
 
 ```

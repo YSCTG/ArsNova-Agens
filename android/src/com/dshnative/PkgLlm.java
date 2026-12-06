@@ -29,6 +29,28 @@ final class PkgLlm {
                     new Kernel.OnPick() {
                         @Override public void pick(int i) {
                             LlmCfg.use(c, LlmCfg.ALL[i]);
+                            LlmCfg.applyPrice(c);
+                        }
+                    });
+
+            // 单价：不内置假数字，用户自己填；填了才显示成本
+            java.util.List<Kernel.Field> pf = new java.util.ArrayList<>();
+            android.content.SharedPreferences sp = Prefs.get(c);
+            pf.add(new Kernel.Field("price_hit", "命中缓存输入（USD / 1M tokens，可空）",
+                    String.valueOf(sp.getFloat("price_hit", (float) cur.hit)), false));
+            pf.add(new Kernel.Field("price_miss", "未命中输入（USD / 1M tokens）",
+                    String.valueOf(sp.getFloat("price_miss", (float) cur.miss)), false));
+            pf.add(new Kernel.Field("price_out", "输出（USD / 1M tokens）",
+                    String.valueOf(sp.getFloat("price_out", (float) cur.out)), false));
+            r.form("单价", DeepSeekClient.Usage.priced() ? "当前：" + money(c) : "未填：成本显示 \u2014",
+                    "填单价", pf, new Kernel.OnFormSave() {
+                        @Override public void save(java.util.Map<String, String> v) {
+                            android.content.SharedPreferences.Editor e = Prefs.get(c).edit();
+                            e.putFloat("price_hit", parse(v.get("price_hit")));
+                            e.putFloat("price_miss", parse(v.get("price_miss")));
+                            e.putFloat("price_out", parse(v.get("price_out")));
+                            e.apply();
+                            LlmCfg.applyPrice(c);
                         }
                     });
 
@@ -54,6 +76,16 @@ final class PkgLlm {
                         }
                     });
         }
+    }
+
+    private static float parse(String s) {
+        try { return Float.parseFloat(s == null ? "" : s.trim()); } catch (Throwable e) { return 0f; }
+    }
+
+    /** 一行"现在按什么价算"的说明。 */
+    private static String money(Context c) {
+        return String.format("%.4f / %.4f / %.4f USD 每 1M",
+                DeepSeekClient.PRICE_HIT, DeepSeekClient.PRICE_MISS, DeepSeekClient.PRICE_OUT);
     }
 
     static Kernel.Pkg install(Context c, Llm impl) {
