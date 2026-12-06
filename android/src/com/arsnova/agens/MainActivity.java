@@ -3765,41 +3765,68 @@ Runtime rt = Runtime.getRuntime();
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(12), 0, dp(12), dp(4));
 
-        // 模型选择去掉了：deepseek-v4-pro 已经不可用，这里固定用 deepseek-flash。
-        LinearLayout ecard = quickCard();
-        // 官方 reasoning_effort 全档位 + 关闭思考（thinking.disabled）
-        final String[][] lv = {
-                {"ultra", "Ultra", null},
-                {"max", "Max", null},
-                {"xhigh", "XHigh", null},
-                {"high", "High", null},
-                {"medium", "Medium", null},
-                {"low", "Low", null},
-                {"minimal", "Minimal", null},
-                {"none", "Off", null},
-        };
-        String cur = prefs.getString("reasoning_effort", "max");
         final DossierDialog[] dref = new DossierDialog[1];
         final Runnable closer = new Runnable() {
             @Override public void run() { if (dref[0] != null) dref[0].dismiss(); }
         };
-        for (int k = 0; k < lv.length; k++) {
-            final String id = lv[k][0];
-            quickRow(ecard, lv[k][1], lv[k][2], id.equals(cur), new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    prefs.edit().putString("reasoning_effort", id).apply();
-                    agent = null;
-                    refreshMeta();
-                }
-            }, closer);
-            if (k < lv.length - 1) quickDivider(ecard);
-        }
-        box.addView(ecard);
 
-        dref[0] = DossierDialog.build(this, "推理等级", "REASONING EFFORT", box, "关闭", null);
+        // 1) 模型：按当前服务商给清单（自定义服务商没有清单，去设置里手填）
+        LinearLayout mcard = quickCard();
+        java.util.List<LlmCfg.Model> models = LlmCfg.modelsFor(LlmCfg.providerId(this));
+        final String curModel = LlmCfg.model(this);
+        if (models.isEmpty()) {
+            quickRow(mcard, "当前模型：" + curModel, "自定义服务商：在设置 → 07 模型服务里改", true,
+                    null, closer);
+        } else {
+            for (int k = 0; k < models.size(); k++) {
+                final LlmCfg.Model m = models.get(k);
+                quickRow(mcard, m.label, m.id, m.id.equals(curModel), new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        prefs.edit().putString("model", m.id).apply();
+                        agent = null;
+                        refreshMeta();
+                    }
+                }, closer);
+                if (k < models.size() - 1) quickDivider(mcard);
+            }
+        }
+        box.addView(mcard);
+
+        // 2) 推理强度：只有会真的发 reasoning_effort 的服务商才显示
+        if (LlmCfg.effortUsable(this)) {
+            LinearLayout ecard = quickCard();
+            final String[][] lv = {
+                    {"ultra", "Ultra", null},
+                    {"max", "Max", null},
+                    {"xhigh", "XHigh", null},
+                    {"high", "High", null},
+                    {"medium", "Medium", null},
+                    {"low", "Low", null},
+                    {"minimal", "Minimal", null},
+                    {"none", "Off", null},
+            };
+            String cur = prefs.getString("reasoning_effort", "max");
+            for (int k = 0; k < lv.length; k++) {
+                final String id = lv[k][0];
+                quickRow(ecard, lv[k][1], lv[k][2], id.equals(cur), new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        prefs.edit().putString("reasoning_effort", id).apply();
+                        agent = null;
+                        refreshMeta();
+                    }
+                }, closer);
+                if (k < lv.length - 1) quickDivider(ecard);
+            }
+            box.addView(ecard);
+        } else {
+            LinearLayout hcard = quickCard();
+            quickRow(hcard, "推理强度：该服务商不发送", "换回 DeepSeek 才有这一栏", false, null, closer);
+            box.addView(hcard);
+        }
+
+        dref[0] = DossierDialog.build(this, "模型", "MODEL · REASONING", box, "关闭", null);
         dref[0].onNegative(null);
         dref[0].show();
-
     }
 
     private void setRoot(boolean r) {
@@ -3810,7 +3837,10 @@ Runtime rt = Runtime.getRuntime();
     private void refreshMeta() {
         boolean a11y = UiAgentService.isReady();
         // 顶栏位置窄，只留最要紧的两段：模型短名 + 推理等级（点开是完整设置）
-        headerMeta.setText(model.replace("deepseek-", "") + " · " + effortLabel() + " ▾");
+        // 胶囊：模型名 +（会真的发推理强度时）档位
+        String pill = model.replace("deepseek-", "");
+        if (LlmCfg.effortUsable(this)) pill += " · " + effortLabel();
+        headerMeta.setText(pill + " ▾");
         if (headerTitle != null) {
             String name = (session != null && session.title != null && !session.title.isEmpty())
                     ? session.title : "ArsNova Agens";

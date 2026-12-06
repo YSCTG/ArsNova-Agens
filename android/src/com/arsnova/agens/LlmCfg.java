@@ -27,6 +27,62 @@ final class LlmCfg {
         }
     }
 
+    /** 一个可选的模型：id 是请求里发的名字，reasoning 表示它支持推理强度。 */
+    static final class Model {
+        final String id, label;
+        final boolean reasoning;
+        Model(String id, String label, boolean reasoning) {
+            this.id = id; this.label = label; this.reasoning = reasoning;
+        }
+    }
+
+    /** 每个服务商的模型清单。自定义服务商返回空（用输入框手填）。 */
+    static java.util.List<Model> modelsFor(String providerId) {
+        java.util.List<Model> out = new java.util.ArrayList<>();
+        switch (providerId) {
+            case "deepseek":
+                out.add(new Model("deepseek-flash", "DeepSeek Flash（快）", true));
+                out.add(new Model("deepseek-reasoner", "DeepSeek Reasoner（强推理）", true));
+                break;
+            case "openai":
+                out.add(new Model("gpt-4o-mini", "GPT-4o mini", false));
+                out.add(new Model("gpt-4o", "GPT-4o", false));
+                out.add(new Model("o4-mini", "o4-mini", false));
+                break;
+            case "kimi":
+                out.add(new Model("moonshot-v1-8k", "Moonshot 8K", false));
+                out.add(new Model("moonshot-v1-32k", "Moonshot 32K", false));
+                out.add(new Model("moonshot-v1-128k", "Moonshot 128K", false));
+                break;
+            case "qwen":
+                out.add(new Model("qwen-plus", "Qwen Plus", false));
+                out.add(new Model("qwen-max", "Qwen Max", false));
+                out.add(new Model("qwen-turbo", "Qwen Turbo", false));
+                break;
+            case "glm":
+                out.add(new Model("glm-4-flash", "GLM-4 Flash", false));
+                out.add(new Model("glm-4-plus", "GLM-4 Plus", false));
+                break;
+            case "silicon":
+                out.add(new Model("deepseek-ai/DeepSeek-V3", "DeepSeek V3", false));
+                out.add(new Model("Qwen/Qwen2.5-72B-Instruct", "Qwen2.5 72B", false));
+                break;
+            case "ollama":
+                out.add(new Model("llama3.1", "Llama 3.1", false));
+                out.add(new Model("qwen2.5", "Qwen 2.5", false));
+                out.add(new Model("deepseek-r1", "DeepSeek R1", false));
+                break;
+            default:
+                break;
+        }
+        return out;
+    }
+
+    /** 推理强度这一栏有没有意义：只有会真的发 reasoning_effort 的服务商才显示。 */
+    static boolean effortUsable(Context c) {
+        return extras(c);
+    }
+
     static final Provider[] ALL = {
             // DeepSeek 的价是公开且稳定的，直接内置
             new Provider("deepseek", "DeepSeek（官方）", "https://api.deepseek.com",
