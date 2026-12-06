@@ -24,8 +24,12 @@ public final class PkgChat {
 
     private PkgChat() {}
 
-    public static void install(Context c) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("chat", "聊天外观");
+        p.label = "聊天外观";
+        p.hint = "气泡形状与输入坞（关掉用内置简版）";
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
         p.services.add(new Kernel.Service("chat", new Impl()));

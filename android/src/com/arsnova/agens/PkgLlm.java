@@ -88,13 +88,18 @@ public final class PkgLlm {
                 DeepSeekClient.PRICE_HIT, DeepSeekClient.PRICE_MISS, DeepSeekClient.PRICE_OUT);
     }
 
-    public static Kernel.Pkg install(Context c, Llm impl) {
+    /** 独立 dex 包的入口：内核反射调用，必须 public + 无参。 */
+    public static void install() {
+        final Context c = Kernel.app();
         Kernel.Pkg p = new Kernel.Pkg("llm", "模型接入");
+        p.label = "模型接入";
+        p.hint = "当前服务商与上下文窗口";
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
+        Llm impl = LlmBridge.get();
+        if (impl == null) return;   // 宿主还没建好客户端
         p.services.add(new Kernel.Service("llm", impl));
         p.sections.add(new ModelSection());
         Kernel.register(p);
-        return p;
     }
 }

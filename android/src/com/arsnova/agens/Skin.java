@@ -62,6 +62,12 @@ public final class Skin {
 
     // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
     // 界面代码用这些，常量只作为兜底默认值。
+    /** 取聊天外壳：包在就用包的，包不在用宿主最小实现。 */
+    public static ChatUi chat(Context c) {
+        Object s = Kernel.service(c, "chat");
+        return s instanceof ChatUi ? (ChatUi) s : new ChatDefault();
+    }
+
     /** 资源名 → 外观值；认不出就返回传入的兜底色。 */
     public static int colorOf(Context c, int resId, int fallback) {
         try {
@@ -124,7 +130,7 @@ public final class Skin {
      * 卡片背景：纸面 + 四角折角 + 发丝描边。
      * 折角长度 8dp，线宽 1dp；active 时折角与描边转橙（表示"当前项"）。
      */
-    static final class CardDrawable extends Drawable {
+    public static final class CardDrawable extends Drawable {
         private final Paint fill = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final Paint line = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final RectF r = new RectF();
@@ -132,7 +138,7 @@ public final class Skin {
         private final float density;
         private boolean active;
 
-        CardDrawable(Context c, boolean active) {
+        public CardDrawable(Context c, boolean active) {
             this.active = active;
             density = c.getResources().getDisplayMetrics().density;
             bracket = 10 * density;
@@ -177,7 +183,7 @@ public final class Skin {
     }
 
     /** 刻度条：一排竖线，filled 之前用墨、之后用橙。用于任何"有量"的地方。 */
-    static final class TicksView extends View {
+    public static final class TicksView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
         private int total = 24;
@@ -213,7 +219,7 @@ public final class Skin {
     }
 
     /** 底色上的斜线网格（极淡），给大块空白一点"图纸"的质感。 */
-    static final class HatchView extends View {
+    public static final class HatchView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
 
@@ -242,7 +248,7 @@ public final class Skin {
      * 这里画成"滑槽 + 方钮"：滑槽只有发丝描边，钮在右为开（橙实心），
      * 在左为关（墨 30%）。切换 120ms。
      */
-    static final class SquareSwitch extends android.widget.CompoundButton {
+    public static final class SquareSwitch extends android.widget.CompoundButton {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float d;
         private float pos;
@@ -445,7 +451,7 @@ public final class Skin {
         return v;
     }
 
-    static final class DashView extends View {
+    public static final class DashView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
         DashView(Context c) {

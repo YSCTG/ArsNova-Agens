@@ -195,7 +195,8 @@ public final class Agent {
         this.client = new DeepSeekClient(apiKey, model, baseUrl, true,
                 LlmCfg.effortField(ctx), LlmCfg.canDisableThinking(LlmCfg.providerId(ctx)));
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
-        PkgLlm.install(ctx, this.client);
+        LlmBridge.set(this.client);
+        Pkgs.ensure(ctx, "llm", "PkgLlm");
         Pkgs.ensure(ctx, "store", "PkgStore");
         Pkgs.ensure(ctx, "loop", "PkgLoop");
         Pkgs.ensure(ctx, "skills", "PkgSkills");

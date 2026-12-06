@@ -729,11 +729,11 @@ public class MainActivity extends Activity implements Agent.Listener {
                                 // 聊天外壳包：用户气泡由服务产出
                                 try {
                                     Object chatSvc = Kernel.service(MainActivity.this, "chat");
-                                    android.view.View bub = PkgChat.of(MainActivity.this)
+                                    android.view.View bub = Skin.chat(MainActivity.this)
                                             .userBubble(MainActivity.this, "自检气泡", "12:00");
                                     int kids = bub instanceof android.view.ViewGroup
                                             ? ((android.view.ViewGroup) bub).getChildCount() : -1;
-                                    ChatUi.AssistantBlock ab = PkgChat.of(MainActivity.this)
+                                    ChatUi.AssistantBlock ab = Skin.chat(MainActivity.this)
                                             .assistantBlock(MainActivity.this);
                                     int abKids = ab.view instanceof android.view.ViewGroup
                                             ? ((android.view.ViewGroup) ab.view).getChildCount() : -1;
@@ -1400,7 +1400,7 @@ Runtime rt = Runtime.getRuntime();
         root.addView(genWrap);
 
         // 输入区：形状与排布由 chat 包提供，宿主只实现动作
-        ChatUi.ComposerBlock comp = PkgChat.of(this).composer(this, new ChatUi.Callbacks() {
+        ChatUi.ComposerBlock comp = Skin.chat(this).composer(this, new ChatUi.Callbacks() {
             @Override public void onSend() { MainActivity.this.onSend(); }
             @Override public void onStop() { MainActivity.this.onAbort(); }
             @Override public void onAttach() { MainActivity.this.pickFile(); }
@@ -1824,7 +1824,7 @@ Runtime rt = Runtime.getRuntime();
     /** 用户消息：右对齐气泡，和桌面版一致（浅蓝底，不是自己的头像）。 */
     private void addUserBubble(String text) {
         // 外观由 chat 包提供：宿主只说"来一条用户消息"，怎么画由包决定
-        addView(PkgChat.of(this).userBubble(this, text, nowLabel()));
+        addView(Skin.chat(this).userBubble(this, text, nowLabel()));
     }
 
     /** 桌面版那行「11月23日 23:59」。 */
@@ -2254,7 +2254,7 @@ Runtime rt = Runtime.getRuntime();
         if (assistantView != null) return;
         finishThinking();
         // 外观来自 chat 包：落款、正文样式都由包决定，宿主只拿句柄
-        ChatUi.AssistantBlock blk = PkgChat.of(this).assistantBlock(this);
+        ChatUi.AssistantBlock blk = Skin.chat(this).assistantBlock(this);
         assistantView = blk.text;
         assistantBox = (LinearLayout) blk.view;
         addView(blk.view);

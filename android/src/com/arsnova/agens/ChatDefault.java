@@ -1,0 +1,72 @@
+package com.arsnova.agens;
+
+import android.content.Context;
+import android.view.Gravity;
+import android.view.View;
+import android.widget.EditText;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+
+/**
+ * 聊天外壳的宿主最小实现。
+ *
+ * 只在 chat 包没装载/关掉时用：样式从简，保证界面不空、输入可用。
+ * 正常情况走包里的实现（配色、气泡形状、输入坞都在那边）。
+ */
+public class ChatDefault implements ChatUi {
+
+    public View userBubble(Context c, String text, String timeLabel) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.END);
+        TextView tv = new TextView(c);
+        tv.setText(text);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextColor(Skin.ui(c).ink());
+        tv.setBackground(new Skin.CardDrawable(c, false));
+        int p = dp(c, 10);
+        tv.setPadding(p, p, p, p);
+        box.addView(tv);
+        return box;
+    }
+
+    public AssistantBlock assistantBlock(Context c) {
+        TextView tv = new TextView(c);
+        tv.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 15);
+        tv.setTextColor(Skin.ui(c).ink());
+        tv.setTextIsSelectable(true);
+        return new AssistantBlock(tv, tv);
+    }
+
+    public ComposerBlock composer(Context c, final Callbacks cb) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.HORIZONTAL);
+        box.setBackground(new Skin.CardDrawable(c, false));
+
+        EditText input = new EditText(c);
+        input.setHint("说点什么…");
+        input.setBackground(null);
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f);
+        box.addView(input, lp);
+
+        TextView tier = new TextView(c);
+        tier.setText(cb.tierLabel());
+        TextView meta = new TextView(c);
+        meta.setText(cb.modelLabel());
+        TextView send = new TextView(c);
+        send.setText(cb.running() ? "■" : "↑");
+        send.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                if (cb.running()) cb.onStop(); else cb.onSend();
+            }
+        });
+        box.addView(tier);
+        box.addView(meta);
+        box.addView(send);
+        return new ComposerBlock(box, input, send, tier, meta);
+    }
+
+    protected static int dp(Context c, int v) {
+        return (int) (v * c.getResources().getDisplayMetrics().density + 0.5f);
+    }
+}

@@ -89,6 +89,7 @@ public final class Pkgs {
                 {"modesel", "PkgMode"}, {"plugins", "PkgPlugins"},
                 {"about", "PkgAbout"}, {"env", "PkgEnv"},
                 {"appearance", "PkgAppearance"},
+                {"chat", "PkgChat"}, {"llm", "PkgLlm"},
                 {"import", "PkgImport"}
         };
         for (Object[] it : dexPkgs) {
@@ -107,7 +108,6 @@ public final class Pkgs {
                     "com.arsnova.agens.PkgSchedule");
         }
         // 服务与界面包：和启动路径共用同一个入口，避免"两条路径不一致"
-        PkgChat.install(c);
         labelBuiltins();
         labelBuiltins();
     }
