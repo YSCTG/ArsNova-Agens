@@ -1271,6 +1271,34 @@ public class SettingsActivity extends Activity {
         dn.show();
     }
     public int pluginHooksPub(org.json.JSONObject np) { return pluginHooks(np); }
+    /** DSH 插件（Cordis）的知情同意：它跑的是外部 Node 代码，比钩子更重。 */
+    void confirmDshPub(final String pkgId, final String pluginName,
+                       final android.widget.CompoundButton box) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("这个插件的工具运行在**外部 Node 进程**里，用 Cordis 容器加载：\n\n");
+        sb.append("· 名字：").append(pluginName).append("\n");
+        sb.append("· 每次调用都会起一个 node 进程，跑插件的 handler\n");
+        sb.append("· 它和这个 App **同一个身份**：能读你能读的文件，能联网\n\n");
+        sb.append("打开开关 = 你同意让它执行外部代码。关掉即停用，\n");
+        sb.append("设置 → 插件 里随时可以收回。");
+        DossierDialog d = DossierDialog.build(SettingsActivity.this,
+                "允许运行外部 Node 插件？", "EXECUTE THIRD-PARTY CODE",
+                msgBody(sb.toString()), "取消", "我了解风险");
+        d.onNegative(new Runnable() {
+            @Override public void run() { if (box != null) box.setChecked(false); }
+        });
+        d.onPositive(new Runnable() {
+            @Override public void run() {
+                Kernel.setOn(SettingsActivity.this, pkgId, true);
+                Agent.rebuildActiveTools();
+                Audit.record(SettingsActivity.this, pkgId, "exec", "允许运行外部 Node 插件");
+                toast("已开启 · 每次调用都会记审计");
+                recreate();
+            }
+        });
+        d.show();
+    }
+
     /** 外部脚本的知情同意：列清楚会跑什么、从哪来、能干什么。 */
     public void confirmExecPub(final Plugin p, final android.widget.CompoundButton box) {
         StringBuilder sb = new StringBuilder();

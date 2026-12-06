@@ -48,6 +48,11 @@ public final class PkgPlugins {
                 View krow = r.toggle(pk.label, pk.hint == null ? pk.name : pk.hint, Kernel.isOn(c, pk),
                         new CompoundButton.OnCheckedChangeListener() {
                             @Override public void onCheckedChanged(CompoundButton b, boolean on) {
+                                if (on && pk.id.startsWith("dsh:")) {
+                                    // 外部 Node 插件：打开开关前必须让人看清风险
+                                    a.confirmDshPub(pk.id, pk.name, b);
+                                    return;
+                                }
                                 Kernel.setOn(c, pk.id, on);
                                 Agent.rebuildActiveTools();
                                 a.toastPub(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
