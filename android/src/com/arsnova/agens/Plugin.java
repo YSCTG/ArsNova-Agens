@@ -197,7 +197,7 @@ public final class Plugin {
             {"builtin.agent_team", "智能体团队", "并行派多个 teammate，共享工作区"},
             {"builtin.devtools",   "开发者工具", "诊断信息 / 导出会话"},
             {"builtin.render",     "预览渲染",   "把 HTML / 网页渲染成卡片"},
-            {"builtin.skills",     "DSH Workflow", "工作流全面优化"},
+            {"builtin.skills",     "ArsNova Workflow", "工作流全面优化"},
     };
 
     public static boolean isOn(Context c, String id) {

@@ -194,7 +194,13 @@ public class StartupActivity extends Activity {
             stamp = fd.getLength();
             fd.close();
         } catch (Throwable ignored) {}
-        String want = "v" + stamp;
+        // 只用 zip 长度当版本号会撞车：内容变了但长度一样时，更新永远进不来（踩过）。
+        // 加上 versionCode，每次发版都必然刷新。
+        int vc = 0;
+        try {
+            vc = getPackageManager().getPackageInfo(getPackageName(), 0).versionCode;
+        } catch (Throwable ignored) {}
+        String want = "v" + vc + "-" + stamp;
         String have = "";
         try {
             java.io.BufferedReader r = new java.io.BufferedReader(

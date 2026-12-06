@@ -326,7 +326,7 @@ public final class Agent {
         if (Plugin.isOn(ctx, "builtin.skills")) {
             String cat = Skill.catalog(ctx);
             if (!cat.isEmpty()) {
-                sys += "\n\n技能（DSH Workflow）：动手做下面这类工作之前，先用 skill 工具读它的完整流程，"
+                sys += "\n\n技能（ArsNova Workflow）：动手做下面这类工作之前，先用 skill 工具读它的完整流程，"
                         + "不要凭印象做；读完按它的步骤执行。\n" + cat;
             }
         }
@@ -1639,7 +1639,7 @@ public final class Agent {
         sb.append('\n');
         sb.append("plugins   ").append(plugins == null ? 0 : plugins.size()).append(" 个 .dshp\n");
         sb.append("skills    ").append(Plugin.isOn(ctx, "builtin.skills") ? "开" : "关")
-          .append(" · ").append(Skill.all(ctx).size()).append(" 个（DSH Workflow）\n");
+          .append(" · ").append(Skill.all(ctx).size()).append(" 个（ArsNova Workflow）\n");
         sb.append("mcp       ");
         java.util.List<Mcp.Server> ms = Mcp.all(ctx);
         if (ms.isEmpty()) sb.append("未配置\n");

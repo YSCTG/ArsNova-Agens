@@ -156,7 +156,7 @@ final class DossierSetup {
 
         LinearLayout foot = new LinearLayout(c);
         foot.setGravity(Gravity.CENTER_VERTICAL);
-        TextView powered = text(c, "POWERED BY DEEPSEEK", 7.5f, MUTED, true);
+        TextView powered = text(c, "POWERED BY ARSNOVA", 7.5f, MUTED, true);
         powered.setLayoutParams(new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
         foot.addView(powered);
@@ -365,7 +365,7 @@ final class DossierSetup {
         footLp.gravity = Gravity.BOTTOM;
         foot.setLayoutParams(footLp);
 
-        TextView powered = text(c, "POWERED BY DEEPSEEK", 8.5f, INK, true);
+        TextView powered = text(c, "POWERED BY ARSNOVA", 8.5f, INK, true);
         LinearLayout.LayoutParams pLp = new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f);
         pLp.gravity = Gravity.BOTTOM;
