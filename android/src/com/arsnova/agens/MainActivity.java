@@ -3817,10 +3817,8 @@ Runtime rt = Runtime.getRuntime();
     private void refreshMeta() {
         boolean a11y = UiAgentService.isReady();
         // 顶栏位置窄，只留最要紧的两段：模型短名 + 推理等级（点开是完整设置）
-        // 胶囊：模型名 +（会真的发推理强度时）档位
-        String pill = model.replace("deepseek-", "");
-        if (LlmCfg.effortUsable(this)) pill += " · " + effortLabel();
-        headerMeta.setText(pill + " ▾");
+        // 胶囊只显示推理档：模型跟 key+URL 绑定，不需要在这里露出来
+        headerMeta.setText(effortLabel() + " ▾");
         if (headerTitle != null) {
             String name = (session != null && session.title != null && !session.title.isEmpty())
                     ? session.title : "ArsNova Agens";
