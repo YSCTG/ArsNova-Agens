@@ -50,6 +50,7 @@ public class SetupActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
+        hideSystemBars();   // 和启动动画一致：这一屏（含档案板分支）都不要顶栏
         dossier = (this instanceof DossierActivity)
                 || (getIntent() != null && getIntent().getBooleanExtra("dossier", false));
         if (dossier) {
@@ -65,7 +66,6 @@ public class SetupActivity extends Activity {
             setContentView(buildDossier());
             return;
         }
-        hideSystemBars();   // 和启动动画一致：这一屏也不要顶栏
         getWindow().setStatusBarColor(col(R.color.bg_base));
         getWindow().setNavigationBarColor(col(R.color.bg_base));
 
