@@ -70,7 +70,7 @@ final class PageSpec {
                 LinearLayout card = new LinearLayout(c);
                 card.setOrientation(LinearLayout.VERTICAL);
                 GradientDrawable bg = new GradientDrawable();
-                bg.setColor(Color.WHITE);
+                bg.setColor(0xFFF4F3F1);   // 卡片=纸
                 bg.setCornerRadius(dp(c, 8));
                 bg.setStroke(Math.max(1, dp(c, 1)), 0xFFE2E0DC);
                 card.setBackground(bg);

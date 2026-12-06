@@ -2,7 +2,7 @@
 <!-- 暗色：对齐桌面版 data-ds-dark-theme 的 alias token -->
 <resources>
     <color name="bg_base">#FFF4F3F1</color>
-    <color name="bg_layer">#FFFBFAF8</color>
+    <color name="bg_layer">#FFF4F3F1</color>
     <color name="bg_subtle">#FFF0EEE9</color>
     <color name="bg_code_inline">#FFF7F5F1</color>
     <color name="bg_bubble">#FFFCEFE4</color>

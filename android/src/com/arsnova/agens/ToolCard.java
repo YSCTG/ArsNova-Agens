@@ -104,7 +104,7 @@ public final class ToolCard {
                     try {
                         android.graphics.drawable.GradientDrawable gd =
                                 new android.graphics.drawable.GradientDrawable();
-                        gd.setColor(0xFFFBFAF8);
+                        gd.setColor(0xFFF4F3F1);
                         gd.setCornerRadius(2);
                         gd.setStroke(open ? 2 : 1,
                                 open ? 0xFFE46F24 : 0x1A000000);

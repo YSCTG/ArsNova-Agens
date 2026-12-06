@@ -390,7 +390,7 @@ public class SetupActivity extends Activity {
         card.setOrientation(LinearLayout.VERTICAL);
         if (dossier) {
             android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-            gd.setColor(0xFFFBFAF8);
+            gd.setColor(0xFFF4F3F1);
             gd.setCornerRadius(dp(2));
             gd.setStroke(dp(1), 0x1A000000);
             card.setBackground(gd);

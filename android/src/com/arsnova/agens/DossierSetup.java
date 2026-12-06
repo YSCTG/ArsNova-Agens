@@ -22,7 +22,7 @@ import android.widget.TextView;
 final class DossierSetup {
 
     static final int PAPER = 0xFFF4F3F1;
-    static final int CARD = 0xFFFBFAF8;
+    static final int CARD = 0xFFF4F3F1;
     static final int INK = 0xFF1B1B1C;
     static final int INK_SOFT = 0xFF5C5C60;
     static final int MUTED = 0xFF9A9A9E;

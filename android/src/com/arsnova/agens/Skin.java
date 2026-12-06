@@ -35,7 +35,7 @@ final class Skin {
 
     // ---- 颜色 ----
     static int PAPER = 0xFFF4F3F1;
-    static int PAPER_RAISED = 0xFFFBFAF8;
+    static int PAPER_RAISED = 0xFFF4F3F1;   // 与纸同色：全界面不再有"白底"
     static int INK = 0xFF1B1B1C;
     static int INK_SECOND = 0xFF5C5C60;
     static int MUTED = 0xFF8A8A8E;
@@ -57,7 +57,7 @@ final class Skin {
         INK_SECOND = u.labelSecondary();
         MUTED = u.labelTertiary();
         CAPTION = u.labelCaption();
-        ACCENT = u.accent();        PAPER_RAISED = 0xFFFBFAF8;
+        ACCENT = u.accent();        PAPER_RAISED = u.paper();
     }
 
     // 下面四个是"按 Context 取"的版本：值来自外观服务，默认与上面的常量完全一致。
@@ -107,7 +107,7 @@ final class Skin {
             density = c.getResources().getDisplayMetrics().density;
             bracket = 10 * density;
             fill.setStyle(Paint.Style.FILL);
-            fill.setColor(active ? 0xFFFFF8F2 : PAPER_RAISED);
+            fill.setColor(PAPER_RAISED);   // 选中不再靠"比纸更白"的高亮，靠折角与描边
             line.setStyle(Paint.Style.STROKE);
             line.setStrokeWidth(Math.max(1f, 1f * density * 0.8f));
         }

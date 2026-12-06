@@ -38,7 +38,7 @@ final class PkgAppearance {
         public int accent() { return color(Kernel.conf(app, "appearance", "accent"), 0xFFE46F24); }
         public int line() { return 0xFFE2E0DC; }
         public int muted() { return 0xFF8A8886; }
-        public int card() { return 0xFFFFFFFF; }
+        public int card() { return 0xFFF4F3F1; }   // 卡片=纸：不铺白底
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
@@ -93,7 +93,7 @@ final class PkgAppearance {
         public int accent() { return 0xFFE46F24; }
         public int line() { return 0xFFE2E0DC; }
         public int muted() { return 0xFF8A8886; }
-        public int card() { return 0xFFFFFFFF; }
+        public int card() { return 0xFFF4F3F1; }   // 卡片=纸：不铺白底
         public int radiusDp() { return 6; }
         public int gapDp() { return 8; }
         public int textSp() { return 15; }
