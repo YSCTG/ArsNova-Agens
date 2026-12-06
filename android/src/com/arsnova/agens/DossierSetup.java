@@ -62,7 +62,7 @@ final class DossierSetup {
         TextView b2 = text(c, "SYNTHESIZE INTELLIGENCE", 7.5f, INK, false);
         b2.setTypeface(Typeface.DEFAULT_BOLD);
         b2.setIncludeFontPadding(false);
-        TextView b3 = text(c, "HARNESS OS", 14, INK, false);
+        TextView b3 = text(c, "AGENS", 14, INK, false);
         b3.setIncludeFontPadding(false);
         root.addView(b1);
         root.addView(b2);
@@ -231,7 +231,7 @@ final class DossierSetup {
         b2.setTypeface(Typeface.DEFAULT_BOLD);
         b2.setIncludeFontPadding(false);
         b2.setPadding(0, dp(c, 2), 0, 0);
-        TextView b3 = text(c, "HARNESS OS", 19, INK, false);
+        TextView b3 = text(c, "AGENS", 19, INK, false);
         b3.setIncludeFontPadding(false);
         left.addView(b1);
         left.addView(b2);

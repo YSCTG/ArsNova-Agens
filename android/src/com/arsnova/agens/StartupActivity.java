@@ -494,7 +494,7 @@ public class StartupActivity extends Activity {
         page.setPadding(dp(34), dp(60), dp(34), dp(28));
 
         TextView brand = new TextView(this);
-        brand.setText("DEEPSEEK\nSYNTHESIZE INTELLIGENCE\nHARNESS OS");
+        brand.setText("ARSNOVA\nEVERYTHING IS A PLUGIN\nAGENS");
         brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
         brand.setTextColor(0xFF1B1B1C);
         brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
