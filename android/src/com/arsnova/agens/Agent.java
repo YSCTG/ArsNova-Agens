@@ -643,7 +643,32 @@ public final class Agent {
 
     /** 一轮用户输入。在后台线程调用。 */
     public void run(String userText) {
-        run(userText, null);
+        run(expandCommand(userText), null);
+    }
+
+    /**
+     * Claude Code 风格的 /命令。
+     *
+     * 导入插件里的 commands/*.md 会被装成 cmd.<名字> 技能；用户输入「/名字 参数」时
+     * 直接把技能正文当提示词发出去，参数附在后面。查不到就原样发送。
+     */
+    public String expandCommand(String text) {
+        if (text == null) return null;
+        String t = text.trim();
+        if (!t.startsWith("/") || t.length() < 2) return text;
+        int sp = t.indexOf(' ');
+        String name = (sp < 0 ? t.substring(1) : t.substring(1, sp)).trim();
+        String rest = sp < 0 ? "" : t.substring(sp + 1).trim();
+        if (name.isEmpty()) return text;
+        try {
+            for (Skill.S sk : Skill.enabled(ctx)) {
+                String id = sk.id == null ? "" : sk.id;
+                if (id.equalsIgnoreCase(name) || id.equalsIgnoreCase("cmd." + name)) {
+                    return sk.body + (rest.isEmpty() ? "" : "\n\n【这次的要求】" + rest);
+                }
+            }
+        } catch (Throwable ignored) {}
+        return text;
     }
 
     /** 带图片的一轮输入：图片按 image_url 内容块发过去，是**真视觉**，不是路径。 */
