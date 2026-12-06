@@ -14,11 +14,11 @@ import java.io.File;
  */
 public final class Ws {
 
-    public static final String DIR_NAME = "DSHNative";
+    public static final String DIR_NAME = "ArsNovaAgens";
 
     private Ws() {}
 
-    /** 首选位置：/sdcard/DSHNative */
+    /** 首选位置：/sdcard/ArsNovaAgens */
     /** 有没有「所有文件访问」：没有就只能读写应用私有目录。 */
     public static boolean hasAllFiles(Context c) {
         try {

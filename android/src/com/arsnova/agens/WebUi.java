@@ -35,7 +35,7 @@ public final class WebUi {
     /**
      * 给真实前端注入启动门面。
      *
-     * 电脑版由 dsh web 在 index.html 里注入 __ModuleLoader__ / __DSH_BOOT__ / __DSH_TRANSPORT__，
+     * 电脑版由 dsh web 在 index.html 里注入 __ModuleLoader__ / __AN_BOOT__ / __AN_TRANSPORT__，
      * 前端缺了它直接报 "bootstrap facade is missing"。这里先给一个最小实现：
      * 能创建 loader、给出空插件清单，让界面先起来——缺什么它会自己点名，按名字补。
      */
@@ -52,9 +52,9 @@ public final class WebUi {
      */
     private static final String BOOT_SHIM =
         "<script>(function(){"
-      + "globalThis.__DSH_BOOT_READY__={promise:Promise.resolve()};"
-      + "globalThis.__DSH_BOOT__={version:'0.0.0-native',sessions:[],plugins:[],settings:{}};"
-      + "globalThis.__DSH_TRANSPORT__={};"
+      + "globalThis.__AN_BOOT_READY__={promise:Promise.resolve()};"
+      + "globalThis.__AN_BOOT__={version:'0.0.0-native',sessions:[],plugins:[],settings:{}};"
+      + "globalThis.__AN_TRANSPORT__={};"
       + "globalThis.__ModuleLoader__={create:function(o){"
       + "  o=o||{};"
       + "  var modules={"
@@ -89,7 +89,7 @@ public final class WebUi {
             server = new ServerSocket(0, 32, InetAddress.getByName("127.0.0.1"));
             port = server.getLocalPort();
         } catch (Exception e) {
-            android.util.Log.e("DSHWEB", "起服务失败：" + e);
+            android.util.Log.e("ARNWEB", "起服务失败：" + e);
             return 0;
         }
         acceptor = new Thread(new Runnable() {
@@ -108,7 +108,7 @@ public final class WebUi {
         }, "webui");
         acceptor.setDaemon(true);
         acceptor.start();
-        android.util.Log.i("DSHWEB", "本地 UI 起在 http://127.0.0.1:" + port + "/");
+        android.util.Log.i("ARNWEB", "本地 UI 起在 http://127.0.0.1:" + port + "/");
         // 自检：App 自己看到的 zip 里到底有什么
         try {
             java.util.zip.ZipFile z = new java.util.zip.ZipFile(ctx.getPackageCodePath());
@@ -158,7 +158,7 @@ public final class WebUi {
 
     private static void fileLog(String line) {
         try {
-            java.io.File f = new java.io.File("/sdcard/DSHNative/webui.log");
+            java.io.File f = new java.io.File("/sdcard/ArsNovaAgens/webui.log");
             f.getParentFile().mkdirs();
             java.io.FileWriter w = new java.io.FileWriter(f, true);
             w.write(new java.text.SimpleDateFormat("HH:mm:ss")
@@ -170,7 +170,7 @@ public final class WebUi {
     private static synchronized void record(String line) {
         LOG.add(line);
         if (LOG.size() > 200) LOG.remove(0);
-        android.util.Log.i("DSHWEB", line);
+        android.util.Log.i("ARNWEB", line);
     }
 
     private static void handle(Context ctx, Socket socket) {
@@ -212,7 +212,7 @@ public final class WebUi {
             record(method + " " + path + (body.isEmpty() ? ""
                     : "  body=" + body.substring(0, Math.min(body.length(), 160))));
 
-            android.util.Log.i("DSHWEB", "handle " + method + " " + file);
+            android.util.Log.i("ARNWEB", "handle " + method + " " + file);
             if (file.equals("/__test")) {
                 String probe = "";
                 for (String cand : new String[]{"skills.json", "webdist/index.html",
@@ -248,7 +248,7 @@ public final class WebUi {
                 content = withShim(content);
                 fileLog("index.html 已注入 shim（" + content.length + "B）");
             }
-            android.util.Log.i("DSHWEB", "asset " + file + " -> " + (content == null ? "null" : content.length + "B"));
+            android.util.Log.i("ARNWEB", "asset " + file + " -> " + (content == null ? "null" : content.length + "B"));
             if (content != null) {
                 respond(socket, 200, mimeOf(file), content);
                 return;
@@ -257,7 +257,7 @@ public final class WebUi {
             String msg = "{\"error\":\"not implemented on device\",\"path\":\"" + file + "\"}";
             respond(socket, 404, "application/json", msg.getBytes("UTF-8"));
         } catch (Throwable t) {
-            android.util.Log.e("DSHWEB", "handle failed: " + t);
+            android.util.Log.e("ARNWEB", "handle failed: " + t);
             try { socket.close(); } catch (Throwable ignored) {}
         }
     }

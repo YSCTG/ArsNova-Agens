@@ -59,7 +59,7 @@ final class PkgMcp {
             try {
                 register(s);
             } catch (Throwable e) {
-                android.util.Log.w("DSHN", "MCP 装进内核失败：" + s.name + " " + e);
+                android.util.Log.w("ARN", "MCP 装进内核失败：" + s.name + " " + e);
             }
         }
     }

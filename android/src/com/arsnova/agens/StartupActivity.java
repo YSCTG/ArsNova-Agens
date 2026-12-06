@@ -56,7 +56,7 @@ public class StartupActivity extends Activity {
                     .putBoolean("startup_played", false).apply();
         }
         if (Prefs.get(this).getBoolean("startup_played", false)) {
-            android.util.Log.i("DSHSTART", "本进程已放过动画（pid=" + pid + "），直接进主界面");
+            android.util.Log.i("ARNSTART", "本进程已放过动画（pid=" + pid + "），直接进主界面");
             enterMain();
             return;
         }
@@ -66,7 +66,7 @@ public class StartupActivity extends Activity {
         // 去了一次环境准备页再回来，原本会从黑幕重头放一遍——用户看到的就是
         // 「回到最开始的页面，后面的动画全没了」。这种情况直接进主界面。
         if (savedInstanceState != null) {
-            android.util.Log.i("DSHSTART", "被重建，跳过动画直接进主界面");
+            android.util.Log.i("ARNSTART", "被重建，跳过动画直接进主界面");
             enterMain();
             return;
         }
@@ -113,7 +113,7 @@ public class StartupActivity extends Activity {
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageStarted(WebView v, String url, android.graphics.Bitmap favicon) {
                 // 必须在 splash.js 执行前写入：脚本一跑就快照了配置
-                String js = "window.__DSH_DEVICE__={identity:" + jsStr(deviceName())
+                String js = "window.__AN_DEVICE__={identity:" + jsStr(deviceName())
                         + ",identityId:" + jsStr(deviceId()) + "};"
                         + audioJs();
                 v.evaluateJavascript(js, null);
@@ -124,16 +124,16 @@ public class StartupActivity extends Activity {
                 v.evaluateJavascript(
                         "(function(){return 'title='+document.title"
                         + "+' len='+document.documentElement.innerHTML.length"
-                        + "+' cfg='+(typeof window.__DSH_STARTUP__)"
+                        + "+' cfg='+(typeof window.__AN_STARTUP__)"
                         + "+' scripts='+document.scripts.length;})()",
                         new android.webkit.ValueCallback<String>() {
                             @Override public void onReceiveValue(String val) {
-                                android.util.Log.i("DSHSTART", "onPageFinished: " + val);
+                                android.util.Log.i("ARNSTART", "onPageFinished: " + val);
                             }
                         });
             }
             @Override public void onReceivedError(WebView v, int code, String desc, String url) {
-                android.util.Log.e("DSHSTART", "加载失败 " + code + " " + desc + " " + url);
+                android.util.Log.e("ARNSTART", "加载失败 " + code + " " + desc + " " + url);
             }
         });
         web.addJavascriptInterface(new Bridge(), "AndroidStartup");
@@ -144,7 +144,7 @@ public class StartupActivity extends Activity {
         // 页面里的 console.error / 未捕获异常都打到 logcat，否则一片黑只能瞎猜
         web.setWebChromeClient(new android.webkit.WebChromeClient() {
             @Override public boolean onConsoleMessage(android.webkit.ConsoleMessage m) {
-                android.util.Log.i("DSHSTART", "console[" + m.messageLevel() + "] "
+                android.util.Log.i("ARNSTART", "console[" + m.messageLevel() + "] "
                         + m.message() + " @" + m.sourceId() + ":" + m.lineNumber());
                 return true;
             }
@@ -152,7 +152,7 @@ public class StartupActivity extends Activity {
 
         java.io.File local = ensureLocalCopy();
         String pageUrl = "file://" + new java.io.File(local, "index.html").getAbsolutePath();
-        android.util.Log.i("DSHSTART", "加载 " + pageUrl + "（存在=" + new java.io.File(local, "index.html").isFile() + "）");
+        android.util.Log.i("ARNSTART", "加载 " + pageUrl + "（存在=" + new java.io.File(local, "index.html").isFile() + "）");
         web.loadUrl(pageUrl);
 
         // 载入 4 秒后探一次 DOM：一眼看出"页面根本没渲染"还是"动画停住了"
@@ -163,12 +163,12 @@ public class StartupActivity extends Activity {
                             "(function(){"
                             + "var n=document.querySelectorAll('*').length;"
                             + "var lock=document.documentElement.className;"
-                            + "var api=!!window.__DSH_STARTUP_API__;"
+                            + "var api=!!window.__AN_STARTUP_API__;"
                             + "return 'nodes='+n+' lock='+lock+' api='+api;"
                             + "})()",
                             new android.webkit.ValueCallback<String>() {
                                 @Override public void onReceiveValue(String v) {
-                                    android.util.Log.i("DSHSTART", "探针: " + v);
+                                    android.util.Log.i("ARNSTART", "探针: " + v);
                                 }
                             });
                 } catch (Throwable ignored) {}
@@ -211,7 +211,7 @@ public class StartupActivity extends Activity {
         if (mark.isFile() && new java.io.File(dir, "index.html").isFile() && want.equals(have)) {
             return dir;
         }
-        android.util.Log.i("DSHSTART", "重新解压启动资源（" + have + " -> " + want + "）");
+        android.util.Log.i("ARNSTART", "重新解压启动资源（" + have + " -> " + want + "）");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         try {
@@ -235,12 +235,12 @@ public class StartupActivity extends Activity {
                 count++;
             }
             z.close();
-            android.util.Log.i("DSHSTART", "已解出 " + count + " 个启动动画文件");
+            android.util.Log.i("ARNSTART", "已解出 " + count + " 个启动动画文件");
             java.io.FileOutputStream m = new java.io.FileOutputStream(mark);
             m.write(want.getBytes());
             m.close();
         } catch (Throwable t) {
-            android.util.Log.e("DSHSTART", "解压 startup.zip 失败: " + t);
+            android.util.Log.e("ARNSTART", "解压 startup.zip 失败: " + t);
         }
         return dir;
     }
@@ -282,7 +282,7 @@ public class StartupActivity extends Activity {
                     try {
                         startActivityForResult(new Intent(StartupActivity.this, DossierActivity.class), REQ_ENV);
                     } catch (Throwable t) {
-                        android.util.Log.w("DSHSTART", "打不开环境页: " + t);
+                        android.util.Log.w("ARNSTART", "打不开环境页: " + t);
                     }
                 }
             });
@@ -379,7 +379,7 @@ public class StartupActivity extends Activity {
                 default: break;
             }
         } catch (Throwable t) {
-            android.util.Log.w("DSHSTART", "打不开第 " + i + " 项: " + t);
+            android.util.Log.w("ARNSTART", "打不开第 " + i + " 项: " + t);
         }
     }
 
@@ -436,7 +436,7 @@ public class StartupActivity extends Activity {
     private void resumeSplash() {
         try {
             if (web != null) {
-                web.evaluateJavascript("window.__dshPaused=false;", null);
+                web.evaluateJavascript("window.__anPaused=false;", null);
             }
         } catch (Throwable ignored) {}
     }
@@ -444,7 +444,7 @@ public class StartupActivity extends Activity {
 
     /** 把 assets/startup_audio.txt 里的 base64 音频拼成一次 JS 注入。 */
     private String audioJs() {
-        StringBuilder sb = new StringBuilder("window.__DSH_AUDIO__={");
+        StringBuilder sb = new StringBuilder("window.__AN_AUDIO__={");
         try {
             java.io.BufferedReader r = new java.io.BufferedReader(new java.io.InputStreamReader(
                     getAssets().open("startup_audio.txt"), "UTF-8"));
@@ -460,7 +460,7 @@ public class StartupActivity extends Activity {
             }
             r.close();
         } catch (Throwable t) {
-            android.util.Log.w("DSHSTART", "音频注入失败: " + t);
+            android.util.Log.w("ARNSTART", "音频注入失败: " + t);
         }
         sb.append("};");
         return sb.toString();
@@ -479,7 +479,7 @@ public class StartupActivity extends Activity {
     protected void onActivityResult(int req, int res, android.content.Intent data) {
         super.onActivityResult(req, res, data);
         if (req == REQ_ENV) {
-            android.util.Log.i("DSHSTART", "环境页返回，放行动画");
+            android.util.Log.i("ARNSTART", "环境页返回，放行动画");
             resumeSplash();
         }
     }
@@ -488,7 +488,7 @@ public class StartupActivity extends Activity {
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
         keyDialogOpen = true;
-        android.util.Log.i("DSHSTART", "askKey 打开对话框");
+        android.util.Log.i("ARNSTART", "askKey 打开对话框");
         final android.app.Dialog d = new android.app.Dialog(this,
                 android.R.style.Theme_DeviceDefault_NoActionBar);
         android.view.Window w = d.getWindow();
@@ -591,7 +591,7 @@ public class StartupActivity extends Activity {
             @Override public void onClick(View v) {
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
-                android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
                 keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
@@ -622,8 +622,8 @@ public class StartupActivity extends Activity {
                 Secret.put(Prefs.get(StartupActivity.this), k);
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
-                android.util.Log.i("DSHSTART", "askKey 关闭（用户点了跳过）");
-                android.util.Log.i("DSHSTART", "askKey 关闭（用户保存了 key）");
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户保存了 key）");
                 keyDialogOpen = false;
                 d.dismiss();
                 resumeSplash();
@@ -650,7 +650,7 @@ public class StartupActivity extends Activity {
         d.setContentView(sv);
         d.setCancelable(false);
         d.show();
-        android.util.Log.i("DSHSTART", "askKey show() 之后");
+        android.util.Log.i("ARNSTART", "askKey show() 之后");
     }
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
@@ -659,10 +659,10 @@ public class StartupActivity extends Activity {
         // 这就是「对话框停留一会就直接进新会话」的根因：动画在背后跑完并调了 onDone。
         if (keyDialogOpen) {
             animationDone = true;
-            android.util.Log.i("DSHSTART", "动画已结束，但填 key 对话框还开着，先不跳");
+            android.util.Log.i("ARNSTART", "动画已结束，但填 key 对话框还开着，先不跳");
             return;
         }
-        android.util.Log.i("DSHSTART", "enterMain 被调用\n" + android.util.Log.getStackTraceString(new Throwable()));
+        android.util.Log.i("ARNSTART", "enterMain 被调用\n" + android.util.Log.getStackTraceString(new Throwable()));
         if (wentToMain) return;
         wentToMain = true;
         try {

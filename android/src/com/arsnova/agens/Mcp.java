@@ -93,10 +93,10 @@ public final class Mcp {
                 Server sv = new Server(id, "", true);
                 sv.command = Python.commandFor(c, f);
                 out.add(sv);
-                android.util.Log.i("DSHN", "插件 MCP 服务: " + id);
+                android.util.Log.i("ARN", "插件 MCP 服务: " + id);
             }
         } catch (Throwable t2) {
-            android.util.Log.i("DSHN", "插件 MCP 汇总失败: " + t2);
+            android.util.Log.i("ARN", "插件 MCP 汇总失败: " + t2);
         }
         return out;
     }
@@ -171,7 +171,7 @@ public final class Mcp {
             params.put("protocolVersion", "2024-11-05");
             params.put("capabilities", new JSONObject());
             JSONObject info = new JSONObject();
-            info.put("name", "dshnative");
+            info.put("name", "arsnova");
             info.put("version", "0.9");
             params.put("clientInfo", info);
             init.put("params", params);
@@ -276,7 +276,7 @@ public final class Mcp {
                         String line;
                         while ((line = out.readLine()) != null) {
                             if (line.trim().isEmpty()) continue;
-                            android.util.Log.i("DSHMCP", "raw: " + line);
+                            android.util.Log.i("ARNMCP", "raw: " + line);
                             JSONObject msg;
                             try {
                                 msg = new JSONObject(line);
@@ -292,7 +292,7 @@ public final class Mcp {
                             }
                         }
                     } catch (Throwable t2) {
-                        android.util.Log.w("DSHMCP", "reader: " + t2);
+                        android.util.Log.w("ARNMCP", "reader: " + t2);
                     } finally {
                         dead = true;
                         synchronized (Stdio.this) {
@@ -342,7 +342,7 @@ public final class Mcp {
             params.put("protocolVersion", "2024-11-05");
             params.put("capabilities", new JSONObject());
             JSONObject info = new JSONObject();
-            info.put("name", "dshnative");
+            info.put("name", "arsnova");
             info.put("version", "16.4");
             params.put("clientInfo", info);
             rpc("initialize", params, false);
@@ -382,7 +382,7 @@ public final class Mcp {
                 }
             }
         } catch (Throwable e) {
-            android.util.Log.w("DSHMCP", "listTools: " + e);
+            android.util.Log.w("ARNMCP", "listTools: " + e);
         }
         return out;
     }

@@ -66,7 +66,7 @@ final class RemoteUi {
                 in.close();
             }
         } catch (Throwable e) {
-            android.util.Log.w("DSHUI", "隔离示例安装失败：" + e);
+            android.util.Log.w("ARNUI", "隔离示例安装失败：" + e);
         }
     }
 

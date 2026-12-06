@@ -67,7 +67,7 @@ public final class Screen {
             dpi = dm.densityDpi;
 
             reader = ImageReader.newInstance(width, height, PixelFormat.RGBA_8888, 2);
-            display = projection.createVirtualDisplay("dshnative-capture", width, height, dpi,
+            display = projection.createVirtualDisplay("arsnova-capture", width, height, dpi,
                     DisplayManager.VIRTUAL_DISPLAY_FLAG_AUTO_MIRROR,
                     reader.getSurface(), null, new Handler(Looper.getMainLooper()));
             if (display == null) return "创建虚拟屏幕失败";

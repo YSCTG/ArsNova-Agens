@@ -32,7 +32,7 @@ public final class Audit {
                 arr = trimmed;
             }
             Prefs.get(c).edit().putString(key(pluginId), arr.toString()).apply();
-            Log.i("DSHN", "审计[" + pluginId + "] " + what + ": " + detail);
+            Log.i("ARN", "审计[" + pluginId + "] " + what + ": " + detail);
         } catch (Throwable ignored) {}
     }
 

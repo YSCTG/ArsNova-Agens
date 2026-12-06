@@ -119,7 +119,7 @@ final class PkgChat {
             View capRule = new View(c);
             capRule.setBackgroundColor(Skin.ACCENT);
             cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(c, 2)), dp(c, 12)));
-            android.widget.TextView capText = Skin.mono(c, "DSH · OUTPUT");
+            android.widget.TextView capText = Skin.mono(c, "AGENS · OUTPUT");
             capText.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 7.5f);
             capText.setPadding(dp(c, 8), 0, 0, 0);
             cap.addView(capText);

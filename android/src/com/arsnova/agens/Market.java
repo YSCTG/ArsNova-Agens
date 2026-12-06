@@ -228,7 +228,7 @@ public final class Market {
                     .apply();
             // 4) 合并进技能表的条目
             removeSkills(c, id);
-            android.util.Log.i("DSHN", "已卸载插件 " + id + "（清了脚本、配置与审计）");
+            android.util.Log.i("ARN", "已卸载插件 " + id + "（清了脚本、配置与审计）");
         } catch (Throwable ignored) {}
     }
 

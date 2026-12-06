@@ -28,11 +28,11 @@ import java.net.URL;
  */
 public final class AbTools {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
     private static final String ZIP = "abt.zip";
     /** 工具链发布地址；跟着 App 版本走，改版本时同步。 */
     private static final String[] URLS = {
-            "https://github.com/YSCTG/dsh-native/releases/download/v97.3/abt.zip",
+            "https://github.com/YSCTG/dsh-native/releases/download/v97.4/abt.zip",
             "https://gh-proxy.org/https://github.com/YSCTG/dsh-native/releases/download/v42.3/abt.zip",
     };
     private static final long EXPECT_SIZE = 24541944;   // 约 16.5 MB
@@ -160,7 +160,7 @@ public final class AbTools {
                 conn.setConnectTimeout(10000);
                 conn.setReadTimeout(120000);
                 conn.setInstanceFollowRedirects(true);
-                conn.setRequestProperty("User-Agent", "DSH-Native");
+                conn.setRequestProperty("User-Agent", "ArsNovaAgens");
                 if (conn.getResponseCode() != 200) {
                     last = new Exception("HTTP " + conn.getResponseCode());
                     continue;

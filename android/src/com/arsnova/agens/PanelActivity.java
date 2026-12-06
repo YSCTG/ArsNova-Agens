@@ -24,11 +24,11 @@ import java.io.File;
  * 点开是一个 WebView，HTML 由插件提供，通过 `DSH` 这个 JS 桥访问 App 的能力。
  *
  * 桥（全部限定在工作区内）：
- *   DSH.listFiles(path)         → JSON 数组
- *   DSH.readFile(path)          → 文本
- *   DSH.writeFile(path, text)   → true/false
- *   DSH.toast(msg)
- *   DSH.close()
+ *   Agens.listFiles(path)         → JSON 数组
+ *   Agens.readFile(path)          → 文本
+ *   Agens.writeFile(path, text)   → true/false
+ *   Agens.toast(msg)
+ *   Agens.close()
  *
  * 面板 HTML 来源两种：
  *   - manifest 里 `ui.panels[i].html` 直接给
@@ -86,7 +86,7 @@ public class PanelActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setAllowFileAccess(false);
         s.setDomStorageEnabled(true);
-        web.addJavascriptInterface(new Bridge(), "DSH");
+        web.addJavascriptInterface(new Bridge(), "Agens");
         web.setWebViewClient(new WebViewClient());
         web.loadDataWithBaseURL(null, html, "text/html", "utf-8", null);
         root.addView(web, new LinearLayout.LayoutParams(

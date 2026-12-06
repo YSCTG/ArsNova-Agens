@@ -292,7 +292,7 @@ final class LokEngine {
                     dataDir.getAbsolutePath(),
                     act.getCacheDir().getAbsolutePath(),
                     act.getPackageResourcePath());
-            android.util.Log.i("DSHLOK", "Bootstrap.setup=" + ok);
+            android.util.Log.i("ARNLOK", "Bootstrap.setup=" + ok);
 
             java.lang.reflect.Method initNative = null;
             for (java.lang.reflect.Method m : kit.getDeclaredMethods()) {
@@ -307,13 +307,13 @@ final class LokEngine {
                     act.getCacheDir().getAbsolutePath(),
                     act.getPackageResourcePath(),
                     act.getAssets());
-            android.util.Log.i("DSHLOK", "initializeNative=" + r);
+            android.util.Log.i("ARNLOK", "initializeNative=" + r);
             if (Boolean.FALSE.equals(r)) { initError = "initializeNative 返回 false"; return; }
             initError = null;
         } catch (Throwable t) {
             Throwable c = t.getCause() == null ? t : t.getCause();
             initError = c.getClass().getSimpleName() + ": " + c.getMessage();
-            android.util.Log.e("DSHLOK", "init failed", c);
+            android.util.Log.e("ARNLOK", "init failed", c);
         }
     }
 
@@ -343,7 +343,7 @@ final class LokEngine {
         try (java.io.FileOutputStream fo = new java.io.FileOutputStream(stamp)) {
             fo.write(String.valueOf(want).getBytes("UTF-8"));
         }
-        android.util.Log.i("DSHLOK", "assets unpacked, bytes=" + copied[0]);
+        android.util.Log.i("ARNLOK", "assets unpacked, bytes=" + copied[0]);
     }
 
     private static void copyTree(Context ctx, String assetPath, File destDir, long[] counter)
@@ -389,9 +389,9 @@ final class LokEngine {
                         + "<family>Noto Serif CJK SC</family>");
             }
             java.nio.file.Files.write(conf.toPath(), s.getBytes("UTF-8"));
-            android.util.Log.i("DSHLOK", "fonts.conf patched");
+            android.util.Log.i("ARNLOK", "fonts.conf patched");
         } catch (Throwable t) {
-            android.util.Log.w("DSHLOK", "patchFontConfig failed", t);
+            android.util.Log.w("ARNLOK", "patchFontConfig failed", t);
         }
     }
 
@@ -424,7 +424,7 @@ final class LokEngine {
                 String t = text.toString();
                 return t.isEmpty() ? null : t;
             } catch (Throwable t) {
-                android.util.Log.w("DSHLOK", "extractText failed: " + t);
+                android.util.Log.w("ARNLOK", "extractText failed: " + t);
                 return null;
             } finally {
                 try { if (doc != null) doc.getClass().getMethod("destroy").invoke(doc); }

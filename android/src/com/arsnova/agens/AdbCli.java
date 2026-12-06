@@ -25,7 +25,7 @@ import java.util.List;
  */
 public final class AdbCli {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
 
     private AdbCli() {}
 
@@ -183,7 +183,7 @@ public final class AdbCli {
     public static String importKey(Context c, String srcPath) {
         try {
             String path = (srcPath == null || srcPath.trim().isEmpty())
-                    ? "/sdcard/DSHNative/adbkey" : srcPath.trim();
+                    ? "/sdcard/ArsNovaAgens/adbkey" : srcPath.trim();
             File src = new File(path);
             if (!src.isFile()) return "错误：找不到 " + path + "（把电脑上的 adbkey 放到这里）";
             File dst = new File(new File(home(c), ".android"), "adbkey");
@@ -217,10 +217,10 @@ public final class AdbCli {
         if (!enabled(c)) return "错误：Android shell 未启用（设置 → Android shell 打开后再用）";
         String path = apkPath == null ? "" : apkPath.trim();
         if (path.isEmpty()) return "错误：apk 路径为空";
-        if (!path.startsWith("/")) return "错误：请给绝对路径（例 /sdcard/DSHNative/apps/hello/hello-signed.apk）";
+        if (!path.startsWith("/")) return "错误：请给绝对路径（例 /sdcard/ArsNovaAgens/apps/hello/hello-signed.apk）";
         // pm install 的 system_server 读不了 /sdcard（SELinux: fuse），
         // 必须先由 shell 拷到 /data/local/tmp 再装 —— 这是它自己的报错给的建议。
-        String staged = "/data/local/tmp/dsh-install.apk";
+        String staged = "/data/local/tmp/arsnova-install.apk";
         String cp = shell(c, "cp -f \"" + path + "\" " + staged + " && ls -l " + staged, 60000);
         if (cp.contains("No such file") || cp.contains("Permission denied")) {
             return "错误：复制 APK 到 /data/local/tmp 失败：" + oneLine(cp);

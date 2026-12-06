@@ -147,9 +147,9 @@ final class UiPlugins {
             while ((n = mf.read(buf)) > 0) mo.write(buf, 0, n);
             mo.close();
             mf.close();
-            android.util.Log.i("DSHUI", "示例界面插件已安装到 " + dir);
+            android.util.Log.i("ARNUI", "示例界面插件已安装到 " + dir);
         } catch (Throwable e) {
-            android.util.Log.w("DSHUI", "示例界面插件安装失败：" + e);
+            android.util.Log.w("ARNUI", "示例界面插件安装失败：" + e);
         }
     }
 
@@ -165,7 +165,7 @@ final class UiPlugins {
                 Loaded p = loadOne(c, d);
                 if (p != null) out.add(p);
             } catch (Throwable e) {
-                android.util.Log.w("DSHUI", "UI 插件加载失败 " + d.getName() + "：" + e);
+                android.util.Log.w("ARNUI", "UI 插件加载失败 " + d.getName() + "：" + e);
             }
         }
         return out;
@@ -196,7 +196,7 @@ final class UiPlugins {
             s.update(dexSha256.getBytes("UTF-8"));
             return s.verify(sig);
         } catch (Throwable e) {
-            android.util.Log.w("DSHUI", "验签异常：" + e);
+            android.util.Log.w("ARNUI", "验签异常：" + e);
             return false;
         }
     }
@@ -210,7 +210,7 @@ final class UiPlugins {
         String id = m.optString("id", "").trim();
         String cls = m.optString("class", "").trim();
         if (id.isEmpty() || cls.isEmpty()) {
-            android.util.Log.w("DSHUI", "插件 " + dir.getName() + " 缺 id 或 class");
+            android.util.Log.w("ARNUI", "插件 " + dir.getName() + " 缺 id 或 class");
             return null;
         }
 
@@ -219,7 +219,7 @@ final class UiPlugins {
         if (!want.isEmpty()) {
             String got = sha256(dex);
             if (!want.equalsIgnoreCase(got)) {
-                android.util.Log.w("DSHUI", "插件 " + id + " 的 dex 指纹不匹配（期望 "
+                android.util.Log.w("ARNUI", "插件 " + id + " 的 dex 指纹不匹配（期望 "
                         + want.substring(0, Math.min(8, want.length())) + "…，实际 "
                         + got.substring(0, 8) + "…），拒绝加载");
                 return null;
@@ -231,20 +231,20 @@ final class UiPlugins {
         String sig = m.optString("sig", "").trim();
         if (!pub.isEmpty() && !sig.isEmpty()) {
             if (!verifySig(sha256(dex), pub, sig)) {
-                android.util.Log.w("DSHUI", "插件 " + id + " 签名不匹配，拒绝加载");
+                android.util.Log.w("ARNUI", "插件 " + id + " 签名不匹配，拒绝加载");
                 return null;
             }
             String trusted = Prefs.get(c).getString("uiplug_key_" + id, "");
             if (trusted.isEmpty()) {
                 Prefs.get(c).edit().putString("uiplug_key_" + id, pub).apply();
-                android.util.Log.i("DSHUI", "插件 " + id + " 首次安装，信任其签名 key");
+                android.util.Log.i("ARNUI", "插件 " + id + " 首次安装，信任其签名 key");
             } else if (!trusted.equals(pub)) {
-                android.util.Log.w("DSHUI", "插件 " + id + " 换了签名 key（已信任 "
+                android.util.Log.w("ARNUI", "插件 " + id + " 换了签名 key（已信任 "
                         + trusted.substring(0, Math.min(12, trusted.length())) + "…），拒绝加载");
                 return null;
             }
         } else {
-            android.util.Log.w("DSHUI", "插件 " + id + " 未签名（可安装，但来源不可验证）");
+            android.util.Log.w("ARNUI", "插件 " + id + " 未签名（可安装，但来源不可验证）");
         }
 
         File optDir = new File(c.getCodeCacheDir(), "uiplug");
@@ -256,12 +256,12 @@ final class UiPlugins {
         Class<?> k = cl.loadClass(cls);
         Object inst = k.newInstance();
         if (!(inst instanceof UiPlugin)) {
-            android.util.Log.w("DSHUI", "插件 " + id + " 的类没实现 UiPlugin");
+            android.util.Log.w("ARNUI", "插件 " + id + " 的类没实现 UiPlugin");
             return null;
         }
         UiPlugin p = (UiPlugin) inst;
         if (p.api() != API) {
-            android.util.Log.w("DSHUI", "插件 " + id + " 要求 api=" + p.api()
+            android.util.Log.w("ARNUI", "插件 " + id + " 要求 api=" + p.api()
                     + "，宿主只支持 " + API + "，已跳过");
             return null;
         }

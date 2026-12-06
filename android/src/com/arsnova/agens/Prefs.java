@@ -13,8 +13,8 @@ import java.util.Map;
  */
 public final class Prefs {
 
-    public static final String NAME = "dshnative";
-    private static final String LEGACY = "dshnative";
+    public static final String NAME = "arsnova";
+    private static final String LEGACY = "arsnova";
 
     private Prefs() {}
 
@@ -29,7 +29,7 @@ public final class Prefs {
         try {
             SharedPreferences old = c.getSharedPreferences(LEGACY, Context.MODE_PRIVATE);
             Map<String, ?> all = old.getAll();
-            android.util.Log.i("DSHN", "prefs migrate: 旧键 " + all.size()
+            android.util.Log.i("ARN", "prefs migrate: 旧键 " + all.size()
                     + " onboarded=" + old.getBoolean("onboarded", false));
             if (!all.isEmpty()) {
                 SharedPreferences.Editor e = cur.edit();

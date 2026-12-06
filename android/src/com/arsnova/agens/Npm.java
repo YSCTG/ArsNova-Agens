@@ -26,7 +26,7 @@ import java.net.URL;
  */
 public final class Npm {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
     private static final String REGISTRY = "https://registry.npmjs.org/";
 
     private Npm() {}
@@ -108,7 +108,7 @@ public final class Npm {
             c.setConnectTimeout(10000);
             c.setReadTimeout(20000);
             c.setRequestProperty("Accept", "application/json");
-            c.setRequestProperty("User-Agent", "DSH-Native");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens");
             if (c.getResponseCode() != 200) return null;
             return new JSONObject(read(c.getInputStream()));
         } catch (Throwable t) {
@@ -124,7 +124,7 @@ public final class Npm {
             c = (HttpURLConnection) new URL(url).openConnection();
             c.setConnectTimeout(15000);
             c.setReadTimeout(60000);
-            c.setRequestProperty("User-Agent", "DSH-Native");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens");
             if (c.getResponseCode() != 200) return false;
             InputStream in = c.getInputStream();
             FileOutputStream os = new FileOutputStream(out);

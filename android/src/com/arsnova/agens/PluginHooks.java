@@ -24,7 +24,7 @@ import java.io.OutputStream;
  */
 public final class PluginHooks {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
 
     private PluginHooks() {}
 

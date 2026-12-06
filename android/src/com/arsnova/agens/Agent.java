@@ -404,7 +404,7 @@ public final class Agent {
         try {
             ToolCatalog.fill(this);
         } catch (Throwable t) {
-            android.util.Log.i("DSHN", "工具清单构建失败: " + t);
+            android.util.Log.i("ARN", "工具清单构建失败: " + t);
         }
     }
 
@@ -420,7 +420,7 @@ public final class Agent {
             try {
                 PkgExt.register(p, ctx);
             } catch (Throwable e) {
-                android.util.Log.w("DSHN", "插件装进内核失败：" + p.id + " " + e);
+                android.util.Log.w("ARN", "插件装进内核失败：" + p.id + " " + e);
             }
         }
     }
@@ -450,22 +450,22 @@ public final class Agent {
         String name = tool.optJSONObject("function").optString("name");
         // 能力包关掉 = 工具真的不存在（不是画个删除线）
         if (!Kernel.allowed(ctx, name)) {
-            android.util.Log.i("DSHN", "能力包已关，工具不注册：" + name
+            android.util.Log.i("ARN", "能力包已关，工具不注册：" + name
                     + "（包 " + Kernel.ownerOf(name) + "）");
             return;
         }
         // 能力名写错会让工具凭空消失——这个坑踩过两次（job_* 一次、todo 一次）。
         // 未知名字、被模式拦、被策略拦，三种情况分开报，别再静默。
         if (Policy.cap(cap) == null) {
-            android.util.Log.e("DSHN", "工具用了未声明的能力名：" + cap + "（" + name + "）");
+            android.util.Log.e("ARN", "工具用了未声明的能力名：" + cap + "（" + name + "）");
             return;
         }
         if (!mode.allows(cap)) {
-            android.util.Log.w("DSHN", "工具被模式拦下：" + name + "（能力 " + cap + "）");
+            android.util.Log.w("ARN", "工具被模式拦下：" + name + "（能力 " + cap + "）");
             return;
         }
         if (Policy.decide(cap, root, a11y(), adb || shell()) == Policy.Decision.DENY) {
-            android.util.Log.w("DSHN", "工具被策略拦下：" + name + "（能力 " + cap + "）");
+            android.util.Log.w("ARN", "工具被策略拦下：" + name + "（能力 " + cap + "）");
             return;
         }
         tools.put(tool);
@@ -528,7 +528,7 @@ public final class Agent {
     public boolean steer(String text) {
         if (text == null || text.trim().isEmpty()) return false;
         steers.add(text.trim());
-        android.util.Log.i("DSHN", "steer 入队: " + text.trim());
+        android.util.Log.i("ARN", "steer 入队: " + text.trim());
         return true;
     }
 
@@ -543,7 +543,7 @@ public final class Agent {
                 u.put("role", "user");
                 u.put("content", "（插话，不用停下当前任务，按这个调整）" + s);
                 addMessage(u);
-                android.util.Log.i("DSHN", "steer 注入对话: " + s);
+                android.util.Log.i("ARN", "steer 注入对话: " + s);
                 listener.onStatus("收到插话：" + (s.length() > 24 ? s.substring(0, 24) + "…" : s));
             } catch (Throwable ignored) {}
         }
@@ -768,9 +768,9 @@ public final class Agent {
                             why.append(str(calls.getJSONObject(k).getJSONObject("function"), "name", "?"));
                         } catch (Exception ignored) {}
                     }
-                    android.util.Log.i("DSHPAR", "串行 " + calls.length() + " 个（含非只读）: " + why);
+                    android.util.Log.i("ARNPAR", "串行 " + calls.length() + " 个（含非只读）: " + why);
                 } else if (calls.length() == 1) {
-                    android.util.Log.i("DSHPAR", "串行 1 个");
+                    android.util.Log.i("ARNPAR", "串行 1 个");
                 }
 
                 for (int i = 0; i < calls.length() && !cancelled; i++) {
@@ -945,7 +945,7 @@ public final class Agent {
         File outFile = new File(dir, "out.json");
 
         String prelude = "const fs=require('fs');\n"
-                + "const __state=JSON.parse(fs.readFileSync(process.env.DSH_STATE,'utf8'));\n"
+                + "const __state=JSON.parse(fs.readFileSync(process.env.AN_STATE,'utf8'));\n"
                 + "const __results=__state.results||{};\n"
                 + "const __pending=[];\n"
                 + "const __log=[];\n"
@@ -954,8 +954,8 @@ public final class Agent {
                 + "function log(x){ __log.push(String(x)); }\n"
                 + "(async()=>{\n";
         String epilogue = "\n})().then(()=>{"
-                + "fs.writeFileSync(process.env.DSH_OUT, JSON.stringify({pending:__pending, log:__log}));"
-                + "}).catch(e=>{fs.writeFileSync(process.env.DSH_OUT, JSON.stringify("
+                + "fs.writeFileSync(process.env.AN_OUT, JSON.stringify({pending:__pending, log:__log}));"
+                + "}).catch(e=>{fs.writeFileSync(process.env.AN_OUT, JSON.stringify("
                 + "{pending:[], log:__log, error:String(e&&e.message||e)}));});\n";
 
         java.util.LinkedHashMap<String, String> results = new java.util.LinkedHashMap<>();
@@ -979,8 +979,8 @@ public final class Agent {
                 java.util.List<String> args = new java.util.ArrayList<>();
                 args.add(script.getAbsolutePath());
                 ProcessBuilder pb = Node.command(ctx, args);
-                pb.environment().put("DSH_STATE", state.getAbsolutePath());
-                pb.environment().put("DSH_OUT", outFile.getAbsolutePath());
+                pb.environment().put("AN_STATE", state.getAbsolutePath());
+                pb.environment().put("AN_OUT", outFile.getAbsolutePath());
                 runProcess(pb, 60000, "workflow 脚本");
 
                 if (!outFile.isFile()) return "脚本没有产出结果（可能超时或崩溃）";
@@ -1059,7 +1059,7 @@ public final class Agent {
         for (Thread t : ts) {
             try { t.join(120_000); } catch (InterruptedException ignored) {}
         }
-        android.util.Log.i("DSHPAR", "并行执行 " + n + " 个只读工具");
+        android.util.Log.i("ARNPAR", "并行执行 " + n + " 个只读工具");
         return out;
     }
 
@@ -1131,7 +1131,7 @@ public final class Agent {
         for (File f : fs) {
             if (m.size() > 2000) return;
             String n = f.getName();
-            if (n.startsWith(".") && depth == 0 && f.isDirectory()) continue;   // 跳过 .dshnative 之类
+            if (n.startsWith(".") && depth == 0 && f.isDirectory()) continue;   // 跳过 .anptive 之类
             if (f.isDirectory()) scan(f, depth + 1, m);
             else m.put(f.getAbsolutePath(), f.lastModified());
         }
@@ -1205,7 +1205,7 @@ public final class Agent {
                 m.put("reasoning_content", "");
                 fixed++;
             }
-            if (fixed > 0) android.util.Log.i("DSHN", "思考模式：补 reasoning_content 共 " + fixed + " 条");
+            if (fixed > 0) android.util.Log.i("ARN", "思考模式：补 reasoning_content 共 " + fixed + " 条");
         } catch (Throwable ignored) {}
     }
 
@@ -1220,10 +1220,10 @@ public final class Agent {
             saveAll(messages);
             String note = "上下文已压缩：" + before + " → " + History.chars(messages)
                     + " 字符（第 " + compactions + " 次）";
-            android.util.Log.i("DSHN", note);
+            android.util.Log.i("ARN", note);
             listener.onStatus(note);
         } catch (Throwable e) {
-            android.util.Log.i("DSHN", "压缩失败: " + e);
+            android.util.Log.i("ARN", "压缩失败: " + e);
         }
     }
     private String executeGuarded(final String name, final String args) {
@@ -1261,13 +1261,13 @@ public final class Agent {
                     + " 秒没有返回，已放弃这次调用。换个更小的做法，或者告诉用户这一步卡住了。";
         }
         if (err[0] != null) return "错误：" + err[0];
-        // 插件可视化输出：DSH_UI:<path>
+        // 插件可视化输出：AN_UI:<path>
         try {
             String r0 = box[0];
             if (r0 != null) {
-                int at = r0.indexOf("DSH_UI:");
+                int at = r0.indexOf("AN_UI:");
                 if (at >= 0) {
-                    String path = r0.substring(at + "DSH_UI:".length()).trim();
+                    String path = r0.substring(at + "AN_UI:".length()).trim();
                     int nl = path.indexOf('\n');
                     if (nl > 0) path = path.substring(0, nl).trim();
                     java.io.File f = new java.io.File(path);
@@ -1693,7 +1693,7 @@ public final class Agent {
         try {
             NotificationManager nm = (NotificationManager) ctx.getSystemService(Context.NOTIFICATION_SERVICE);
             if (nm == null) return "错误：没有通知服务";
-            String ch = "dshnative";
+            String ch = "arsnova";
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                 nm.createNotificationChannel(new NotificationChannel(ch, "ArsNova Agens", NotificationManager.IMPORTANCE_DEFAULT));
             }

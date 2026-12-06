@@ -246,7 +246,7 @@ public final class PyDeps {
             c.setConnectTimeout(15000);
             c.setReadTimeout(30000);
             c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", "DSHNative");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens");
             c.setRequestProperty("Accept", "text/html");
             if (c.getResponseCode() >= 400) return null;
             InputStream in = c.getInputStream();
@@ -270,7 +270,7 @@ public final class PyDeps {
             c.setConnectTimeout(15000);
             c.setReadTimeout(60000);
             c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", "DSHNative");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens");
             if (c.getResponseCode() >= 400) return false;
             InputStream in = c.getInputStream();
             FileOutputStream fo = new FileOutputStream(out);

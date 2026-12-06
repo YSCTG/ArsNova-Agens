@@ -99,7 +99,7 @@ public final class Jobs {
                     if (p != null) try { p.destroy(); } catch (Throwable ignored) {}
                 }
             }
-        }, "dsh-job-" + id);
+        }, "arsnova-job-" + id);
         t.setDaemon(true);
         t.start();
         return job;

@@ -24,7 +24,7 @@ import java.util.List;
  */
 public final class ApkBuilder {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
     private static final String KEY_PKG = "com.example.hello";
 
     /** 最近一次成功构建的 APK（app_run 用它接着装）。工具调用是串行的，这样最简单。 */
@@ -42,7 +42,7 @@ public final class ApkBuilder {
         String safe = (name == null || name.trim().isEmpty()) ? "myapp" : name.trim()
                 .replaceAll("[^A-Za-z0-9_]+", "");
         if (safe.isEmpty()) safe = "myapp";
-        pkg = "com.dsh." + safe.toLowerCase();
+        pkg = "com.arsnova." + safe.toLowerCase();
         String cls = safe.substring(0, 1).toUpperCase() + safe.substring(1);
 
         File dir = new File(new File(workspace, "apps"), safe);

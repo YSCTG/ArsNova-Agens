@@ -34,7 +34,7 @@ public final class KeepAlive {
             PowerManager pm = (PowerManager) c.getApplicationContext()
                     .getSystemService(Context.POWER_SERVICE);
             if (pm == null) return;
-            lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "dshnative:run");
+            lock = pm.newWakeLock(PowerManager.PARTIAL_WAKE_LOCK, "arsnova:run");
             lock.setReferenceCounted(false);
             lock.acquire(HOLD_MS);
         } catch (Throwable ignored) {}

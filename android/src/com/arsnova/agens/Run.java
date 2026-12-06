@@ -70,7 +70,7 @@ public final class Run {
             c.setConnectTimeout(20000);
             c.setReadTimeout(60000);
             c.setInstanceFollowRedirects(true);
-            c.setRequestProperty("User-Agent", "DSHNative");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens");
             if (c.getResponseCode() >= 400) return null;
             java.io.InputStream in = c.getInputStream();
             java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();

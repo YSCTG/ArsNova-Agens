@@ -28,7 +28,7 @@ public final class WorkService extends Service {
     private android.net.wifi.WifiManager.WifiLock wifi;
 
 
-    private static final String CHANNEL = "dsh_work";
+    private static final String CHANNEL = "arsnova_work";
     private static final int NOTIF_ID = 41;
 
     private static int refs = 0;
@@ -39,10 +39,10 @@ public final class WorkService extends Service {
         try {
             if (Build.VERSION.SDK_INT >= 26) c.startForegroundService(i);
             else c.startService(i);
-            android.util.Log.i("DSHWork", "begin refs=" + refs);
+            android.util.Log.i("ARNWork", "begin refs=" + refs);
         } catch (Throwable t) {
             // 不复用吞异常：至少留一条日志，否则查不出为什么服务没起来
-            android.util.Log.w("DSHWork", "begin 失败: " + t);
+            android.util.Log.w("ARNWork", "begin 失败: " + t);
         }
     }
 
@@ -80,15 +80,15 @@ public final class WorkService extends Service {
             // 这段时间进程仍按普通后台进程算，华为的 iAwareF 会在这时候回收。
             b.setForegroundServiceBehavior(Notification.FOREGROUND_SERVICE_IMMEDIATE);
         }
-        b.setContentTitle("DSH 正在工作")
+        b.setContentTitle("ArsNova 正在工作")
                 .setContentText("任务跑完会自动消失")
                 .setSmallIcon(android.R.drawable.stat_sys_download)
                 .setOngoing(true);
         try {
             startForeground(NOTIF_ID, b.build());
-            android.util.Log.i("DSHWork", "startForeground ok");
+            android.util.Log.i("ARNWork", "startForeground ok");
         } catch (Throwable t) {
-            android.util.Log.w("DSHWork", "startForeground 失败: " + t);
+            android.util.Log.w("ARNWork", "startForeground 失败: " + t);
         }
     }
 
@@ -118,7 +118,7 @@ public final class WorkService extends Service {
                     Notification.Builder b = Build.VERSION.SDK_INT >= 26
                             ? new Notification.Builder(WorkService.this, CHANNEL)
                             : new Notification.Builder(WorkService.this);
-                    b.setContentTitle("DSH 正在工作")
+                    b.setContentTitle("ArsNova 正在工作")
                      .setContentText("已运行 " + (beats * 30 / 60) + " 分钟 · " + (beats * 30) + " 秒")
                      .setSmallIcon(android.R.drawable.stat_sys_download)
                      .setOngoing(true);
@@ -127,7 +127,7 @@ public final class WorkService extends Service {
                 if (beat != null) beat.postDelayed(this, 30000);
             }
         }, 30000);
-        android.util.Log.i("DSHWork", "心跳已启动（30 秒一次）");
+        android.util.Log.i("ARNWork", "心跳已启动（30 秒一次）");
     }
 
     private void acquireLocks() {
@@ -135,12 +135,12 @@ public final class WorkService extends Service {
             android.os.PowerManager pm =
                     (android.os.PowerManager) getSystemService(Context.POWER_SERVICE);
             if (pm != null) {
-                wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "dsh:run");
+                wake = pm.newWakeLock(android.os.PowerManager.PARTIAL_WAKE_LOCK, "arsnova:run");
                 wake.setReferenceCounted(false);
                 wake.acquire(30 * 60 * 1000L);      // 上限 30 分钟，防忘记释放
             }
         } catch (Throwable t) {
-            android.util.Log.w("DSHWork", "wake lock 失败: " + t);
+            android.util.Log.w("ARNWork", "wake lock 失败: " + t);
         }
         try {
             android.net.wifi.WifiManager wm =
@@ -152,9 +152,9 @@ public final class WorkService extends Service {
                 wifi.acquire();
             }
         } catch (Throwable t) {
-            android.util.Log.w("DSHWork", "wifi lock 失败: " + t);
+            android.util.Log.w("ARNWork", "wifi lock 失败: " + t);
         }
-        android.util.Log.i("DSHWork", "已持锁（CPU + WiFi）");
+        android.util.Log.i("ARNWork", "已持锁（CPU + WiFi）");
     }
 
     private void releaseLocks() {
@@ -166,7 +166,7 @@ public final class WorkService extends Service {
         } catch (Throwable ignored) {}
         wake = null;
         wifi = null;
-        android.util.Log.i("DSHWork", "已释放锁");
+        android.util.Log.i("ARNWork", "已释放锁");
     }
 
     @Override

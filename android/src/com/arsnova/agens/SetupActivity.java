@@ -437,7 +437,7 @@ public class SetupActivity extends Activity {
     }
 
     private void finishSetup() {
-        SharedPreferences p = getSharedPreferences("dshnative", MODE_PRIVATE);
+        SharedPreferences p = getSharedPreferences("arsnova", MODE_PRIVATE);
         p.edit().putBoolean("onboarded", true).apply();
         startActivity(new android.content.Intent(this, MainActivity.class));
         finish();

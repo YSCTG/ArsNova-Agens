@@ -184,7 +184,7 @@ public final class DeepSeekClient implements Llm {
             try {
                 if (attempt > 1) {
                     hooks.onNote("网络中断，正在重试（第 " + attempt + " 次）");
-                    android.util.Log.i("DSHN", "模型请求重试 #" + attempt + "：" + last);
+                    android.util.Log.i("ARN", "模型请求重试 #" + attempt + "：" + last);
                 }
                 return completeOnce(messages, tools, counted);
             } catch (Exception e) {

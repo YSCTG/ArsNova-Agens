@@ -24,7 +24,7 @@ import org.json.JSONObject;
  */
 public class ScheduleRunService extends Service {
 
-    private static final String CH = "dshnative_sched";
+    private static final String CH = "arsnova_sched";
     private static final int NOTIF_ID = 0x4453;
 
     @Override
@@ -44,7 +44,7 @@ public class ScheduleRunService extends Service {
         Schedule.Task task = Schedule.byId(this, taskId);
         if (task == null || !task.enabled) { finish("任务已删除或已停用", ""); return; }
 
-        SharedPreferences p = getSharedPreferences("dshnative", MODE_PRIVATE);
+        SharedPreferences p = getSharedPreferences("arsnova", MODE_PRIVATE);
         String key = Secret.get(p);
         if (key == null || key.isEmpty()) { finish("没有 API key，跳过", task.name); return; }
 

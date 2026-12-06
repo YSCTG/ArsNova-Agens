@@ -108,7 +108,7 @@ public final class PkgCore {
                 NotificationManager nm = (NotificationManager)
                         ctx.app().getSystemService(android.content.Context.NOTIFICATION_SERVICE);
                 if (nm == null) return "错误：没有通知服务";
-                String ch = "dshnative";
+                String ch = "arsnova";
                 if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
                     nm.createNotificationChannel(new NotificationChannel(
                             ch, "ArsNova Agens", NotificationManager.IMPORTANCE_DEFAULT));

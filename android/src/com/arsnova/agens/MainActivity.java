@@ -44,7 +44,7 @@ import java.util.concurrent.TimeUnit;
  */
 public class MainActivity extends Activity implements Agent.Listener {
 
-    private static final String PREFS = "dshnative";
+    private static final String PREFS = "arsnova";
     private static final String DEFAULT_BASE = "https://api.deepseek.com";
 
     private final Handler ui = new Handler(Looper.getMainLooper());
@@ -219,14 +219,14 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     + "{\"type\":\"table\",\"rows\":[[\"项目\",\"数量\",\"占比\"],"
                                     + "[\"文档\",\"128\",\"42%\"],[\"表格\",\"96\",\"31%\"],[\"演示\",\"54\",\"18%\"]]}]}";
                             String w = Office.write(MainActivity.this, "docx", docx.getAbsolutePath(), spec);
-                            android.util.Log.i("DSHPDF", "write=" + w);
+                            android.util.Log.i("ARNPDF", "write=" + w);
                             java.io.File pdf = new java.io.File(dir, "sample.pdf");
                             long t0 = System.currentTimeMillis();
                             String err = LokEngine.toPdf(MainActivity.this, docx, pdf);
                             boolean real = err == null;
                             writeTestLog("LOK: " + (real ? "ok" : err));
                             long ms = System.currentTimeMillis() - t0;
-                            android.util.Log.i("DSHPDF", "engine=" + (real ? "LOK" : "builtin"));
+                            android.util.Log.i("ARNPDF", "engine=" + (real ? "LOK" : "builtin"));
                             writeTestLog("engine=" + (real ? "LOK" : "builtin") + " err=" + err + " ms=" + ms);
 
                             // 第二次转换量"热"耗时，并顺便试一份 xlsx
@@ -974,7 +974,7 @@ public class MainActivity extends Activity implements Agent.Listener {
 Runtime rt = Runtime.getRuntime();
                             writeTestLog("mem used=" + ((rt.totalMemory() - rt.freeMemory()) / 1048576)
                                     + "MB max=" + (rt.maxMemory() / 1048576) + "MB");
-                            android.util.Log.i("DSHPDF", "pdf err=" + err + " ms=" + ms
+                            android.util.Log.i("ARNPDF", "pdf err=" + err + " ms=" + ms
                                     + " size=" + (pdf.exists() ? pdf.length() : -1));
                             if (pdf.exists()) {
                                 java.io.File pub = new java.io.File("/sdcard/Download/pdftest.pdf");
@@ -983,10 +983,10 @@ Runtime rt = Runtime.getRuntime();
                                     byte[] b = new byte[8192]; int n;
                                     while ((n = in.read(b)) > 0) fo.write(b, 0, n);
                                 }
-                                android.util.Log.i("DSHPDF", "copied to " + pub);
+                                android.util.Log.i("ARNPDF", "copied to " + pub);
                             }
                         } catch (Throwable t) {
-                            android.util.Log.e("DSHPDF", "fail", t);
+                            android.util.Log.e("ARNPDF", "fail", t);
                             writeTestLog("FAIL " + android.util.Log.getStackTraceString(t));
                         }
                     }
@@ -1034,7 +1034,7 @@ Runtime rt = Runtime.getRuntime();
         // 换包名后第一次启动：把上一版导出的东西搬回来（必须早于任何 prefs 读取）
         Prefs.migrate(this);
         Browser.init(this);
-        android.util.Log.i("DSHN", "新 prefs 键数=" + Prefs.get(this).getAll().size()
+        android.util.Log.i("ARN", "新 prefs 键数=" + Prefs.get(this).getAll().size()
                 + " onboarded=" + Prefs.get(this).getBoolean("onboarded", false)
                 + " file=" + new File(getFilesDir().getParentFile(), "shared_prefs").getAbsolutePath());
         migratedNote = Migrate.importIfPresent(this);
@@ -1145,13 +1145,13 @@ Runtime rt = Runtime.getRuntime();
         String want = extToken(this);
         boolean ok = allowNoToken || (given != null && given.equals(want));
         if (!ok) {
-            android.util.Log.w("DSHSEC", "拒绝了无令牌的外部指令");
+            android.util.Log.w("ARNSEC", "拒绝了无令牌的外部指令");
             android.widget.Toast.makeText(this,
                     "外部指令被拒绝：缺少有效令牌（设置 → 环境 里能看到令牌）",
                     android.widget.Toast.LENGTH_LONG).show();
             return null;
         }
-        android.util.Log.i("DSHSEC", "接受外部指令（令牌校验通过）");
+        android.util.Log.i("ARNSEC", "接受外部指令（令牌校验通过）");
         return prompt;
     }
 
@@ -2009,7 +2009,7 @@ Runtime rt = Runtime.getRuntime();
     private void addShellRow(String name, String detail, boolean done) {
         try { addShellRow0(name, detail, done); }
         catch (Throwable t) {
-            android.util.Log.e("DSHN", "addShellRow failed: " + t, t);
+            android.util.Log.e("ARN", "addShellRow failed: " + t, t);
         }
     }
 
@@ -2166,7 +2166,7 @@ Runtime rt = Runtime.getRuntime();
                 String base = fHead.getText().toString();
                 if (base.startsWith("▾ ") || base.startsWith("▸ ")) base = base.substring(2);
                 fHead.setText((show ? "▾ " : "▸ ") + base);
-                android.util.Log.i("DSHN", "think toggle show=" + show
+                android.util.Log.i("ARN", "think toggle show=" + show
                         + " bodyLen=" + fBody.getText().length());
                 if (show) {
                     // 关键：展开的原文在这一块里，不能滚到底（滚到底就把它挤出屏幕，
@@ -2367,7 +2367,7 @@ Runtime rt = Runtime.getRuntime();
                 transcript.addView(holder);
             }
         } catch (Throwable t) {
-            android.util.Log.w("DSHN", "foldAnswerBody: " + t);
+            android.util.Log.w("ARN", "foldAnswerBody: " + t);
         }
     }
 
@@ -2439,7 +2439,7 @@ Runtime rt = Runtime.getRuntime();
                 }
             }
         } catch (Throwable t) {
-            android.util.Log.w("DSHN", "foldHistoryTurns: " + t);
+            android.util.Log.w("ARN", "foldHistoryTurns: " + t);
         }
     }
 
@@ -2537,7 +2537,7 @@ Runtime rt = Runtime.getRuntime();
     /**
      * 回复里提到的文件 → 变成可点的卡片。
      *
-     * 模型写完文件通常会把路径写在正文里（“已保存到 /sdcard/DSHNative/x.md”）。
+     * 模型写完文件通常会把路径写在正文里（“已保存到 /sdcard/ArsNovaAgens/x.md”）。
      * 以前那就是一行字；现在附一张卡片，点一下直接打开（图片用系统看图，文本用系统查看器）。
      */
     /**
@@ -2957,7 +2957,7 @@ Runtime rt = Runtime.getRuntime();
                             return;
                         }
                         if (!Updater.isNewer(info.tag, cur)) {
-                            android.util.Log.i("DSHN", "更新 已是最新 " + cur);
+                            android.util.Log.i("ARN", "更新 已是最新 " + cur);
                             toast("已是最新版本 " + cur);
                             return;
                         }
@@ -3279,7 +3279,7 @@ Runtime rt = Runtime.getRuntime();
             // 用户在另一个会话里看着，不会愿意自己的任务因为切屏而中断。
             boolean destructive = title != null
                     && (title.contains("不可回滚") || title.contains("危险") || title.contains("删除"));
-            android.util.Log.i("DSHN", "后台确认 " + (destructive ? "拒绝" : "放行") + "：" + title);
+            android.util.Log.i("ARN", "后台确认 " + (destructive ? "拒绝" : "放行") + "：" + title);
             return !destructive;
         }
 
@@ -3352,7 +3352,7 @@ Runtime rt = Runtime.getRuntime();
                     }
 
                     if (waited > limit) {
-                        android.util.Log.w("DSHN", "看门狗：工具=" + tool + " 等待 " + (waited / 1000)
+                        android.util.Log.w("ARN", "看门狗：工具=" + tool + " 等待 " + (waited / 1000)
                                 + " 秒无任何输出，判为卡死");
                         Agent a = currentAgent();
                         if (a != null) a.cancel(tool != null
@@ -4992,7 +4992,7 @@ Runtime rt = Runtime.getRuntime();
         pathView.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
         pathView.setTextColor(getColor(R.color.label_caption));
         pathView.setPadding(dp(2), dp(10), dp(2), 0);
-        pathView.setText("目录：自动（/sdcard/DSHNative/ws_<名字>）");
+        pathView.setText("目录：自动（/sdcard/ArsNovaAgens/ws_<名字>）");
         panel.addView(pathView);
 
         TextView pick = new TextView(this);
@@ -5311,7 +5311,7 @@ Runtime rt = Runtime.getRuntime();
                     View capRule = new View(this);
                     capRule.setBackgroundColor(Skin.ACCENT);
                     cap.addView(capRule, new LinearLayout.LayoutParams(Math.max(2, dp(2)), dp(12)));
-                    TextView capText = Skin.mono(this, "DSH · OUTPUT");
+                    TextView capText = Skin.mono(this, "AGENS · OUTPUT");
                     capText.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
                     capText.setPadding(dp(8), 0, 0, 0);
                     cap.addView(capText);
@@ -5689,7 +5689,7 @@ Runtime rt = Runtime.getRuntime();
     @Override public void onStatus(final String status) {
         // 状态行不再占用界面（原来挂在顶部的余额胶囊上）。
         // 有需要时它仍然会被写进日志，便于排查。
-        android.util.Log.i("DSHN", "status: " + status);
+        android.util.Log.i("ARN", "status: " + status);
     }
 
     /** 每次请求后的用量：更新底栏的缓存命中率。 */
@@ -5951,7 +5951,7 @@ Runtime rt = Runtime.getRuntime();
         try {
             if (!running && session != null) {
                 Browser.release();
-                android.util.Log.i("DSHMEM", "后台空闲，已释放 WebView");
+                android.util.Log.i("ARNMEM", "后台空闲，已释放 WebView");
             }
         } catch (Throwable ignored) {}
     }

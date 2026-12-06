@@ -84,7 +84,7 @@ public final class Updater {
                 conn = (HttpURLConnection) new URL(u).openConnection();
                 conn.setConnectTimeout(6000);
                 conn.setReadTimeout(8000);
-                conn.setRequestProperty("User-Agent", "DSH-Native");
+                conn.setRequestProperty("User-Agent", "ArsNovaAgens");
                 int code = conn.getResponseCode();
                 if (code != 200) { diag.append(host(u)).append(" → HTTP ").append(code).append("\n"); continue; }
                 JSONObject o = new JSONObject(read(conn.getInputStream()));
@@ -136,7 +136,7 @@ public final class Updater {
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(12000);
             conn.setRequestProperty("Accept", "application/vnd.github+json");
-            conn.setRequestProperty("User-Agent", "DSH-Native");
+            conn.setRequestProperty("User-Agent", "ArsNovaAgens");
             if (conn.getResponseCode() != 200) return null;
             String body = read(conn.getInputStream());
             JSONObject o = new JSONObject(body);
@@ -218,11 +218,11 @@ public final class Updater {
 
         for (String url : urls) {
             try {
-                android.util.Log.i("DSHN", "更新 尝试下载 " + url);
+                android.util.Log.i("ARN", "更新 尝试下载 " + url);
                 return fetch(c, url, info, p);
             } catch (Exception e) {
                 last = e;
-                android.util.Log.i("DSHN", "更新 该源失败: " + e);
+                android.util.Log.i("ARN", "更新 该源失败: " + e);
             }
         }
         throw last == null ? new Exception("全部下载源都失败") : last;
@@ -236,7 +236,7 @@ public final class Updater {
         // 直连常被阻断：读超时压短，才能快点换镜像；真慢速下载时反复重试总比干等 3 分钟好
         conn.setConnectTimeout(10000);
         conn.setReadTimeout(35000);
-        conn.setRequestProperty("User-Agent", "DSH-Native");
+        conn.setRequestProperty("User-Agent", "ArsNovaAgens");
         conn.setInstanceFollowRedirects(true);
         InputStream in = conn.getInputStream();
         FileOutputStream os = new FileOutputStream(out);
@@ -264,7 +264,7 @@ public final class Updater {
                 String n = f.getName();
                 if (!n.startsWith("update-") || !n.endsWith(".apk")) continue;
                 if (keepTag != null && n.equals("update-" + keepTag + ".apk")) continue;
-                if (f.delete()) android.util.Log.i("DSHN", "更新 清掉旧缓存包 " + n);
+                if (f.delete()) android.util.Log.i("ARN", "更新 清掉旧缓存包 " + n);
             }
         } catch (Throwable ignored) {}
     }

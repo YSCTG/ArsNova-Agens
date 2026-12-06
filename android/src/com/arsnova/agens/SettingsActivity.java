@@ -40,7 +40,7 @@ public class SettingsActivity extends Activity {
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        prefs = getSharedPreferences("dshnative", MODE_PRIVATE);
+        prefs = getSharedPreferences("arsnova", MODE_PRIVATE);
         // 支持从外部直接导入：am start … --es import_src "lodash" 或一个清单 URL
         String direct = getIntent() == null ? null : getIntent().getStringExtra("import_src");
         if (direct != null && !direct.trim().isEmpty()) {
@@ -1184,7 +1184,7 @@ public class SettingsActivity extends Activity {
     }
 
     private void setMode(Mode m) {
-        getSharedPreferences("dshnative", MODE_PRIVATE).edit().putString("mode", m.id).apply();
+        getSharedPreferences("arsnova", MODE_PRIVATE).edit().putString("mode", m.id).apply();
         toast("已切到「" + m.label + "」，回主界面开新会话生效");
         build();
     }

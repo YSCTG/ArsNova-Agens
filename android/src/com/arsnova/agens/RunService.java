@@ -19,7 +19,7 @@ import android.os.IBinder;
  */
 public class RunService extends Service {
 
-    private static final String CHANNEL = "dshnative_run";
+    private static final String CHANNEL = "arsnova_run";
     private static final int NOTIF_ID = 0x4453;
 
     public static void start(Context c) {

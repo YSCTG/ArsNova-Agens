@@ -135,7 +135,7 @@ public class UiAgentService extends AccessibilityService {
             try {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager)
                         getSystemService(CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("dsh", text));
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("arsnova", text));
                 target.performAction(AccessibilityNodeInfo.ACTION_FOCUS);
                 ok = target.performAction(AccessibilityNodeInfo.ACTION_PASTE);
             } catch (Throwable ignored) {}
@@ -225,7 +225,7 @@ public class UiAgentService extends AccessibilityService {
             try {
                 android.content.ClipboardManager cm = (android.content.ClipboardManager)
                         getSystemService(android.content.Context.CLIPBOARD_SERVICE);
-                cm.setPrimaryClip(android.content.ClipData.newPlainText("dsh", text));
+                cm.setPrimaryClip(android.content.ClipData.newPlainText("arsnova", text));
                 sleep(120);
                 AccessibilityNodeInfo r2 = getRootInActiveWindow();
                 AccessibilityNodeInfo e2 = findFocusedEditable(r2);

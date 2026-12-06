@@ -16,7 +16,7 @@ import java.io.InputStream;
  */
 public final class Game {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
     private static final String[] FILES = {"index.html", "game.js", "README.md"};
 
     private Game() {}

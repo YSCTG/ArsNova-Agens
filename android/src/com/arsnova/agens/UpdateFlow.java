@@ -23,7 +23,7 @@ import java.io.File;
  */
 public final class UpdateFlow {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
 
     private UpdateFlow() {}
 

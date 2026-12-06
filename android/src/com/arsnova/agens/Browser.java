@@ -39,7 +39,7 @@ public final class Browser {
                     s.setJavaScriptEnabled(true);
                     s.setDomStorageEnabled(true);
                     s.setLoadsImagesAutomatically(true);
-                    s.setUserAgentString(s.getUserAgentString() + " DSHNative/1.0");
+                    s.setUserAgentString(s.getUserAgentString() + " ArsNovaAgens/1.0");
                     w.setWebViewClient(new WebViewClient());
                     w.setAlpha(0.01f);   // 透明但可见：INVISIBLE 的 WebView 很多机型不加载
                     android.view.ViewGroup root = (android.view.ViewGroup)
@@ -72,7 +72,7 @@ public final class Browser {
                         if (parent != null) parent.removeView(w);
                         w.loadUrl("about:blank");
                         w.destroy();
-                        android.util.Log.i("DSHMEM", "WebView 已释放");
+                        android.util.Log.i("ARNMEM", "WebView 已释放");
                     } catch (Throwable ignored) {}
                 }
             });
@@ -124,11 +124,11 @@ public final class Browser {
                     view.setWebViewClient(new WebViewClient() {
                         @Override public void onPageFinished(WebView v, String u) {
                             lastUrl = u;
-                            android.util.Log.i("DSHN", "page finished: " + u);
+                            android.util.Log.i("ARN", "page finished: " + u);
                             done.countDown();
                         }
                         @Override public void onPageCommitVisible(WebView v, String u) {
-                            android.util.Log.i("DSHN", "page commit visible: " + u);
+                            android.util.Log.i("ARN", "page commit visible: " + u);
                         }
                         @Override public void onReceivedError(WebView v, int code, String desc, String failing) {
                             err.set("加载失败 " + code + " " + desc);
@@ -152,7 +152,7 @@ public final class Browser {
         try {
             inited.await(5, TimeUnit.SECONDS);
             if (!done.await(timeoutSec, TimeUnit.SECONDS)) {
-                android.util.Log.i("DSHN", "page 超时未完成: " + url);
+                android.util.Log.i("ARN", "page 超时未完成: " + url);
             }
         } catch (InterruptedException ignored) {}
         return err.get();

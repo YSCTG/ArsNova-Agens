@@ -82,12 +82,12 @@ public final class Session {
                 if (s.id.equals(keepId)) { kept.add(s); continue; }
                 if (count(c, s.id) > 0) { kept.add(s); continue; }
                 changed = true;
-                android.util.Log.i("DSHN", "清理空会话 " + s.id);
+                android.util.Log.i("ARN", "清理空会话 " + s.id);
                 body(c, s.id).delete();
             }
             if (changed) saveIndex(c, kept);
         } catch (Throwable t) {
-            android.util.Log.i("DSHN", "清理空会话失败: " + t);
+            android.util.Log.i("ARN", "清理空会话失败: " + t);
         }
     }
 

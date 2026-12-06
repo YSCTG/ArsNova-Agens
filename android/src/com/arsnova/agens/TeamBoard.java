@@ -16,7 +16,7 @@ import java.util.List;
  * 为什么需要它：team_spawn 派出去的人只看得到自己那段描述，互相不知道对方在做什么，
  * 也不知道哪些事已经有人领了。电脑版的 team task board 就是解决这个的。
  *
- * 存在工作区的 .dshnative/board.json 里（JSON，纯文本），所以：
+ * 存在工作区的 .anptive/board.json 里（JSON，纯文本），所以：
  * - 进程被杀，板子还在
  * - 子 agent 用 fs_read 也能看到
  * - 出问题能直接打开文件看
@@ -31,7 +31,7 @@ public final class TeamBoard {
     private TeamBoard() {}
 
     private static File file(Context c) {
-        File dir = new File(Ws.active(c), ".dshnative");
+        File dir = new File(Ws.active(c), ".anptive");
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
         return new File(dir, "board.json");

@@ -27,7 +27,7 @@ import javax.crypto.spec.GCMParameterSpec;
 public final class Secret {
 
     private static final String ANDROID_KEYSTORE = "AndroidKeyStore";
-    private static final String ALIAS = "dshnative_secret_v1";
+    private static final String ALIAS = "arsnova_secret_v1";
     /** 旧别名。同一 App 里还能解出来，所以迁移时用它读一次，再用新别名重加密。 */
     private static final String PREF_ENC = "api_key_enc";
     private static final String PREF_PLAIN = "api_key";

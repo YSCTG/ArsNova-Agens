@@ -733,7 +733,7 @@ public final class Tests {
             }
             java.io.File f = Shots.newFile(c);
             total++; if (!Shots.isShot(c, f.getAbsolutePath())) fails.add("isShot 认不出自己的截图");
-            total++; if (Shots.isShot(c, "/sdcard/DSHNative/x.png")) fails.add("isShot 误判外部文件");
+            total++; if (Shots.isShot(c, "/sdcard/ArsNovaAgens/x.png")) fails.add("isShot 误判外部文件");
             // 落一个真文件再删
             try {
                 f.getParentFile().mkdirs();
@@ -841,14 +841,14 @@ public final class Tests {
 
         // ---- 启动自查：前台判定与日志裁剪 ----
         total++; if (!ApkBuilder.resumedIs(
-                "mResumedActivity: ActivityRecord{1 u0 com.dsh.x/.Main t1}", "com.dsh.x")) {
+                "mResumedActivity: ActivityRecord{1 u0 com.arsnova.agent/.Main t1}", "com.arsnova.agent")) {
             fails.add("前台是这个包时应判为运行中");
         }
         total++; if (ApkBuilder.resumedIs(
-                "mResumedActivity: ActivityRecord{1 u0 com.other/.Main t1}", "com.dsh.x")) {
+                "mResumedActivity: ActivityRecord{1 u0 com.other/.Main t1}", "com.arsnova.agent")) {
             fails.add("前台是别的包时不该判为运行中");
         }
-        total++; if (ApkBuilder.resumedIs("", "com.dsh.x")) fails.add("空输入应判为否");
+        total++; if (ApkBuilder.resumedIs("", "com.arsnova.agent")) fails.add("空输入应判为否");
 
         total++; String tail = ApkBuilder.tailMatching("a\nb\nc\nd\ne", 2);
         if (!tail.contains("d") || tail.contains("c")) fails.add("tailMatching 取错了行数");

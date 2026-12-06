@@ -363,11 +363,11 @@ public final class Plugin {
                     + "border:0;border-radius:9px;background:#2563eb;color:#fff\">写一个文件试试</button></div>"
                     + "<div id=\"t\" style=\"margin-top:12px;color:#2563eb\"></div>"
                     + "<script>try{document.getElementById('n').textContent="
-                    + "JSON.parse(DSH.listFiles('')).length}catch(e){}"
+                    + "JSON.parse(Agens.listFiles('')).length}catch(e){}"
                     + "document.getElementById('b').onclick=function(){"
-                    + "DSH.writeFile('panel-demo.txt','来自插件面板');"
+                    + "Agens.writeFile('panel-demo.txt','来自插件面板');"
                     + "document.getElementById('t').textContent='已写入 workspace/panel-demo.txt';"
-                    + "DSH.toast('写入成功');};</script></div>");
+                    + "Agens.toast('写入成功');};</script></div>");
             // 扩展点声明：面板 + 一条侧栏条目（宿主统一渲染）
             JSONObject con = new JSONObject();
             con.put("panel", new JSONArray().put(panel));
@@ -520,7 +520,7 @@ public final class Plugin {
                         sb.append("    return rel\n");
                         sb.append("def http_get(url, timeout=20):\n");
                         sb.append("    import urllib.request\n");
-                        sb.append("    req = urllib.request.Request(url, headers={'User-Agent': 'DSHNative'})\n");
+                        sb.append("    req = urllib.request.Request(url, headers={'User-Agent': 'ArsNovaAgens'})\n");
                         sb.append("    with urllib.request.urlopen(req, timeout=timeout) as r:\n");
                         sb.append("        return r.read().decode('utf-8', 'replace')\n");
                         sb.append(code).append("\n");
@@ -557,7 +557,7 @@ public final class Plugin {
         try {
             c.setConnectTimeout(15000);
             c.setReadTimeout(20000);
-            c.setRequestProperty("User-Agent", "DSHNative-plugin/0.1");
+            c.setRequestProperty("User-Agent", "ArsNovaAgens-plugin/0.1");
             int code = c.getResponseCode();
             java.io.InputStream in = code >= 400 ? c.getErrorStream() : c.getInputStream();
             StringBuilder sb = new StringBuilder();

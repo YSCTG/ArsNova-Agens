@@ -661,12 +661,12 @@ public final class ToolCatalog {
         } catch (Exception e) {
             // 以前是 catch (Exception ignored) {}：注册中途抛异常会被静默吞掉，
             // 表现就是“工具少了一批”且无从查起。现在把位置和栈都打出来。
-            android.util.Log.e("DSHTOOLS", "注册中断于第 " + a.toolCount() + " 个: "
+            android.util.Log.e("ARNTOOLS", "注册中断于第 " + a.toolCount() + " 个: "
                     + android.util.Log.getStackTraceString(e));
         }
     
-        android.util.Log.i("DSHTOOLS", "注册 " + a.toolCount() + " 个工具");
-        android.util.Log.i("DSHTOOLS", "清单: " + a.toolNames());
+        android.util.Log.i("ARNTOOLS", "注册 " + a.toolCount() + " 个工具");
+        android.util.Log.i("ARNTOOLS", "清单: " + a.toolNames());
     }
 
     public static JSONObject tool(String name, String desc, JSONObject params) throws Exception {

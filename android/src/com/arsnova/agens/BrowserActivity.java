@@ -110,7 +110,7 @@ public class BrowserActivity extends Activity {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setLoadsImagesAutomatically(true);
-        s.setUserAgentString(s.getUserAgentString() + " DSHNative/1.0");
+        s.setUserAgentString(s.getUserAgentString() + " ArsNovaAgens/1.0");
         web.setWebChromeClient(new WebChromeClient());
         web.setWebViewClient(new WebViewClient() {
             @Override public void onPageFinished(WebView v, String u) {

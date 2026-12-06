@@ -17,7 +17,7 @@ import java.io.FileOutputStream;
  * 也只能重新给一遍，这个没有技术手段绕。
  *
  * 能搬的：会话历史、插件、偏好（含 API key）、定时任务。
- * 走 /sdcard/DSHNative/.migrate 中转（两个包名都能读写共享存储）。
+ * 走 /sdcard/ArsNovaAgens/.migrate 中转（两个包名都能读写共享存储）。
  *
  * 安全说明：API key 在旧包里是 Keystore 加密的，密文换包名解不开，
  * 所以搬家时写的是**明文**。导入完成后立刻删掉中转目录，别让它长期躺在存储里。

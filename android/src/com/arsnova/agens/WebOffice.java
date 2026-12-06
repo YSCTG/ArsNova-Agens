@@ -35,7 +35,7 @@ import android.util.Base64;
  */
 public final class WebOffice {
 
-    private static final String TAG = "DSHN";
+    private static final String TAG = "ARN";
     private static final String BASE = "file:///android_asset/weboffice/";
     /** 内联 base64 的字节上限：再大就别塞进 WebView 了，提示用户用系统应用打开。 */
     private static final int MAX_INLINE = 12 * 1024 * 1024;
