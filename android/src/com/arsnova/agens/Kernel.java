@@ -214,7 +214,7 @@ public final class Kernel {
         public final List<String> skills = new ArrayList<>();
         /** 来自哪里：builtin / anp / market。 */
         public String source = "builtin";
-        /** 作用域：user = 正常；lab = 自迭代模式的实验室产物（标准模式不加载）。 */
+        /** 作用域：user = 正常；lab = ArsNova Mode 的实验室产物（Agens Mode 不加载）。 */
         public String scope = "user";
         /** 包的形态：能力包（工具）或服务包（只有服务）。 */
         public String kind = "tool";

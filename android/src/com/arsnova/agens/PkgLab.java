@@ -9,12 +9,12 @@ import org.json.JSONObject;
 /**
  * 包：自迭代插件（实验室）。
  *
- * 这是「自迭代模式」的另一半：那个模式里模型会自己找/写插件，这里给人开关。
+ * 这是「ArsNova Mode」的另一半：那个模式里模型会自己找/写插件，这里给人开关。
  * 分工很明确 ——
- *   · 机器决定"找什么、写什么"（在自迭代模式里做）；
+ *   · 机器决定"找什么、写什么"（在 ArsNova Mode 里做）；
  *   · 人决定"能不能进日常"（在这里点一下）。
  *
- * 实验室里的插件 scope=lab，只在自迭代模式加载，标准模式的工具清单一个字节都不受影响。
+ * 实验室里的插件 scope=lab，只在 ArsNova Mode 加载，Agens Mode 的工具清单一个字节都不受影响。
  * 点「提升到标准」= 把 manifest 的 scope 改成 user，下个会话起标准模式就能用；
  * 点「删除」= 整个目录删掉（模板写歪了就丢，不留在那里占上下文）。
  *
@@ -32,7 +32,7 @@ public final class PkgLab {
         Kernel.Pkg p = new Kernel.Pkg("lab", "自迭代插件");
         p.version = "1.1";
         p.label = "自迭代插件";
-        p.hint = "找现成实现 / 装市场条目（自迭代模式用）";
+        p.hint = "找现成实现 / 装市场条目（ArsNova Mode 用）";
         p.tools.add(new FindTool());
         p.tools.add(new InstallTool());
         p.sections.add(new LabSection());
@@ -274,11 +274,11 @@ public final class PkgLab {
                 if ("lab".equals(p.scope())) labs.add(p);
             }
             if (labs.isEmpty()) {
-                r.row("实验室是空的", "切到「自迭代模式」做完一件事，让它把流程写成插件", null);
+                r.row("实验室是空的", "切到「ArsNova Mode」做完一件事，让它把流程写成插件", null);
                 return;
             }
             r.row("共 " + labs.size() + " 个实验室插件",
-                    "只在「自迭代模式」里可见；提上来才会进标准模式", null);
+                    "只在「ArsNova Mode」里可见；提上来才会进 Agens Mode", null);
             for (final Plugin p : labs) {
                 String sub = p.tools.length() + " 个工具";
                 if (p.skills.length() > 0) sub += " · " + p.skills.length() + " 个技能";

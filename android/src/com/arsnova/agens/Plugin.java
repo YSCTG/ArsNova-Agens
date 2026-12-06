@@ -104,7 +104,7 @@ public final class Plugin {
         return manifest.optString("source", "").trim();
     }
 
-    /** 作用域：lab = 自迭代模式的实验室产物，只在那个模式里加载；其余一律 user。 */
+    /** 作用域：lab = ArsNova Mode 的实验室产物，只在那个模式里加载；其余一律 user。 */
     public String scope() {
         String s = manifest.optString("scope", "user").trim();
         return "lab".equals(s) ? "lab" : "user";

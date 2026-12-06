@@ -33,7 +33,7 @@ final class PkgExt {
     static Kernel.Pkg register(Plugin p, Context c) {
         Kernel.Pkg pkg = new Kernel.Pkg("anp:" + p.id, p.name == null ? p.id : p.name);
         pkg.source = "anp";
-        pkg.scope = p.scope();   // lab 的只在自迭代模式里加载
+        pkg.scope = p.scope();   // lab 的只在 ArsNova Mode 里加载
         pkg.version = p.version == null ? "1.0" : p.version;
         pkg.requires.add("core");
         // 在设置页的「插件」列表里露面：和内置能力同一张表，不再另开一节

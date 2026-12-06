@@ -491,7 +491,7 @@ public final class Agent {
                     + "（包 " + Kernel.ownerOf(name) + "）");
             return;
         }
-        // 实验室产物只在"自迭代模式"里出现：标准模式的工具清单一个字节都不变
+        // 实验室产物只在 ArsNova Mode 里出现：Agens Mode 的工具清单一个字节都不变
         Kernel.Pkg labOwner = Kernel.pkgOfTool(name);
         if (labOwner != null && "lab".equals(labOwner.scope) && !"lab".equals(mode.id)) {
             android.util.Log.i("ARN", "实验室工具（标准模式不加载）：" + name);

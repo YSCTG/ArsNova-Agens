@@ -4,8 +4,8 @@ package com.arsnova.agens;
  * 模式 = 电脑版的 agent preset。
  *
  * 只剩两个：
- *   cordis（执行者模式）  提示词为空 —— 全能的执行者，与自迭代模式隔离
- *   lab   （自迭代模式）  必要时自己寻找和开发插件
+ *   cordis（Agens Mode）  提示词为空 —— 全能的工作执行模式
+ *   lab   （ArsNova Mode） 隔离的自我迭代模式：必要时自己寻找和开发插件
  *
  * 为什么删掉了标准模式：它和创造模式能力完全一样（都是全开），差别只在提示词。
  * 而创造模式那时的提示词其实是**一本 .anp 说明书**（963 字符）。删掉标准模式，
@@ -40,10 +40,10 @@ public final class Mode {
 
     /** 第一个是默认模式。 */
     public static final Mode[] ALL = {
-            new Mode("cordis", "执行者模式", "全能的执行者 · 与自迭代模式隔离", ""),
+            new Mode("cordis", "Agens Mode", "全能的工作执行模式", ""),
 
-            new Mode("lab", "自迭代模式", "必要时自己寻找和开发插件",
-                    "你处在自迭代模式：除了完成任务，你还要把**会重复的流程**固化成插件。\n"
+            new Mode("lab", "ArsNova Mode", "隔离的自我迭代模式",
+                    "你处在 ArsNova Mode（隔离的自我迭代模式）：除了完成任务，你还要把**会重复的流程**固化成插件。\n"
                   + "**第一步先搜，别急着写**：调 plugin_find（where 传 web），一句话说明你要做什么 —— "
                   + "本机已装的、市场里的、GitHub / npm 上的项目都看一遍。\n"
                   + "但**搜到不等于要用**，先判断值不值：评估写着「别用」（归档 / 两年没提交）的直接跳过；"
@@ -59,7 +59,7 @@ public final class Mode {
                   + "什么时候不写：一次性任务、还没跑通的流程、只调一次工具就走的事。\n"
                   + "怎么写：先读技能 anp-plugin（manifest 结构、能力白名单、五种实现都在里面），"
                   + "再在实验室目录（见下方）新建 <id>/manifest.json。\n"
-                  + "scope 必须写 \"lab\"，这样它只在自迭代模式里出现，不会污染执行者模式；"
+                  + "scope 必须写 \"lab\"，这样它只在 ArsNova Mode 里出现，不会污染 Agens Mode；"
                   + "source 写清出处（移植的写仓库名，自己写的写 written），人提升时靠它判断该不该信。\n"
                   + "写完必须做两件事：①fs_read 回读 manifest 自查（tools 是对象数组、三项键齐全、"
                   + "capabilities 只写白名单里的）；②调用一次新工具，把它的结果和刚才手工做的结果对照，"
