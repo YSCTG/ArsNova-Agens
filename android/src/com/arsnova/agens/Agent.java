@@ -188,7 +188,7 @@ public final class Agent {
             @Override public void run() { Tools.ensure(c0); }
         }).start();
         this.client = new DeepSeekClient(apiKey, model, baseUrl, true,
-                LlmCfg.effortField(ctx), LlmCfg.extras(ctx));
+                LlmCfg.effortField(ctx), LlmCfg.canDisableThinking(LlmCfg.providerId(ctx)));
         // 模型接入是一个服务包：关掉它，会话还在，但发不出消息
         PkgLlm.install(ctx, this.client);
         PkgStore.install(ctx);
@@ -198,7 +198,9 @@ public final class Agent {
         this.maxTurns = Math.max(20, Prefs.get(ctx).getInt("max_turns", MAX_TURNS));
         Object lp = Kernel.service(ctx, "loop");
         if (lp instanceof Loop) this.maxTurns = ((Loop) lp).maxTurns();
-        this.client.effort(Prefs.get(ctx).getString("reasoning_effort", "high"));
+        // 界面八档 → 这家真正认的值（查过各家文档，见 LlmCfg.mapEffort）
+        String uiEffort = Prefs.get(ctx).getString("reasoning_effort", "high");
+        this.client.effort(LlmCfg.mapEffort(LlmCfg.providerId(ctx), uiEffort));
         this.listener = listener;
         this.plugins = Plugin.installed(this.ctx);
 

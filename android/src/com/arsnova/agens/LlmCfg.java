@@ -93,6 +93,52 @@ final class LlmCfg {
         return out;
     }
 
+    /**
+     * 把界面的八档映射成"这家真的认的值"。
+     * 依据（2026-12 查文档）：
+     *   DeepSeek   reasoning_effort: minimal/low/medium/high/xhigh/max/ultra，off → thinking.disabled
+     *   OpenAI     reasoning_effort: minimal/low/medium/high（o 系只有 low/medium/high）
+     *   MiniMax    reasoning_effort: low/medium/high/xhigh/max（没有 none；M4 不能关思考，关会 400）
+     *   GLM        thinking.type enabled/disabled；reasoning_effort 仅 5.2+：max/high/low（5.4/5.3）
+     *   其他（Kimi/Qwen/硅基/Ollama/自定义）按 OpenAI 兼容保守值 low/medium/high
+     *
+     * @return 要发送的值；null = 这个档位对这家没有对应值（不发）
+     */
+    static String mapEffort(String providerId, String level) {
+        if (level == null || level.isEmpty()) return null;
+        boolean off = "none".equals(level) || "off".equals(level);
+        switch (providerId) {
+            case "deepseek":
+                return off ? null : level;               // off 走 thinking.disabled
+            case "openai":
+                if (off) return null;
+                if ("minimal".equals(level)) return "minimal";
+                if ("low".equals(level)) return "low";
+                if ("medium".equals(level)) return "medium";
+                return "high";                            // high/xhigh/max/ultra → high
+            case "minimax":
+                // 没有 none，且 M4 不能关思考：off 也发 low，避免 400
+                if ("minimal".equals(level) || off) return "low";
+                if ("low".equals(level) || "medium".equals(level) || "high".equals(level)) return level;
+                if ("xhigh".equals(level)) return "xhigh";
+                return "max";                             // max/ultra → max
+            case "glm":
+                if (off) return null;                     // off 走 thinking.disabled
+                if ("minimal".equals(level) || "low".equals(level)) return "low";
+                if ("medium".equals(level) || "high".equals(level)) return "high";
+                return "max";                             // xhigh/max/ultra → max
+            default:
+                if (off) return null;
+                if ("low".equals(level) || "medium".equals(level) || "high".equals(level)) return level;
+                return "high";
+        }
+    }
+
+    /** 这家能不能用 thinking:{type:disabled} 关掉思考。 */
+    static boolean canDisableThinking(String providerId) {
+        return "deepseek".equals(providerId) || "glm".equals(providerId);
+    }
+
     /** 当前选中的模型（找不到就返回 null）。 */
     static Model currentModel(Context c) {
         String pid = providerId(c);

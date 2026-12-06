@@ -261,7 +261,7 @@ public final class DeepSeekClient implements Llm {
                 th.put("type", "disabled");
                 body.put("thinking", th);
             } else if (!off && reasoningEffort != null && !reasoningEffort.isEmpty()) {
-                body.put(effortField, clampEffort(reasoningEffort));
+                body.put(effortField, reasoningEffort);   // 调用方已经按服务商映射过
             }
         }
         if (extras) {

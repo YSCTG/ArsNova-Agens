@@ -41,7 +41,7 @@ public final class SubAgent {
                              Team.Hook hook) {
         Result out = new Result();
         DeepSeekClient client = new DeepSeekClient(apiKey, model, baseUrl, true,
-                LlmCfg.effortField(ctx), LlmCfg.extras(ctx));
+                LlmCfg.effortField(ctx), LlmCfg.canDisableThinking(LlmCfg.providerId(ctx)));
         JSONArray messages = new JSONArray();
         try {
             messages.put(msg("system", systemPrompt));
