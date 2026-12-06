@@ -237,4 +237,29 @@ final class LlmCfg {
         if (!p.model.isEmpty()) e.putString("model", p.model);
         e.apply();
     }
+
+    // ===================== 从 key 形状认服务商 =====================
+    //
+    // 只做**本地字符串判断**：不联网、不拿 key 去试探任何厂商。
+    //
+    // 为什么不全认：DeepSeek / OpenAI / Kimi / 通义 / 硅基 的 key 都是 "sk-" + 一串
+    // 随机字符，长得一模一样。能凭形状认出来的只有 GLM（"id.secret"）和 MiniMax（JWT）。
+    // 其余交给用户在对话框里选厂家 —— 认错比不认更糟，而"猜"的唯一收益只是省一次点击，
+    // 不值得拿密钥去换。
+    /** 形状能认出来的服务商；认不出返回 null（不代表 key 无效）。 */
+    static Provider detectByFormat(String key) {
+        if (key == null) return null;
+        String k = key.trim();
+        if (k.isEmpty()) return null;
+        if (k.startsWith("sk-ant-") || k.startsWith("sk-or-")) return null;   // 这两家没接
+        // GLM：<32 hex>.<32 hex>，不带 sk- 前缀
+        if (!k.startsWith("sk-") && k.indexOf('.') > 0) {
+            String[] p = k.split("\\.");
+            if (p.length == 2 && p[0].length() >= 16 && p[1].length() >= 8) return byId("glm");
+        }
+        // MiniMax：JWT，三段点分且很长
+        if (k.length() > 100 && k.split("\\.").length == 3) return byId("minimax");
+        return null;
+    }
+
 }

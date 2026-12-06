@@ -44,7 +44,7 @@ final class PkgAbout {
 
             final SharedPreferences sp = Prefs.get(c);
             boolean enc = Secret.isEncrypted(sp);
-            r.row(enc ? "API key：已加密（Keystore）" : "API key：明文", "长按主界面顶栏可以更换", null);
+            r.row(enc ? "API key：已加密（Keystore）" : "API key：明文", "长按主界面顶栏可以换厂家与 key", null);
 
             r.row("审计 " + Policy.Audit.count(c.getFilesDir()) + " 条", "append-only + hash 链", null);
 

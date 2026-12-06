@@ -1026,10 +1026,18 @@ Runtime rt = Runtime.getRuntime();
             }
             prefs.edit().putBoolean("effort_migrated", true).apply();
         }
-        // 只用 deepseek-flash：旧版本可能存了 deepseek-v4-pro，这里强制回落
-        model = "deepseek-flash";
-        if (!"deepseek-flash".equals(prefs.getString("model", ""))) {
-            prefs.edit().putString("model", model).apply();
+        // 旧版本可能存了已下线的 deepseek-v4-pro：只在 deepseek 家、且模型不在清单里时回落。
+        // 不能再无条件写死 —— 换了服务商也会被改回 flash，自动识别就白做了。
+        model = LlmCfg.model(this);
+        if ("deepseek".equals(LlmCfg.providerId(this))) {
+            boolean known = false;
+            for (LlmCfg.Model mm : LlmCfg.modelsFor("deepseek")) {
+                if (mm.id.equals(model)) { known = true; break; }
+            }
+            if (!known) {
+                model = "deepseek-flash";
+                prefs.edit().putString("model", model).apply();
+            }
         }
         // 换包名后第一次启动：把上一版导出的东西搬回来（必须早于任何 prefs 读取）
         Prefs.migrate(this);
@@ -2736,7 +2744,7 @@ Runtime rt = Runtime.getRuntime();
                 android.webkit.WebView wv = new android.webkit.WebView(this);
                 wv.getSettings().setJavaScriptEnabled(true);
                 wv.getSettings().setDomStorageEnabled(true);
-                wv.setBackgroundColor(0xFFFFFFFF);
+                wv.setBackgroundColor(0xFFF4F3F1);
                 wv.loadUrl("file://" + f.getAbsolutePath());
                 LinearLayout.LayoutParams wlp = new LinearLayout.LayoutParams(
                         ViewGroup.LayoutParams.MATCH_PARENT, dp(360));
@@ -5412,10 +5420,32 @@ Runtime rt = Runtime.getRuntime();
         return list;
     }
 
+    /** 服务商标签的短名：一行放得下，长名（"通义千问（兼容模式）"）会把行撑爆。 */
+    private static final java.util.Map<String, String> SHORT_PROVIDER =
+            new java.util.HashMap<String, String>() {{
+                put("deepseek", "DeepSeek");
+                put("openai", "OpenAI");
+                put("kimi", "Kimi");
+                put("qwen", "通义");
+                put("glm", "GLM");
+                put("minimax", "MiniMax");
+                put("silicon", "硅基");
+                put("custom", "自定义");
+            }};
+
     private void askKey() {
         LinearLayout box = new LinearLayout(this);
         box.setOrientation(LinearLayout.VERTICAL);
         box.setPadding(dp(20), dp(8), dp(20), dp(0));
+
+        // 只让人填两样：key + 选厂家。地址由厂家决定 —— 除非选"自定义"。
+        // 不做任何"猜完偷偷试"的动作：网络请求只会在用户真正发消息时发生。
+        final String[] picked = { LlmCfg.providerId(this) };
+
+        // 两行放完：8 个厂家横排会被切掉一半（截图里"通"只剩半个字）
+        final LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.VERTICAL);
+        box.addView(chips);
 
         final EditText etKey = new EditText(this);
         etKey.setHint("sk-…");
@@ -5424,12 +5454,6 @@ Runtime rt = Runtime.getRuntime();
         // 默认打码，避免截图/录屏时把 key 带出去
         etKey.setTransformationMethod(
                 android.text.method.PasswordTransformationMethod.getInstance());
-
-        final EditText etBase = new EditText(this);
-        etBase.setHint(DEFAULT_BASE);
-        etBase.setSingleLine(true);
-        etBase.setText(prefs.getString("base_url", ""));
-
         box.addView(etKey);
 
         // 对没用过 AI 接口的人来说，"sk-…" 等于没有说明，这里给一个入口
@@ -5442,7 +5466,81 @@ Runtime rt = Runtime.getRuntime();
             @Override public void onClick(View v) { KeyHelp.show(MainActivity.this); }
         });
         box.addView(howTo);
-        box.addView(etBase);
+
+        // 只有"自定义"才需要地址
+        final LinearLayout customBox = new LinearLayout(this);
+        customBox.setOrientation(LinearLayout.VERTICAL);
+        TextView baseLabel = new TextView(this);
+        baseLabel.setText("接口地址（OpenAI 兼容）");
+        baseLabel.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        baseLabel.setTextColor(getColor(R.color.label_tertiary));
+        baseLabel.setPadding(0, dp(10), 0, 0);
+        final EditText etBase = new EditText(this);
+        etBase.setHint(DEFAULT_BASE);
+        etBase.setSingleLine(true);
+        etBase.setText(prefs.getString("base_url", ""));
+        customBox.addView(baseLabel);
+        customBox.addView(etBase);
+        box.addView(customBox);
+
+        final java.util.List<TextView> chipViews = new java.util.ArrayList<>();
+        final java.util.List<String> chipIds = new java.util.ArrayList<>();
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = new Runnable() {
+            @Override public void run() {
+                for (int i = 0; i < chipViews.size(); i++) {
+                    boolean on = chipIds.get(i).equals(picked[0]);
+                    TextView t = chipViews.get(i);
+                    t.setTextColor(on ? getColor(R.color.brand_fg) : getColor(R.color.label_secondary));
+                    t.setBackgroundResource(on ? R.drawable.bg_send : R.drawable.bg_chip);
+                }
+                customBox.setVisibility("custom".equals(picked[0]) ? View.VISIBLE : View.GONE);
+            }
+        };
+        for (final String pid : new String[]{"deepseek", "openai", "kimi", "qwen", "glm",
+                "minimax", "silicon", "custom"}) {
+            LlmCfg.Provider p = LlmCfg.byId(pid);
+            TextView chip = new TextView(this);
+            chip.setText(SHORT_PROVIDER.get(pid) == null ? p.label : SHORT_PROVIDER.get(pid));
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setPadding(dp(10), dp(6), dp(10), dp(6));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(6);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    picked[0] = pid;
+                    paint[0].run();
+                }
+            });
+            chipViews.add(chip);
+            chipIds.add(pid);
+            LinearLayout row;
+            if (chipViews.size() % 3 == 1) {          // 1,4,7… 开新行：每行 3 个（弹窗只有 ~200dp 宽）
+                row = new LinearLayout(this);
+                row.setOrientation(LinearLayout.HORIZONTAL);
+                chips.addView(row);
+            } else {
+                row = (LinearLayout) chips.getChildAt(chips.getChildCount() - 1);
+            }
+            row.addView(chip);
+        }
+        paint[0].run();
+
+        // 形状能认出来的（GLM 的 id.secret、MiniMax 的 JWT），粘进来就自动选中对应厂家。
+        // 纯本地字符串判断，不联网、不发 key。
+        etKey.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void onTextChanged(CharSequence s, int a, int b, int c) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                LlmCfg.Provider guess = LlmCfg.detectByFormat(e == null ? "" : e.toString());
+                if (guess != null && !guess.id.equals(picked[0])) {
+                    picked[0] = guess.id;
+                    paint[0].run();
+                }
+            }
+        });
 
         // 档案板覆盖层：细线输入 + 描边按钮，和其他弹窗同一套
         final DossierDialog kdlg = DossierDialog.build(this, "API Key", "API KEY", box, "取消", "保存");
@@ -5451,10 +5549,19 @@ Runtime rt = Runtime.getRuntime();
             @Override public void run() {
                 String k = etKey.getText().toString().trim();
                 Secret.put(prefs, k);
-                prefs.edit()
-                        .putString("base_url", etBase.getText().toString().trim())
-                        .apply();
+                String oldProvider = LlmCfg.providerId(MainActivity.this);
+                String keepModel = prefs.getString("model", "");
+                LlmCfg.Provider p = LlmCfg.byId(picked[0]);
+                LlmCfg.use(MainActivity.this, p);          // 厂家/地址/模型一起定
+                if (p.id.equals(oldProvider) && !keepModel.isEmpty()) {
+                    // 同一家重新保存：保留用户自己选过的模型，别被默认值覆盖
+                    prefs.edit().putString("model", keepModel).apply();
+                }
+                if ("custom".equals(p.id)) {
+                    prefs.edit().putString("base_url", etBase.getText().toString().trim()).apply();
+                }
                 refreshMeta();
+                toast("已保存：" + p.label + " · " + LlmCfg.model(MainActivity.this));
             }
         });
         kdlg.show();
