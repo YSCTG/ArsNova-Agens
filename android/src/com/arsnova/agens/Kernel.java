@@ -18,7 +18,7 @@ import java.util.Map;
  * 有自己的 id、版本、依赖、配置 schema 和生命周期；关掉一个包 = 它的工具真的不存在。
  *
  * 和旧的 `Plugin` 什么关系：
- *   Plugin  = 外部 .dshp 插件的**装载器**（声明式 + python 逃生舱）
+ *   Plugin  = 外部 .anp 插件的**装载器**（声明式 + python 逃生舱）
  *   Kernel  = 所有能力（内置 + 外部）的**注册表与生命周期**
  * 外部插件以后也往 Kernel 里注册工具，两者最终收敛成一套。
  *
@@ -212,7 +212,7 @@ public final class Kernel {
         public final List<String> toolNames = new ArrayList<>();
         public final List<Conf> config = new ArrayList<>();
         public final List<String> skills = new ArrayList<>();
-        /** 来自哪里：builtin / dshp / market。 */
+        /** 来自哪里：builtin / anp / market。 */
         public String source = "builtin";
         /** 包的形态：能力包（工具）或服务包（只有服务）。 */
         public String kind = "tool";

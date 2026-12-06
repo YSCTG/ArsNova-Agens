@@ -651,7 +651,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                         {"ui_dump", "{}"},
                                         {"team_list", "{}"},
                                         {"dev_info", "{}"},
-                                        {"dshp_lint", "{}"},
+                                        {"plugin_lint", "{}"},
                                         {"office_read", "{\"path\":\"nope.docx\"}"},
                                         {"todo", "{}"}
                                 };
@@ -709,17 +709,17 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     org.json.JSONObject a1 = new org.json.JSONObject();
                                     a1.put("id", "selftest.plug");
                                     a1.put("name", "自检插件");
-                                    String r1 = Kernel.call("dshp_new", a1, kc);
+                                    String r1 = Kernel.call("plugin_new", a1, kc);
                                     org.json.JSONObject a2 = new org.json.JSONObject();
                                     a2.put("id", "selftest.plug");
-                                    String r2 = Kernel.call("dshp_lint", a2, kc);
-                                    String r3 = Kernel.call("dshp_pack", a2, kc);
+                                    String r2 = Kernel.call("plugin_lint", a2, kc);
+                                    String r3 = Kernel.call("plugin_pack", a2, kc);
                                     writeTestLog("author new -> " + (r1.contains("已生成") ? "ok" : r1));
                                     writeTestLog("author lint-> " + (r2.contains("严重问题 0") ? "ok" : r2));
                                     writeTestLog("author pack-> " + (r3.contains("已打包") ? "ok" : r3));
                                     // 清理：删掉骨架目录与产物
                                     deleteTree(new java.io.File(Plugin.root(MainActivity.this), "selftest.plug"));
-                                    for (String fn : new String[]{"selftest.plug.dshp"}) {
+                                    for (String fn : new String[]{"selftest.plug.anp"}) {
                                         new java.io.File(kc.workspace(), fn).delete();
                                     }
                                 } catch (Throwable e) {

@@ -49,7 +49,7 @@ public final class Mode {
                     false, false, false),
 
             new Mode("cordis", "创造模式", "插件 / 预设开发",
-                    "你处在创造模式：目标是产出一个能被装载的手机版插件（.dshp）。\n"
+                    "你处在创造模式：目标是产出一个能被装载的手机版插件（.anp）。\n"
                   + "插件是「一个目录 + 一个 manifest.json」，目录放在 /data/data/com.arsnova.agens/files/plugins/<id>/。\n"
                   + "**严格照这个结构写，键名不要自创**：\n"
                   + "{\n"

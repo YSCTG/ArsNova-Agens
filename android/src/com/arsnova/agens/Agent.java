@@ -409,7 +409,7 @@ public final class Agent {
     }
 
     /**
-     * 外部插件进内核：每个 .dshp 变成一个 Kernel.Pkg（source=dshp）。
+     * 外部插件进内核：每个 .anp 变成一个 Kernel.Pkg（source=anp）。
      *
      * 以前这里是自己维护一份 tools 列表，和内置包两套机制；
      * 现在注册进内核后，工具清单、开关、闸门、对账全部自动一致。
@@ -1637,7 +1637,7 @@ public final class Agent {
             sb.append(Kernel.isOn(ctx, pk) ? "✓" : "✗").append(pk.label).append(' ');
         }
         sb.append('\n');
-        sb.append("plugins   ").append(plugins == null ? 0 : plugins.size()).append(" 个 .dshp\n");
+        sb.append("plugins   ").append(plugins == null ? 0 : plugins.size()).append(" 个 .anp\n");
         sb.append("skills    ").append(Plugin.isOn(ctx, "builtin.skills") ? "开" : "关")
           .append(" · ").append(Skill.all(ctx).size()).append(" 个（ArsNova Workflow）\n");
         sb.append("mcp       ");

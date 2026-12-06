@@ -60,7 +60,7 @@ assertion or a log line behind it.
 | Media | `wav`, `m4a` (AAC), `mp4` (H.264) through the platform's hardware codecs — no ffmpeg |
 | Parallel work | `subagent`, `loop`, and a team with a shared, revision-locked task board |
 | Skills | 29 built-in procedures, loaded on demand |
-| Plugins | `.dshp` packages that add tools without a rebuild |
+| Plugins | `.anp` packages that add tools without a rebuild |
 | MCP | Model Context Protocol servers over **HTTP and stdio** (local process, newline JSON-RPC) |
 | Background jobs | `job_start` / `job_output` / `job_list` / `job_kill` — long commands run off the turn |
 | Plan and track | `todo` keeps a per-session checklist (`pending`/`doing`/`done`) that survives a process kill |
@@ -189,7 +189,7 @@ android/src/com/arsnova/agens/
   Updater.java         GitHub releases, mirror fallback, installer handoff
   Team.java            sub-agents, inbox delivery, interruption
   TeamBoard.java       shared task board with revision locking
-  Plugin.java          .dshp loader
+  Plugin.java          .anp loader
   Mcp.java             Model Context Protocol client
   Policy.java          capability tiers, decisions, hash-chained audit log
   History.java         orphan-tool repair, context compaction
@@ -263,7 +263,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 | 媒体 | `wav`、`m4a`(AAC)、`mp4`(H.264)，走平台硬件编码器，不用 ffmpeg |
 | 并行 | `subagent`、`loop`，以及共享任务板的团队 |
 | 技能 | 内置 29 个流程，按需加载 |
-| 插件 | `.dshp` 包，加工具不用重新编译 |
+| 插件 | `.anp` 包，加工具不用重新编译 |
 | MCP | HTTP 传输的 Model Context Protocol 客户端 |
 | 定时 | 前台服务里的周期任务 |
 | 工作区 | 手机上任意目录，各自独立的对话历史 |

@@ -1,4 +1,4 @@
-# 写一个插件（.dshp）
+# 写一个插件（.anp）
 
 插件是一个目录，里面至少有一个 `manifest.json`。放进
 
@@ -174,13 +174,13 @@
 不需要电脑，四步在 App 里就能走完：
 
 ```
-dshp_new   {"id":"my.tools","name":"我的工具"}   → 生成骨架（manifest + 示例工具 + README）
-dshp_lint  {"id":"my.tools"}                     → 检查清单（致命问题拦住后续步骤）
-dshp_pack  {"id":"my.tools"}                     → 打包成 my.tools.dshp（放在工作区）
+plugin_new   {"id":"my.tools","name":"我的工具"}   → 生成骨架（manifest + 示例工具 + README）
+plugin_lint  {"id":"my.tools"}                     → 检查清单（致命问题拦住后续步骤）
+plugin_pack  {"id":"my.tools"}                     → 打包成 my.tools.anp（放在工作区）
 plugin_sign{"id":"com.example.uiplug"}           → 给 .dex 界面插件签名并写回 plugin.json
 ```
 
-`dshp_new` 生成的目录结构：
+`plugin_new` 生成的目录结构：
 
 ```
 plugins/my.tools/
@@ -190,5 +190,5 @@ plugins/my.tools/
 └── skills/              可选，技能说明
 ```
 
-`dshp_lint` 的能力名白名单与 `impl.kind` 合法值都以本文件前面几节为准；
-`dshp_pack` 遇到致命问题会**拒绝打包**，不会产出装不上的包。
+`plugin_lint` 的能力名白名单与 `impl.kind` 合法值都以本文件前面几节为准；
+`plugin_pack` 遇到致命问题会**拒绝打包**，不会产出装不上的包。

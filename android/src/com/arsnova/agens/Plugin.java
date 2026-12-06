@@ -14,7 +14,7 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 零依赖的 .dshp 装载器（只做 T0 声明式）。
+ * 零依赖的 .anp 装载器（只做 T0 声明式）。
  *
  * 一个插件 = 一个目录：manifest.json + tools/*.json（可选）+ skills/*.md（可选）。
  * 插件**不跑任意代码**，工具实现只有三种声明式动作：
@@ -40,7 +40,7 @@ public final class Plugin {
     public final String version;
     public final List<String> capabilities = new ArrayList<>();
     public final JSONArray tools = new JSONArray();
-    /** 插件自带的技能（skills 数组）。.dshp 目录里的 skills/*.md 也会被装进来。 */
+    /** 插件自带的技能（skills 数组）。.anp 目录里的 skills/*.md 也会被装进来。 */
     public final JSONArray skills = new JSONArray();
     /** 插件自带的界面面板（manifest 的 ui.panels）。 */
     public final JSONArray panels = new JSONArray();
@@ -227,7 +227,7 @@ public final class Plugin {
         }
     
         // 内核里也有同名包：一处开关，两处一致
-        String pkgId = id.startsWith("dshp:") ? id : "dshp:" + id;
+        String pkgId = id.startsWith("anp:") ? id : "anp:" + id;
         Kernel.setOn(c, pkgId, on);
     }
 
@@ -243,7 +243,7 @@ public final class Plugin {
         deleteTree(d);
     
         // 卸载 = 从内核注册表里也移除（不只是删目录）
-        Kernel.unregister(id.startsWith("dshp:") ? id : "dshp:" + id);
+        Kernel.unregister(id.startsWith("anp:") ? id : "anp:" + id);
         SettingsActivity.rebuildToolsQuietly();
     }
 

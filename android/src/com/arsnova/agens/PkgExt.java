@@ -9,14 +9,14 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * 外部插件（.dshp）接入内核的适配层。
+ * 外部插件（.anp）接入内核的适配层。
  *
  * 以前有两条注册通道：
  *   内置能力 → Kernel.register(Pkg)
  *   外部插件 → Plugin.java 自己维护一份 tools 列表
  * 结果是同一件事要写两遍：开关两套、权限两套、对账两套。
  *
- * 现在外部插件也注册成 `Kernel.Pkg`，source = "dshp"，于是它自动获得：
+ * 现在外部插件也注册成 `Kernel.Pkg`，source = "anp"，于是它自动获得：
  *   · 归属（ownerOf / allowed）
  *   · 开关（Kernel.setOn，和内置包同一套）
  *   · 权限闸门（走 ctx.gate）
@@ -31,8 +31,8 @@ final class PkgExt {
 
     /** 给一个插件建一个能力包，并登记它所有工具的归属。 */
     static Kernel.Pkg register(Plugin p, Context c) {
-        Kernel.Pkg pkg = new Kernel.Pkg("dshp:" + p.id, p.name == null ? p.id : p.name);
-        pkg.source = "dshp";
+        Kernel.Pkg pkg = new Kernel.Pkg("anp:" + p.id, p.name == null ? p.id : p.name);
+        pkg.source = "anp";
         pkg.version = p.version == null ? "1.0" : p.version;
         pkg.requires.add("core");
         // 在设置页的「插件」列表里露面：和内置能力同一张表，不再另开一节

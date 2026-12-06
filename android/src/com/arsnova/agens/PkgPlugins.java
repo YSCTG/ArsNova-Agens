@@ -89,20 +89,20 @@ final class PkgPlugins {
                 }
             }
 
-            // 3) .dshp 插件（已经作为内核包出现过的跳过，避免重复一行）
+            // 3) .anp 插件（已经作为内核包出现过的跳过，避免重复一行）
             List<Plugin> ds = Plugin.installed(c);
             if (ds.isEmpty() && Market.installedPlugins(c).isEmpty()) {
-                r.row("还没有 .dshp 插件", "插件 = manifest.json + tools/*.json；长按可卸载", null);
+                r.row("还没有 .anp 插件", "插件 = manifest.json + tools/*.json；长按可卸载", null);
             } else {
                 for (final Plugin p : ds) {
-                    Kernel.Pkg kp = Kernel.pkg("dshp:" + p.id);
+                    Kernel.Pkg kp = Kernel.pkg("anp:" + p.id);
                     if (kp != null && kp.label != null) continue;
                     r.divider();
                     View row = r.toggle(p.name, p.id + " · " + p.summary(),
-                            Plugin.isOn(c, "dshp:" + p.id),
+                            Plugin.isOn(c, "anp:" + p.id),
                             new CompoundButton.OnCheckedChangeListener() {
                                 @Override public void onCheckedChanged(CompoundButton b, boolean on) {
-                                    Plugin.setOn(c, "dshp:" + p.id, on);
+                                    Plugin.setOn(c, "anp:" + p.id, on);
                                 }
                             });
                     if (row != null) {
@@ -127,7 +127,7 @@ final class PkgPlugins {
                         }
                     });
             r.divider();
-            r.row("装示例 .dshp", "写一个能跑的完整例子到 plugins/；长按已有插件可卸载",
+            r.row("装示例 .anp", "写一个能跑的完整例子到 plugins/；长按已有插件可卸载",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             String err = a.installSamplePub();

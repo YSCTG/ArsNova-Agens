@@ -242,7 +242,7 @@ core fs shell web media office app ui agent team dev author goal schedule
 
 ```
 kernel pkgs=26 · tools 90（拆之前也是 90）
-probe fs_list/sh/app_list/ui_dump/team_list/dev_info/dshp_lint/office_read/todo -> 全 ok
+probe fs_list/sh/app_list/ui_dump/team_list/dev_info/plugin_lint/office_read/todo -> 全 ok
 ```
 
 探针说明：注册成功不等于执行成功，所以每个包都真跑了一个工具。

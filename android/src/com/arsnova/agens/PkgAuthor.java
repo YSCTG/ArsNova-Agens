@@ -22,9 +22,9 @@ import java.util.zip.ZipOutputStream;
  * 以前写一个插件要三步手工活：照着示例抄 manifest.json、自己 zip、自己算签名。
  * 这三步现在都是工具——在手机上直接说"给我起个插件骨架"就行，不需要电脑。
  *
- *   dshp_new     生成一个能跑的插件骨架（manifest + 示例工具 + 说明）
- *   dshp_lint    检查清单（致命问题会拦住安装）
- *   dshp_pack    校验并打包成 .dshp
+ *   plugin_new     生成一个能跑的插件骨架（manifest + 示例工具 + 说明）
+ *   plugin_lint    检查清单（致命问题会拦住安装）
+ *   plugin_pack    校验并打包成 .anp
  *   plugin_sign  给界面插件（.dex）生成密钥、签名、写回 plugin.json
  */
 public final class PkgAuthor {
@@ -80,7 +80,7 @@ public final class PkgAuthor {
                         + "- `manifest.json` 清单（id / name / version / capabilities / tools）\n"
                         + "- `tools/*.json` 每个工具的参数 schema\n"
                         + "- `skills/*.md` 可选，技能说明会被带进上下文\n\n"
-                        + "改完用 `dshp_lint` 检查，`dshp_pack` 打包，然后装进 App。\n");
+                        + "改完用 `plugin_lint` 检查，`plugin_pack` 打包，然后装进 App。\n");
         return d;
     }
 
@@ -105,10 +105,10 @@ public final class PkgAuthor {
     // —— 工具 ——
 
     static final class NewTool extends Kernel.PkgTool {
-        public String name() { return "dshp_new"; }
+        public String name() { return "plugin_new"; }
         public String capability() { return "fs.write"; }
         public String description() {
-            return "生成一个能跑的插件骨架（manifest + 示例工具 + README）。之后改 manifest、跑 dshp_lint、dshp_pack 就能出包。";
+            return "生成一个能跑的插件骨架（manifest + 示例工具 + README）。之后改 manifest、跑 plugin_lint、plugin_pack 就能出包。";
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
@@ -126,7 +126,7 @@ public final class PkgAuthor {
             try {
                 File d = scaffold(ctx.app(), id, name, desc);
                 return "已生成插件骨架：" + d.getAbsolutePath()
-                        + "\n\n下一步：改 manifest.json 和 tools/，然后 dshp_lint → dshp_pack。";
+                        + "\n\n下一步：改 manifest.json 和 tools/，然后 plugin_lint → plugin_pack。";
             } catch (Exception e) {
                 return "错误：" + e.getMessage();
             }
@@ -134,7 +134,7 @@ public final class PkgAuthor {
     }
 
     static final class LintTool extends Kernel.PkgTool {
-        public String name() { return "dshp_lint"; }
+        public String name() { return "plugin_lint"; }
         public String capability() { return "fs.read"; }
         public String description() { return "检查一个插件目录的清单是否合法；致命问题会拦住安装。不填 id 就检查全部已装插件。"; }
         public JSONObject schema() throws Exception {
@@ -180,15 +180,15 @@ public final class PkgAuthor {
     }
 
     static final class PackTool extends Kernel.PkgTool {
-        public String name() { return "dshp_pack"; }
+        public String name() { return "plugin_pack"; }
         public String capability() { return "fs.write"; }
         public String description() {
-            return "校验并把一个插件目录打成 .dshp（zip）。有致命清单问题时拒绝打包。输出放在工作区。";
+            return "校验并把一个插件目录打成 .anp（zip）。有致命清单问题时拒绝打包。输出放在工作区。";
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
                     new String[]{"id", "out"}, new String[]{"string", "string"},
-                    new String[]{"插件目录名", "输出文件名（默认 <id>.dshp）"}),
+                    new String[]{"插件目录名", "输出文件名（默认 <id>.anp）"}),
                     new String[]{"id"});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) {
@@ -202,7 +202,7 @@ public final class PkgAuthor {
                 for (PluginLint.Issue i : issues) {
                     if (i.fatal) return "拒绝打包：清单有严重问题\n" + PluginLint.report(issues);
                 }
-                String outName = a.optString("out", id + ".dshp");
+                String outName = a.optString("out", id + ".anp");
                 File out = new File(ctx.workspace(), outName);
                 ZipOutputStream zo = new ZipOutputStream(new FileOutputStream(out));
                 int files = zip(zo, d, d);
