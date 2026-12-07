@@ -21,12 +21,15 @@ public final class Builtins {
     public static final String ACTION_WORKSPACE = "switch_workspace";
     public static final String ACTION_FILES = "open_files";
 
-    private static boolean registered = false;
-
-    /** 幂等：重复调用只注册一次。 */
+    /**
+     * 幂等：真正的"已经注册过就不重复"。
+     *
+     * 以前用一个静态 boolean 记住，但页面销毁时 Ext.releaseScope("main") 会把贡献清掉，
+     * 标记却还是 true —— 于是重建之后抽屉里那几行再也不会回来（或者点了没反应）。
+     * 现在问 Ext 自己：查得到就说明还在。
+     */
     public static synchronized void registerOnce() {
-        if (registered) return;
-        registered = true;
+        if (Ext.get("builtin:main:search") != null) return;
 
         Ext.register(hostAction("builtin:main:search", Ext.SIDEBAR,
                 "搜索会话", "在标题和正文里找", ACTION_SEARCH));

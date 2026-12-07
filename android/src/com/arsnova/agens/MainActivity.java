@@ -6079,6 +6079,11 @@ Runtime rt = Runtime.getRuntime();
     }
 
     protected void onResume() {
+        // 页面可能被系统回收后重建：静态宿主回调要重新挂上，
+        // 内置的抽屉行也要确认还在（销毁时 releaseScope 会清掉它们）。
+        ExtRenderer.setHost(hostActions);
+        ExtRenderer.setHostOwner("main");
+        Builtins.registerOnce();
         LokEngine.HOST = this;
         retryImport();
         super.onResume();
