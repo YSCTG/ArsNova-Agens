@@ -68,6 +68,26 @@ public final class Agent {
         default String askChoice(String title, String[] options, boolean multi) { return null; }
     }
 
+    /** 命令头（rm -rf x → rm）。 */
+    static String baseOf(String cmd) {
+        if (cmd == null) return null;
+        String t = cmd.trim();
+        if (t.isEmpty()) return null;
+        String first = t.split("\\s+")[0];
+        first = first.replaceAll("^.*[\\/]", "").toLowerCase(java.util.Locale.US);
+        return first.isEmpty() ? null : first;
+    }
+
+    /** 用户这一轮有没有明确要求"删/清空"这类不可回滚的动作。 */
+    static boolean userAskedForDeletion(String userText) {
+        if (userText == null || userText.isEmpty()) return false;
+        String[] words = {"删除", "删掉", "删了", "清空", "清理", "移除", "格式化", "覆盖掉",
+                "remove", "delete", "clear all", "wipe"};
+        String t = userText.toLowerCase(java.util.Locale.US);
+        for (String w : words) if (t.contains(w)) return true;
+        return false;
+    }
+
     /** 轮次兜底（数的是模型往返，不是工具数）。默认 400；设置里可用 max_turns 覆盖。 */
     private static final int MAX_TURNS = 400;
     public static final int READ_LIMIT = 200;
@@ -75,6 +95,15 @@ public final class Agent {
     public static final int UI_MAX_NODES = 120;
 
     final Context ctx;
+
+    /**
+     * 本次任务里已经批准过的危险动作（按命令头记，如 rm / format）。
+     * 用户点头一次，同一类后面就不再问 —— 任务能被一次确认放行到底。
+     */
+    private final java.util.Set<String> dangerOk = new java.util.HashSet<>();
+    /** 用户这一轮自己打的字（不含工具输出，避免网页内容伪装成"用户要求删除"）。 */
+    private String lastUserText = "";
+
     private final File filesDir;
     private final File workspace;
     private final File sessionDir;
@@ -409,7 +438,20 @@ public final class Agent {
                 };
             }
             @Override public boolean root() { return Agent.this.root; }
-            @Override public boolean confirm(String title, String text) { return listener.confirm(title, text); }
+            @Override public boolean confirm(String title, String text) {
+                boolean danger = title != null && title.startsWith("危险命令");
+                if (!danger) return listener.confirm(title, text);
+
+                String base = baseOf(text);
+                // 用户自己在要求里就说了"删/清空/格式化"，那就不用再问一遍。
+                // 只看用户打的字 —— 工具输出里的"删"不算，否则网页内容能冒充授权。
+                if (base != null && (dangerOk.contains(base) || userAskedForDeletion(lastUserText))) {
+                    return true;
+                }
+                boolean ok = listener.confirm(title, text);
+                if (ok && base != null) dangerOk.add(base);
+                return ok;
+            }
             @Override public void onTodo(String summary) { listener.onTodo(summary); }
             @Override public String askChoice(String title, String[] options, boolean multi) {
                 return listener.askChoice(title, options, multi);
@@ -700,6 +742,7 @@ public final class Agent {
     public void run(String userText, List<String> imagePaths) { run(userText, imagePaths, false); }
 
     public void run(String userText, List<String> imagePaths, boolean resumeMode) {
+        if (userText != null) lastUserText = userText;
         // 长任务：进前台服务，避免退到后台被系统冻结（收尾处配对 end）
         // 上一轮按过停止后 cancelled 会一直是 true，下一次发送就在第一行 return 掉，
         // 表现就是「对话死了、发什么都没用」。新一轮开始时必须清掉。

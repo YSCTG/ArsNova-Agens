@@ -53,6 +53,14 @@ public final class PkgShell {
         public String call(JSONObject a, Kernel.Ctx ctx) {
             String cmd = a.optString("command", "").trim();
             if (cmd.isEmpty()) return "错误：command 不能为空";
+            // 和前台 sh 用同一套闸门。以前这里直接 Job.start，
+            // 把命令丢进后台就绕过了危险命令确认 —— 同一个动作不该有两条授权路径。
+            if (!ctx.gate("shell", "$ " + cmd)) return ctx.denied("shell");
+            if (Run.dangerousCommand(cmd)) {
+                if (!ctx.confirm("危险命令（不可回滚）", cmd)) {
+                    return "用户拒绝了这条命令。不要换个写法重试。";
+                }
+            }
             Jobs.Job j = Jobs.start(ctx.app(), cmd, a.optString("label", ""));
             ctx.onTool("job_start", j.label);
             return "已启动后台任务 " + j.id + "（" + j.label + "）。用 job_output 看输出，job_list 看全部。";

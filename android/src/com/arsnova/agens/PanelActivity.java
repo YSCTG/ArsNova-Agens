@@ -37,6 +37,23 @@ import java.io.File;
 public class PanelActivity extends Activity {
 
     public static final String EXTRA_TITLE = "title";
+    /** 插件声明的能力。没传 = 没声明 = 默认允许（工作区内的读写本来就该允许）。 */
+    public static final String EXTRA_CAPS = "caps";
+
+    /** 面板这个插件声明了哪些能力；null = 没声明。 */
+    private String[] caps;
+
+    /**
+     * 这个 JS 桥能不能做某件事。
+     *
+     * 以前这里根本不看能力声明 —— 声明了也没用，纯属装饰。
+     * 现在的规则：声明了就按声明的来；没声明按默认（允许工作区内读写）。
+     */
+    private boolean allows(String cap) {
+        if (caps == null) return true;
+        for (String x : caps) if (cap.equals(x)) return true;
+        return false;
+    }
     public static final String EXTRA_HTML = "html";
     /** 调试用：从设备上的文件读 HTML（也方便 adb 直接试面板）。 */
     public static final String EXTRA_FILE = "from_file";
@@ -49,6 +66,7 @@ public class PanelActivity extends Activity {
     protected void onCreate(Bundle b) {
         super.onCreate(b);
         String title = getIntent().getStringExtra(EXTRA_TITLE);
+        caps = getIntent().getStringArrayExtra(EXTRA_CAPS);
         String html = getIntent().getStringExtra(EXTRA_HTML);
         String fromFile = getIntent().getStringExtra(EXTRA_FILE);
         if (html == null && fromFile != null && !fromFile.isEmpty()) {
@@ -137,6 +155,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public String readFile(String rel) {
+            if (!allows("fs.read")) return "";
             File f = resolve(rel);
             if (f == null || !f.isFile()) return "";
             try {
@@ -152,6 +171,7 @@ public class PanelActivity extends Activity {
 
         @JavascriptInterface
         public boolean writeFile(String rel, String text) {
+            if (!allows("fs.write")) return false;
             File f = resolve(rel);
             if (f == null) return false;
             try {

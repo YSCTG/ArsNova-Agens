@@ -55,6 +55,9 @@ public final class Policy {
         put("agent.render",   Tier.APP,  Decision.AUTO,    "在对话里渲染 HTML/网页");
         put("screen.capture", Tier.APP,  Decision.AUTO,    "截屏（MediaProjection，需一次性授权）");
         put("ui.read",        Tier.A11Y, Decision.AUTO,    "读界面树");
+        // 有工具声明的是 ui.inspect，表里却只有 ui.read ——
+        // 未知能力一律 DENY，等于那个工具永远是坏的。
+        put("ui.inspect",     Tier.A11Y, Decision.AUTO,    "读界面树（同上）");
         put("ui.act",         Tier.A11Y, Decision.AUTO,    "在界面上点击/滑动/输入");
         put("sys.settings",   Tier.ADB,  Decision.CONFIRM, "改系统设置");
         put("pkg.install",    Tier.ADB,  Decision.CONFIRM, "安装应用");

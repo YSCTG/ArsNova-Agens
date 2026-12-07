@@ -225,6 +225,14 @@ public final class Ext {
                     org.json.JSONArray allow = o.optJSONObject("bridge") == null
                             ? null : o.optJSONObject("bridge").optJSONArray("tools");
                     if (allow != null) i.putExtra(PanelActivity.EXTRA_ALLOWED, allow.toString());
+                    // 插件声明的能力一并带过去：面板桥按它决定能不能读写工作区。
+                    // 没声明就不传，面板按默认（允许工作区内读写）。
+                    org.json.JSONArray caps = o.optJSONArray("capabilities");
+                    if (caps != null && caps.length() > 0) {
+                        String[] arr = new String[caps.length()];
+                        for (int ci = 0; ci < caps.length(); ci++) arr[ci] = caps.optString(ci, "");
+                        i.putExtra(PanelActivity.EXTRA_CAPS, arr);
+                    }
                     i.addFlags(android.content.Intent.FLAG_ACTIVITY_NEW_TASK);
                     c.startActivity(i);
                 }

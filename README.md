@@ -197,6 +197,68 @@ android/src/com/arsnova/agens/
   Session.java         append-only jsonl transcripts plus index
 ```
 
+### Everything is a plugin
+
+The host is a shell. Behaviour lives in packages.
+
+```
+android/src/com/arsnova/agens/Pkg*.java   26 packages, each its own dex
+  PkgShell   shell + background jobs      PkgWeb     search, fetch, render
+  PkgFs      read/write/glob/grep         PkgOffice  docx/xlsx/pptx/pdf
+  PkgAgent   sub-agents                   PkgRelay   phone ↔ PC bridge
+  ...
+```
+
+Every package is compiled to its own dex and loaded through its own
+`DexClassLoader`; the host reaches them only through bridges. A package declares what it
+contributes — tools, settings sections, sidebar rows, prompt fragments, skills — and the
+host renders whatever it is handed. Adding a capability means adding a package, not editing
+the shell.
+
+What deliberately stays in the host: the agent loop, the policy gate, and the rendering
+primitives. Those are the fail-safe surface; a plugin must not be able to widen its own
+authority.
+
+### Ecosystem compatibility
+
+Three plugin ecosystems load in the same place:
+
+| Ecosystem | What loads | How |
+|---|---|---|
+| **Our own** | `.anp` packages (manifest + tools + UI) | native loader, hash-based script consent |
+| **Claude Code / Codex / DSH** | npm-format Cordis plugins, real ones from the registry | bundled Cordis runtime + esbuild: TS is stripped or bundled on device |
+| **Market** | catalogue entries with hooks | hooks run as Python before each tool call |
+
+A real third-party plugin — `@mem0/deepseek-plugin` with `mem0ai` as a dependency — installs
+and registers its two tools on the phone. CJS dependencies are bundled by esbuild with a
+`createRequire` banner, TS runs through the node strip-types flag, and a missing
+`@deepseek-ai/cordis` is provided from the bundled runtime.
+
+### What is gated, and what is not
+
+Inside the active workspace, shell and file access run **without asking**. That is
+deliberate: a task that stops every few steps to confirm is a task nobody runs.
+
+The gates sit on the boundary instead:
+
+| Boundary | Example | Behaviour |
+|---|---|---|
+| Outside the workspace | reading `/sdcard/DCIM`, writing system paths | refused, silently |
+| Irreversible actions | `rm -rf`, format, uninstall, system settings | confirm once per command family per task — and not at all when your own message already asked for it |
+| Executing someone else's code | installing a plugin, running a hook | consented when the plugin is enabled |
+| Leaving the machine | uploading data | confirm |
+
+Background jobs go through the same gate as foreground commands: `job_start` used to skip
+the dangerous-command check, and that hole is closed.
+
+### The PC bridge
+
+`pc-bridge/arsnova-node.mjs` is a single file your computer runs. It connects **outbound**
+to a public relay, so neither side needs a public IP, a VPN, or a port forward. The phone
+talks to it through the same relay, end-to-end encrypted (AES-256-GCM, key exchanged in the
+pairing string). Tools: `pc_ping`, `pc_run` (shell or any agent), `pc_task`, `pc_files`,
+`pc_handoff`, `pc_git`, `pc_setup`.
+
 ### Known limitations
 
 - **No `pip`, no `ffmpeg`, no `apt`.** The bundled CPython is standard library only, and the
@@ -358,6 +420,63 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 
 解释器之所以是 `lib*.so`：从 `targetSdk 29` 起，Android 不允许 `execve` App 数据目录里的
 任何东西。`nativeLibraryDir` 是唯一还允许执行的私有路径。
+
+### 一切皆插件
+
+宿主只是一层壳。行为住在包里。
+
+```
+android/src/com/arsnova/agens/Pkg*.java   26 个包，各自一个 dex
+  PkgShell   终端与后台任务      PkgWeb     搜索、抓取、渲染
+  PkgFs      读写、glob、grep     PkgOffice  文档四件套
+  PkgAgent   子智能体             PkgRelay   手机 ↔ 电脑协同
+```
+
+每个包编成独立 dex、用自己的 `DexClassLoader` 加载，宿主只通过桥和它们说话。包自己声明
+贡献什么 —— 工具、设置节、侧栏行、提示词片段、技能 —— 宿主照着画。加一个能力就是加一个包，
+不是改壳。
+
+有意留在宿主里的三样：**Agent 循环**、**策略闸门**、**渲染原语**。那是 fail-safe 面，
+插件不该有能力扩大自己的权限。
+
+### 生态全兼容
+
+三套插件生态装进同一个地方：
+
+| 生态 | 装什么 | 怎么装 |
+|---|---|---|
+| **自己的** | `.anp` 包（清单 + 工具 + 界面） | 原生装载器，脚本按哈希取同意 |
+| **Claude Code / Codex / DSH** | npm 格式的 Cordis 插件（真插件） | 内置 Cordis 运行时 + esbuild：TS 在端上剥类型或打包 |
+| **市场** | 带钩子的目录条目 | 钩子以 Python 在每次工具调用前运行 |
+
+真第三方插件 `@mem0/deepseek-plugin`（带 `mem0ai` 依赖）在手机上装成功并注册了它的两个工具：
+CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-types，缺的
+`@deepseek-ai/cordis` 由内置运行时提供。
+
+### 什么会被拦，什么不会
+
+在活动工作区里，跑命令和读写文件**不问你**。这是有意的：一个跑两步就要确认一次的任务，
+没人会真的用。
+
+闸门放在边界上：
+
+| 边界 | 例子 | 行为 |
+|---|---|---|
+| 工作区之外 | 读 `/sdcard/DCIM`、写系统目录 | 直接拒绝（静默） |
+| 不可回滚 | `rm -rf`、格式化、卸载、改系统设置 | 每个任务里同一类命令确认一次；你自己在要求里说了"删"，就一次都不问 |
+| 执行别人的代码 | 装插件、跑钩子 | 开启插件时同意 |
+| 离开本机 | 上传数据 | 确认 |
+
+后台任务和前台命令走同一套闸门：`job_start` 以前绕过了危险命令检查，这个洞已经堵上。
+
+### 电脑协同
+
+`pc-bridge/arsnova-node.mjs` 是电脑上跑的单文件。它**主动出站**连一个公共中继，所以两边都
+不需要公网 IP、不需要 VPN、不需要端口映射。手机经同一个中继和它说话，端到端加密
+（AES-256-GCM，密钥在配对串里传递）。
+
+工具：`pc_ping`、`pc_run`（跑命令，或指挥电脑上的任意 Agent）、`pc_task`（长任务回头取结果）、
+`pc_files`、`pc_handoff`（HANDOFF.md 任务接力）、`pc_git`、`pc_setup`。
 
 ### 已知限制
 

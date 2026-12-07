@@ -596,6 +596,17 @@ public final class Plugin {
         return null;
     }
 
+    /** 路径规范化后必须仍在活动工作区内。 */
+    public static boolean insideWorkspace(android.content.Context c, File f) {
+        try {
+            String base = Ws.active(c).getCanonicalPath();
+            String p = f.getCanonicalPath();
+            return p.equals(base) || p.startsWith(base + File.separator);
+        } catch (Exception e) {
+            return false;
+        }
+    }
+
     private static String subst(String template, JSONObject args) {
         String out = template;
         if (args == null) return out;
