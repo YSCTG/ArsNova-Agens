@@ -1266,7 +1266,6 @@ public class SettingsActivity extends Activity {
     void helpA11y() { a11yHelp(); }
     // —— 给 PkgPlugins 用的入口（搬设置页插件节时要用） ——
     public int reloadPluginsPub() { return Plugin.reload(SettingsActivity.this); }
-    public String installSamplePub() { return Plugin.installSample(SettingsActivity.this); }
     public void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
     public void confirmUninstallPub(org.json.JSONObject np, String id, String name) {
         DossierDialog dn = DossierDialog.build(SettingsActivity.this, "卸载 " + name, "UNINSTALL",

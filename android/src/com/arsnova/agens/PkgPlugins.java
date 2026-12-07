@@ -220,15 +220,6 @@ public final class PkgPlugins {
                             a.rebuildUi();
                         }
                     });
-            r.divider();
-            r.row("装示例 .anp", "写一个能跑的完整例子到 plugins/；长按已有插件可卸载",
-                    new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            String err = a.installSamplePub();
-                            a.toastPub(err == null ? "已装，开新会话生效" : err);
-                            a.rebuildUi();
-                        }
-                    });
         }
     }
 }

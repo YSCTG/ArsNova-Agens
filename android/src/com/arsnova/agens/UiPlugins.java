@@ -198,7 +198,7 @@ public final class UiPlugins {
 
     /** 扫目录，返回所有能加载的插件（失败的跳过并记日志）。 */
     public static List<Loaded> load(Context c) {
-        installSample(c);
+        // 自带的示例界面插件不再自动安装：全新安装应该是干净的
         List<Loaded> out = new ArrayList<>();
         File[] dirs = root(c).listFiles();
         if (dirs == null) return out;

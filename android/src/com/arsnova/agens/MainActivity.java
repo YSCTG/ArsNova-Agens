@@ -906,7 +906,6 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     writeTestLog("zip inst err=" + e);
                                 }
                                 // 独立进程：向 :plugin 要一页描述，能手到就证明隔离链路通了
-                                RemoteUi.installSample(MainActivity.this);
                                 final java.util.concurrent.CountDownLatch latch =
                                         new java.util.concurrent.CountDownLatch(1);
                                 final String[] got = new String[1];
@@ -1079,7 +1078,6 @@ Runtime rt = Runtime.getRuntime();
         setContentView(rootView);
         uiPlugins = UiPlugins.load(this);
         refreshDrawer();
-        Plugin.migrateSample(this);       // 老示例插件补上「插件面板」
         ExtRenderer.setHost(hostActions);
         ExtRenderer.setHostOwner("main");
         Builtins.registerOnce();          // 内置贡献只注册一次（幂等）
@@ -4416,7 +4414,6 @@ Runtime rt = Runtime.getRuntime();
     private void registerPluginContributions() {
         // 先做一次示例插件迁移：App 已在运行时 onCreate 不会重跑，
         // 否则"装完新版本但没冷启动"就会一直用旧 manifest（踩过）。
-        Plugin.migrateSample(this);
         for (Plugin p : Plugin.installed(this)) {
             if (Plugin.isOn(this, p.id)) p.registerContributions(this);
         }
