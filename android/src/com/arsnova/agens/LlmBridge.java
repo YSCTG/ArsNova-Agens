@@ -12,6 +12,18 @@ public final class LlmBridge {
 
     private LlmBridge() {}
 
-    public static void set(Llm impl) { CLIENT = impl; }
+    public static void set(Llm impl) {
+        CLIENT = impl;
+        // 包可能已经注册过了（它在启动时就注册，客户端要等 Agent 建好才有），
+        // 那时把服务补挂上去，避免"包在、服务没有"。
+        try {
+            Kernel.Pkg p = Kernel.pkg("llm");
+            if (p != null && impl != null) {
+                boolean has = false;
+                for (Kernel.Service sv : p.services) if ("llm".equals(sv.name)) { has = true; break; }
+                if (!has) p.services.add(new Kernel.Service("llm", impl));
+            }
+        } catch (Throwable ignored) {}
+    }
     public static Llm get() { return CLIENT; }
 }

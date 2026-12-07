@@ -92,6 +92,33 @@ if ($bad.Count -gt 0) {
     throw 'Pub method visibility'
 }
 
+# —— 守卫二：这些宿主类的方法/构造器会被 dex 包直接调用，包私有会 IllegalAccessError ——
+$dexFacing = @('LlmCfg.java','Kernel.java','DossierDialog.java','SettingsActivity.java',
+               'Plugin.java','Skill.java','Prefs.java','Skin.java','Market.java','Mcp.java',
+               'UiPlugins.java','PluginHooks.java','EnvSetup.java','Audit.java','Tools.java')
+$bad2 = @()
+foreach ($f in $dexFacing) {
+    $path = Join-Path "android\src\com\arsnova\agens" $f
+    if (-not (Test-Path $path)) { continue }
+    $ln = 0
+    foreach ($line in Get-Content $path) {
+        $ln++
+        # 只看 4 空格缩进的成员声明行
+        if ($line -notmatch '^\s{4}\S') { continue }
+        if ($line -match '^\s{4}(public|private|protected|\.\.\.|//|\*|/\*|@|\}|case |default)') { continue }
+        if ($line -match '^\s{4}(if|for|while|switch|return|else|try|catch|finally|new|throw)\b') { continue }
+        if ($line -notmatch '\(' ) { continue }
+        if ($line -notmatch '\{\s*$') { continue }
+        $bad2 += ($f + ':' + $ln + '  ' + $line.Trim())
+    }
+}
+if ($bad2.Count -gt 0) {
+    Write-Host ''
+    Write-Host '  [X] 这些方法/构造器是包私有，dex 包调用会 IllegalAccessError：' -ForegroundColor Red
+    foreach ($b in $bad2) { Write-Host ('      ' + $b) -ForegroundColor Red }
+    throw 'dex-facing visibility'
+}
+
 # ---- 2. resources ----
 Write-Host "[2/7] aapt2 compile"
 $compiled = Join-Path $Out "compiled.zip"

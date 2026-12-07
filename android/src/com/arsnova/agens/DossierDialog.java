@@ -145,7 +145,7 @@ public final class DossierDialog {
     }
 
     /** 第三个按钮（放在取消之前）。用于「连项目一起删 / 只删 APK / 取消」这类三段选择。 */
-    DossierDialog withNeutral(String label, final Runnable r) {
+    public DossierDialog withNeutral(String label, final Runnable r) {
         if (foot == null) return this;
         TextView b = button(act, label, false);
         b.setOnClickListener(new View.OnClickListener() {
@@ -182,7 +182,7 @@ public final class DossierDialog {
 
     boolean isShowing() { return veil.getParent() != null; }
 
-    void dismiss() {
+    public void dismiss() {
         if (veil.getParent() == null) return;
         // 关键：先让它不再吃触摸，再去淡出。
         // 之前只做淡出动画，一旦动画被打断（页面重建、快速再打开），

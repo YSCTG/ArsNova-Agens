@@ -55,7 +55,7 @@ public final class LlmCfg {
             this.id = id; this.label = label;
             this.efforts = efforts; this.field = field;
         }
-        boolean hasEffort() { return efforts != null && efforts.length > 0 && field != null; }
+        public boolean hasEffort() { return efforts != null && efforts.length > 0 && field != null; }
     }
 
     public static final String[] EFFORT_FULL = {"none", "minimal", "low", "medium", "high", "xhigh", "max", "ultra"};

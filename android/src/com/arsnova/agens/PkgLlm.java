@@ -17,11 +17,15 @@ public final class PkgLlm {
     static final class ModelSection implements Kernel.SettingsSection {
         public String id() { return "llmsvc"; }
         public String title() { return "模型服务"; }
-        public int order() { return 70; }
+        public int order() { return 15; }
 
         public void fill(final Context c, android.widget.LinearLayout card, final Kernel.Rows r) {
             final LlmCfg.Provider cur = LlmCfg.byId(LlmCfg.providerId(c));
-            r.row("当前：" + cur.label, LlmCfg.baseUrl(c) + " · " + LlmCfg.model(c), null);
+            final LlmCfg.Model nowModel = LlmCfg.currentModel(c);
+            r.row("当前：" + cur.label,
+                    LlmCfg.model(c) + " · " + LlmCfg.baseUrl(c)
+                            + (nowModel == null ? "" : (nowModel.hasEffort() ? " · 支持推理档" : " · 无推理档")),
+                    null);
 
             String[] labels = new String[LlmCfg.ALL.length];
             for (int i = 0; i < LlmCfg.ALL.length; i++) labels[i] = LlmCfg.ALL[i].label;
@@ -42,7 +46,10 @@ public final class PkgLlm {
                 for (int i = 0; i < ms.size(); i++) {
                     boolean on = ms.get(i).id.equals(cm);
                     if (on) curIdx = i;
-                    ml[i] = ms.get(i).label + (on ? "  ● 当前" : "");
+                    LlmCfg.Model m = ms.get(i);
+                    // 带上 id 与推理档能力：换模型时最该看的就是这两样
+                    ml[i] = m.label + (m.hasEffort() ? " · 支持推理档" : "")
+                            + (on ? "  ● 当前" : "") + "\n    " + m.id;
                 }
                 if (curIdx < 0) {
                     // 当前模型不在清单里（常见：手动填的，或模型已下线）
@@ -151,9 +158,11 @@ public final class PkgLlm {
         p.hint = "当前服务商与上下文窗口";
         p.version = "1.0";
         p.kind = Kernel.Pkg.KIND_SERVICE;
+        // 注意：设置节不依赖"客户端已建好"。
+        // 以前这里 impl == null 就直接 return，结果连「模型服务」这一节都不注册 ——
+        // 没先发过消息的用户在设置里根本找不到它。
         Llm impl = LlmBridge.get();
-        if (impl == null) return;   // 宿主还没建好客户端
-        p.services.add(new Kernel.Service("llm", impl));
+        if (impl != null) p.services.add(new Kernel.Service("llm", impl));
         p.sections.add(new ModelSection());
         Kernel.register(p);
     }
