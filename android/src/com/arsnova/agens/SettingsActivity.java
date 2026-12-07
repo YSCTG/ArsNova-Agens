@@ -1167,7 +1167,15 @@ public class SettingsActivity extends Activity {
 
         for (Kernel.SettingsSection sec : pkgSecs) {
             if (sec.order() < 20) continue;
-            renderPkgSection(sec);
+            // 一节渲染失败（比如跨加载器的 IllegalAccessError）不该让整页崩掉：
+            // 把错误显示在这一节的位置上，人能看见、也能照着报给我。
+            try {
+                renderPkgSection(sec);
+            } catch (Throwable t) {
+                // 一节挂了不该整页崩：记日志 + 提示，其余节照常渲染
+                android.util.Log.e("ARN", "设置节渲染失败：" + sec.id(), t);
+                try { toast("一节设置没渲染出来：" + t); } catch (Throwable ignored) {}
+            }
         }
 
         if (scrollView != null) {

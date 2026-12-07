@@ -164,11 +164,11 @@ public final class DossierDialog {
 
     DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
 
-    DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
+    public DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
 
-    DossierDialog onNegative(Runnable r) { this.onNegative = r; return this; }
+    public DossierDialog onNegative(Runnable r) { this.onNegative = r; return this; }
 
-    void show() {
+    public void show() {
         ViewGroup root = (ViewGroup) act.getWindow().getDecorView();
         // 同一实例重复 show 时先摘掉旧的，避免叠层
         if (veil.getParent() != null) ((ViewGroup) veil.getParent()).removeView(veil);
