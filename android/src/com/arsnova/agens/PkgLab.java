@@ -280,23 +280,50 @@ public final class PkgLab {
             r.row("共 " + labs.size() + " 个实验室插件",
                     "只在「ArsNova Mode」里可见；提上来才会进 Agens Mode", null);
             for (final Plugin p : labs) {
+                final String pkgId = "anp:" + p.id;
+                final boolean on = Plugin.isOn(c, pkgId);
                 String sub = p.tools.length() + " 个工具";
                 if (p.skills.length() > 0) sub += " · " + p.skills.length() + " 个技能";
                 if (!p.source().isEmpty()) sub += " · 来源 " + p.source();
-                r.row("↑ 提升到标准 · " + p.name, sub + " · 点按后标准模式也能用",
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                Plugin.setScope(c, p.id, "user");
+                sub += " · 长按：提升到 Agens Mode / 删除";
+
+                // 和别的插件一样：一行开关，管它在 ArsNova Mode 里跑不跑
+                android.view.View row = r.toggle(p.name, sub, on,
+                        new android.widget.CompoundButton.OnCheckedChangeListener() {
+                            @Override public void onCheckedChanged(android.widget.CompoundButton b, boolean checked) {
+                                Plugin.setOn(c, pkgId, checked);
+                                Agent.rebuildActiveTools();
                                 refresh(c);
                             }
                         });
-                r.row("× 删除 · " + p.name, "从实验室移除，标准工具不受影响",
-                        new View.OnClickListener() {
-                            @Override public void onClick(View v) {
-                                Plugin.remove(c, p.id);
-                                refresh(c);
-                            }
-                        });
+                // 长按：提升到 Agens Mode（提上来）或删除
+                if (row != null) {
+                    row.setOnLongClickListener(new View.OnLongClickListener() {
+                        @Override public boolean onLongClick(android.view.View v) {
+                            SettingsActivity sa = (SettingsActivity) c;
+                            DossierDialog d = DossierDialog.build(sa, p.name, "LAB PLUGIN",
+                                    sa.msgBodyPub("提升到 Agens Mode = 把作用域从实验室改成通用，"
+                                            + "Agens Mode 里也能用；\n"
+                                            + "删除 = 整个目录移除，其他工具不受影响。"),
+                                    "删除", "提升到 Agens Mode");
+                            d.onNegative(new Runnable() {
+                                @Override public void run() {
+                                    Plugin.remove(c, p.id);
+                                    refresh(c);
+                                }
+                            });
+                            d.onPositive(new Runnable() {
+                                @Override public void run() {
+                                    Plugin.setScope(c, p.id, "user");
+                                    refresh(c);
+                                }
+                            });
+                            d.show();
+                            return true;
+                        }
+                    });
+                }
+                r.divider();
             }
         }
 

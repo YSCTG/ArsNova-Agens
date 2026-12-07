@@ -42,6 +42,13 @@ public final class PkgDsh {
 
         // 恢复已安装的插件（只读清单，不起 node）
         for (File d : installedDirs(Kernel.app())) restore(Kernel.app(), d);
+
+        // 把安装能力交给宿主桥：「生态全兼容」包导入 Cordis 插件时用
+        DshBridge.set(new DshBridge.Installer() {
+            @Override public String install(Context c, File dir) {
+                return PkgDsh.installPlugin(c, dir);
+            }
+        });
     }
 
     // ---------------- 存储 ----------------
@@ -176,6 +183,12 @@ public final class PkgDsh {
             File src = resolve(ctx, path);
             if (!src.isDirectory()) return "错误：不是目录：" + src.getAbsolutePath();
 
+            return installPlugin(c, src);
+        }
+    }
+
+    /** 装一个 Cordis 插件：复制、列工具、登记成包（默认关闭）。 */
+    public static String installPlugin(Context c, File src) {
             String id = slug(src.getName());
             File dst = new File(home(c), id);
             try {
@@ -211,6 +224,18 @@ public final class PkgDsh {
                     sb.append("\n  · ").append(t.optString("name"))
                       .append(t.optString("description", "").isEmpty() ? "" : " — " + t.optString("description"));
                 }
+                // 没声明 schema 的工具，模型只能用它的默认行为（不会替你编参数）
+                int noSchema = 0;
+                for (int i = 0; i < keep.length(); i++) {
+                    JSONObject t = keep.optJSONObject(i);
+                    JSONObject sc = t == null ? null : t.optJSONObject("schema");
+                    if (sc == null || sc.length() == 0) noSchema++;
+                }
+                if (noSchema > 0) {
+                    sb.append("\n其中 ").append(noSchema).append(" 个工具没有声明参数 —— ")
+                      .append("模型只能用它们的默认行为，不会替你编参数。");
+                }
+
                 JSONArray failed = r.optJSONArray("errors");
                 if (failed != null && failed.length() > 0) {
                     sb.append("\n装载期间的问题：").append(failed.optString(0));
@@ -221,7 +246,6 @@ public final class PkgDsh {
             } catch (Throwable e) {
                 return "安装失败：" + e;
             }
-        }
     }
 
     // ---------------- node ----------------

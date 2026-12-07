@@ -15,7 +15,7 @@ import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
 /**
- * 包：生态导入。
+ * 包：生态全兼容。
  *
  * 把别家 agent 生态里**声明式**的那部分搬进来，归一成本机插件（.anp，落实验室）：
  *
@@ -34,10 +34,10 @@ public final class PkgImport {
     private PkgImport() {}
 
     public static void install() {
-        Kernel.Pkg p = new Kernel.Pkg("import", "生态导入");
+        Kernel.Pkg p = new Kernel.Pkg("import", "生态全兼容");
         p.version = "1.0";
-        p.label = "生态导入";
-        p.hint = "Claude Code / Codex / DSH → 本机插件（只导声明式）";
+        p.label = "生态全兼容";
+        p.hint = "Claude Code / Codex / DSH → 一个入口全接（声明式导入 · 代码插件转装）";
         p.tools.add(new ImportTool());
         Kernel.register(p);
     }
@@ -77,12 +77,13 @@ public final class PkgImport {
                 }
                 Found f = scan(src);
                 if (f.cordis) {
-                    // 带代码的 DSH 插件：声明式那套对它没用，直接指路
-                    return "识别为：DSH 插件（Cordis）—— 它带的是代码，不是声明式清单。\n\n"
-                            + "这类要走单独安装：\n"
-                            + "  plugin_dsh_install path=" + src.getAbsolutePath() + "\n\n"
-                            + "装完在 设置 → 插件 里会出现「DSH · 名字」，默认关闭；\n"
-                            + "打开开关会先弹安全声明，确认后才执行外部 Node 代码。\n";
+                    // 带代码的 DSH 插件：声明式那套对它没用，转给 DSH 包去装
+                    String r = DshBridge.install(ctx.app(), src);
+                    if (r == null) {
+                        return "识别为：DSH 插件（Cordis），但「DSH 插件」包没装载，装不了。\n"
+                                + "到 设置 → 插件 里把「DSH 插件」打开，再导入一次。\n";
+                    }
+                    return "识别为：DSH 插件（Cordis）—— 已转给「DSH 插件」包安装。\n\n" + r;
                 }
                 if (f.skills.size() == 0 && f.mcp.size() == 0) {
                     return "没找到可导入的东西（技能 / MCP 配置 / 规则一个都没有）。\n"

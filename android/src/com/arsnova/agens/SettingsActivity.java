@@ -1055,6 +1055,9 @@ public class SettingsActivity extends Activity {
     }
 
     /** 弹窗里那段灰色说明文字。 */
+    /** 正文视图（给 dex 包用：它们要自己拼弹窗正文）。 */
+    public android.widget.TextView msgBodyPub(String text) { return msgBody(text); }
+
     private android.widget.TextView msgBody(String text) {
         android.widget.TextView v = new android.widget.TextView(this);
         v.setText(text);
