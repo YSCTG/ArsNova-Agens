@@ -557,6 +557,58 @@ public class StartupActivity extends Activity {
         sub.setTextColor(0xFF5C5C60);
         page.addView(sub);
 
+        // —— 先选厂家：选了就等于定了地址和默认模型，不用再填 URL ——
+        final String[] picked = { LlmCfg.providerId(this) };
+        LinearLayout chips = new LinearLayout(this);
+        chips.setOrientation(LinearLayout.VERTICAL);
+        chips.setPadding(0, dp(14), 0, 0);
+        final java.util.List<TextView> chipViews = new java.util.ArrayList<>();
+        final java.util.List<String> chipIds = new java.util.ArrayList<>();
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = new Runnable() {
+            @Override public void run() {
+                for (int i = 0; i < chipViews.size(); i++) {
+                    TextView c = chipViews.get(i);
+                    boolean on = chipIds.get(i).equals(picked[0]);
+                    android.graphics.drawable.GradientDrawable bg =
+                            new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(on ? 0xFFE46F24 : 0x00000000);
+                    bg.setStroke(dp(1), on ? 0xFFE46F24 : 0x33000000);
+                    c.setBackground(bg);
+                    c.setTextColor(on ? 0xFFFFFFFF : 0xFF1B1B1C);
+                }
+            }
+        };
+        LinearLayout chipRow = null;
+        for (final LlmCfg.Provider prov : LlmCfg.ALL) {
+            TextView chip = new TextView(this);
+            chip.setText(prov.label);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setPadding(dp(10), dp(7), dp(10), dp(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = dp(6);
+            lp.bottomMargin = dp(6);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    picked[0] = prov.id;
+                    paint[0].run();
+                }
+            });
+            chipViews.add(chip);
+            chipIds.add(prov.id);
+            if (chipViews.size() % 3 == 1) {
+                chipRow = new LinearLayout(this);
+                chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                chips.addView(chipRow);
+            }
+            if (chipRow != null) chipRow.addView(chip);
+        }
+        paint[0].run();
+        page.addView(chips);
+
         final EditText input = new EditText(this);
         input.setHint("sk-...");
         input.setText(Secret.get(Prefs.get(this)));
@@ -568,6 +620,17 @@ public class StartupActivity extends Activity {
         input.setHintTextColor(0xFFAAAAAE);
         input.setBackgroundColor(0x00000000);
         input.setPadding(0, dp(18), 0, dp(12));
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s0, int st, int c, int a3) {}
+            @Override public void onTextChanged(CharSequence s0, int st, int b3, int c) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                LlmCfg.Provider guess = LlmCfg.detectByFormat(e == null ? "" : e.toString());
+                if (guess != null && !guess.id.equals(picked[0])) {
+                    picked[0] = guess.id;
+                    paint[0].run();
+                }
+            }
+        });
         page.addView(input);
         View line = new View(this);
         line.setBackgroundColor(0x33000000);
@@ -575,7 +638,7 @@ public class StartupActivity extends Activity {
                 ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
 
         TextView note = new TextView(this);
-        note.setText("存进 Android Keystore 加密存储，只在本机。\n去服务商控制台生成（默认 DeepSeek：platform.deepseek.com/api_keys）。");
+        note.setText("先选厂家（地址和默认模型跟着换），再粘 key。\n存进 Android Keystore 加密存储，只在本机。");
         note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
         note.setTextColor(0xFF9A9A9E);
         note.setPadding(0, dp(12), 0, 0);
@@ -637,6 +700,8 @@ public class StartupActivity extends Activity {
                             android.widget.Toast.LENGTH_SHORT).show();
                     return;
                 }
+                LlmCfg.use(StartupActivity.this, LlmCfg.byId(picked[0]));
+                LlmCfg.applyPrice(StartupActivity.this);
                 Secret.put(Prefs.get(StartupActivity.this), k);
                 Prefs.get(StartupActivity.this).edit()
                         .putBoolean("startup_key_asked", true).apply();
