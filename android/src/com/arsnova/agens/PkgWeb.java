@@ -35,6 +35,12 @@ public final class PkgWeb {
                     new String[]{"url"});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            // 读网页和把本机数据发出去不是一回事：
+            // 带 body 的请求（POST/PUT/PATCH/DELETE）算"出境"，走 net.egress 这个能力。
+            String m = a.optString("method", "GET").toUpperCase(java.util.Locale.US);
+            if (!"GET".equals(m) && !"HEAD".equals(m) && a.has("body")) {
+                if (!ctx.gate("net.egress", m + " " + a.optString("url", ""))) return ctx.denied("net.egress");
+            }
             return netFetch(ctx, a.optString("url", ""));
         }
     }

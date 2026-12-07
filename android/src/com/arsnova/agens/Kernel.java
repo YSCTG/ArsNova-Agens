@@ -291,10 +291,24 @@ public final class Kernel {
     /** 这个工具此刻能不能用（所属包关掉就不行）。 */
     public static boolean allowed(Context c, String toolName) {
         String owner = OWNER.get(toolName);
-        if (owner == null) return true;             // 没登记的按 core 处理
+        // 以前这里 return true —— 任何没登记的工具都放行，等于"忘了登记"就是"永久开启"。
+        // 现在反过来：没登记就拒绝，只认显式登记过的宿主工具。
+        // 没登记 owner 的：只放行宿主自己认识的内置工具名。
+        // 兜底集合一开始写成空的，结果 dev_* 这类直接注册在 Agent 里的工具全被饿死
+        // （模型那边直接看不到）。用 ToolCatalog 的内置清单当白名单才是对的。
+        if (owner == null) return CORE.contains(toolName) || ToolCatalog.knows(toolName);
+        // 插件 / MCP 的工具另有自己的开关（启用状态在建立清单时已经过滤过）
+        if (owner.startsWith("anp:") || owner.startsWith("mcp:")) return true;
         Pkg p = pkg(owner);
         if (p == null) return false;
         return isOn(c, p);
+    }
+
+    /** 宿主自己的工具（不属于任何包），必须在这里登记，否则模型看不到。 */
+    public static final java.util.Set<String> CORE = new java.util.HashSet<>();
+
+    public static void core(String... names) {
+        for (String n : names) if (n != null) CORE.add(n);
     }
 
     /** 工具属于哪个包（界面上标"来自 X 包"）。 */

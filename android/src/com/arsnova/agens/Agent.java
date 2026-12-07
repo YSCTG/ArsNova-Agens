@@ -439,8 +439,9 @@ public final class Agent {
             }
             @Override public boolean root() { return Agent.this.root; }
             @Override public boolean confirm(String title, String text) {
-                // 自动化模式 = 用户已经选择"别打断我"，这里不再弹窗，只记账。
-                if (Policy.autoMode(ctx)) {
+                // 自动模式：常规操作不弹窗直接放行；但危险命令属于极危，照问。
+                if (Policy.autoMode(ctx)
+                        && !(title != null && title.startsWith("危险命令"))) {
                     try { listener.onTool("auto", title == null ? "放行" : title); } catch (Throwable ignored) {}
                     return true;
                 }

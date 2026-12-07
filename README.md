@@ -248,14 +248,17 @@ The gates sit on the boundary instead:
 | Executing someone else's code | installing a plugin, running a hook | consented when the plugin is enabled |
 | Leaving the machine | uploading data | confirm |
 
-There are two modes, and you pick one:
+Three modes, pick one:
 
-- **Automation** — nothing asks. Fast, and honest about the cost: the model, and anything
-  injected into it, can act directly. Choosing it shows that risk list first.
-- **Full approval** — writes, shell, installs, UI automation and screen capture ask every time.
+- **Approval** — anything that needs authorization asks first. Safest, and the noisiest.
+- **Normal** (default) — only dangerous actions ask: installing or running someone else's code,
+  uploads, app install/uninstall, system settings.
+- **Automation** — only extreme actions ask (install/run foreign code, uninstall, system
+  settings). Choosing it shows the risk list first.
 
-There is deliberately no "smart" third mode. Such a mode always collapses into one of these
-two while making people believe they are protected.
+What no mode turns off: workspace path containment, archive path checks, unregistered-tool
+denial, plugin execution consent. Those are code, not prompts — a mode changes what you are
+asked, not what is enforced.
 
 | Leaving the machine | uploading data | confirm |
 
@@ -478,14 +481,14 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 | 执行别人的代码 | 装插件、跑钩子 | 开启插件时同意 |
 | 离开本机 | 上传数据 | 确认 |
 
-两档由你选：
+三档由你选：
 
-- **自动化** —— 什么都不问。快，代价也如实说：模型（以及被注入进它的内容）能直接动手。
-  选它之前会先把这份代价列给你看。
-- **全审批** —— 写文件、跑命令、装应用、点界面、截屏，每次询问。
+- **审批模式** —— 需授权的操作都先问。最安全，也最打断。
+- **常规模式**（默认）—— 只有危险操作才问：装/跑别人的代码、外发数据、装卸载应用、改系统设置。
+- **自动模式** —— 只有极危才问（装/跑别人的代码、卸载、改系统设置）。选它之前先把风险列给你看。
 
-没有"智能判断"那一档：那种东西最后要么等于自动化，要么等于全审批，
-却让人以为自己被保护着。
+**任何模式都关不掉的**：工作区路径包含检查、压缩包路径检查、未登记工具拒绝、插件执行同意。
+那些是代码，不是提示 —— 模式改变的是"问你什么"，不是"执行什么"。
 
 | 离开本机 | 上传数据 | 确认 |
 

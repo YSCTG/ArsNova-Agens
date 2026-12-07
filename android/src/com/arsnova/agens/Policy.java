@@ -68,44 +68,67 @@ public final class Policy {
         // shell 不再只属于 root：以 app 自己的身份跑 /system/bin/sh 是允许的，
         // 有 root 就用 su，没有就用 app uid —— 终端能力对所有人开放，但每次都要确认。
         put("shell",          Tier.APP,  Decision.AUTO,    "终端（app 身份；不可回滚的命令仍会问一次）");
+        // 下面三样以前混在 fs.write / net.fetch 里：
+        // 能写文件就等于能装代码、能读网页就等于能把数据发出去 —— 这两条都不成立。
+        put("code.install",   Tier.APP,  Decision.CONFIRM, "安装插件 / DEX / APK（=执行别人的代码）");
+        put("code.exec",      Tier.APP,  Decision.CONFIRM, "运行外部来源的脚本（钩子等）");
+        put("net.egress",     Tier.APP,  Decision.CONFIRM, "把本机数据发到外部");
     }
 
     public static Cap cap(String name) { return CAPS.get(name); }
 
     // ---------------- 权限模式 ----------------
     //
-    // 两档，用户自己选：
-    //   自动化  —— 默认全放行。跑任务不打断，代价是模型（或被注入的内容）能直接动手。
-    //   全审批  —— 危险操作每次弹窗。安全，但一个任务可能停好几次。
+    // 三档，用户自己选：
+    //   审批 —— 需授权的操作都弹窗。最安全，也最打断。
+    //   常规 —— 只有危险操作弹窗（默认）。
+    //   自动 —— 除极危（装/跑别人代码、卸载、改系统）以外不弹窗。
     //
     // 没有第三档"智能判断"：那种东西最后要么等于自动化，要么等于全审批，
     // 却让人以为自己被保护着。
 
-    public static final String MODE_AUTO = "auto";
-    public static final String MODE_APPROVE = "approve";
+    public static final String MODE_APPROVE = "approve";   // 审批：需授权的操作都弹窗
+    public static final String MODE_NORMAL  = "normal";    // 常规：危险操作弹窗（默认）
+    public static final String MODE_AUTO    = "auto";      // 自动：除极危以外不弹窗
 
-    /** 全审批模式下需要每次都问的能力。 */
-    private static final java.util.Set<String> RISKY = new java.util.HashSet<>(java.util.Arrays.asList(
-            "fs.write", "shell", "sys.settings", "pkg.install", "pkg.uninstall",
-            "sys.input", "ui.act", "screen.capture", "mcp.call"));
+    /** 审批模式：这些都要先问过才做。 */
+    private static final java.util.Set<String> ASK_APPROVE = new java.util.HashSet<>(java.util.Arrays.asList(
+            "fs.write", "shell", "code.install", "code.exec", "net.egress",
+            "pkg.install", "pkg.uninstall", "sys.settings", "sys.input",
+            "ui.act", "screen.capture", "mcp.call", "app.launch"));
+
+    /** 常规模式：只有不可回滚、越界、执行别人代码这几类才问。 */
+    private static final java.util.Set<String> ASK_NORMAL = new java.util.HashSet<>(java.util.Arrays.asList(
+            "code.install", "code.exec", "net.egress", "pkg.install", "pkg.uninstall",
+            "sys.settings", "sys.input"));
+
+    /** 自动模式：极危才问 —— 装/跑别人的代码、卸载、改系统设置。 */
+    private static final java.util.Set<String> ASK_EXTREME = new java.util.HashSet<>(java.util.Arrays.asList(
+            "code.install", "code.exec", "pkg.uninstall", "sys.settings"));
 
     public static String mode(Context c) {
-        String m = Prefs.get(c).getString("perm_mode", MODE_AUTO);
-        return MODE_APPROVE.equals(m) ? MODE_APPROVE : MODE_AUTO;
+        String m = Prefs.get(c).getString("perm_mode", MODE_NORMAL);
+        if (MODE_APPROVE.equals(m) || MODE_AUTO.equals(m) || MODE_NORMAL.equals(m)) return m;
+        return MODE_NORMAL;
     }
 
     public static void setMode(Context c, String m) {
-        Prefs.get(c).edit().putString("perm_mode", MODE_APPROVE.equals(m) ? MODE_APPROVE : MODE_AUTO).apply();
+        String v = (MODE_APPROVE.equals(m) || MODE_AUTO.equals(m)) ? m : MODE_NORMAL;
+        Prefs.get(c).edit().putString("perm_mode", v).apply();
     }
 
     public static boolean autoMode(Context c) { return MODE_AUTO.equals(mode(c)); }
 
-    public static boolean risky(String capName) { return RISKY.contains(capName); }
+    /** 极危：自动模式下也照问。 */
+    public static boolean extreme(String capName) { return ASK_EXTREME.contains(capName); }
 
-    /** 这个能力在当前模式下要不要每次都问。 */
+    /** 这个能力在当前模式下要不要问。 */
     public static boolean needsApproval(Context c, String capName) {
-        if (c == null) return false;
-        return !autoMode(c) && risky(capName);
+        if (c == null || capName == null) return false;
+        String m = mode(c);
+        if (MODE_APPROVE.equals(m)) return ASK_APPROVE.contains(capName);
+        if (MODE_AUTO.equals(m)) return ASK_EXTREME.contains(capName);
+        return ASK_NORMAL.contains(capName);
     }
 
     /** 档位是否可用。ADB 档在 P2 自举完成前恒为 false。 */

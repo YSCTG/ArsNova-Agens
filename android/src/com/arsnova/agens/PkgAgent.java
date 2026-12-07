@@ -425,7 +425,7 @@ public final class PkgAgent {
      */
     static final class UiPluginInstall extends Kernel.PkgTool {
         public String name() { return "ui_plugin_install"; }
-        public String capability() { return "fs.write"; }
+        public String capability() { return "code.install"; }
         public String description() {
             return "安装一个原生界面插件：给一个 .zip（内含 plugin.json 与 classes.dex），"
                     + "装好后侧栏会出现它的入口。";

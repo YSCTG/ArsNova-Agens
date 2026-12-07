@@ -238,7 +238,7 @@ public final class PkgLab {
     /** 从市场目录装一个（只认目录里已有的 id，不接受模型现编的地址）。 */
     static final class InstallTool extends Kernel.PkgTool {
         public String name() { return "plugin_install"; }
-        public String capability() { return "fs.write"; }
+        public String capability() { return "code.install"; }
         public String description() { return "从市场目录安装插件（id 必须来自 plugin_find 的结果）。"; }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(

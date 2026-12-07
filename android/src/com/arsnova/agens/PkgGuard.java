@@ -28,29 +28,40 @@ public final class PkgGuard {
     static final class ModeSection implements Kernel.SettingsSection {
         public String id() { return "perms"; }
         public String title() { return "权限"; }
-        public int order() { return 16; }
+        public int order() { return 12; }
 
         public void fill(final Context c, android.widget.LinearLayout card, final Kernel.Rows r) {
-            final boolean auto = Policy.autoMode(c);
-
-            // 用两行独立按钮，不用 r.choose：choose 选中后会立刻 recreate()，
-            // 我们想弹的风险提示会被一起销毁（实测过，弹窗一闪都没有）。
-            r.row("自动化 · 默认放行" + (auto ? "   ● 当前" : ""),
-                    "任何操作都直接执行，不询问", new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            if (Policy.autoMode(c)) return;
+            final String mode = Policy.mode(c);
+            final String[][] ALL = {
+                    {"审批模式", "需授权的操作都弹窗 · 最安全，一个任务可能停很多次", Policy.MODE_APPROVE},
+                    {"常规模式", "只有危险操作弹窗 · 默认", Policy.MODE_NORMAL},
+                    {"自动模式", "除极危操作（装/跑别人代码、卸载、改系统）以外不弹窗", Policy.MODE_AUTO},
+            };
+            // 当前那条打勾排最前，和「模式」那一节同样的语法
+            for (String[] m : ALL) {
+                if (m[2].equals(mode)) {
+                    r.row("\u2713  " + m[0], "当前 · " + m[1], null);
+                }
+            }
+            for (String[] m : ALL) {
+                if (m[2].equals(mode)) continue;
+                final String target = m[2];
+                r.row(m[0], m[1], new View.OnClickListener() {
+                    @Override public void onClick(View v) {
+                        if (Policy.MODE_AUTO.equals(target)) {
                             final DossierDialog[] holder = new DossierDialog[1];
-                            View body = warnBody(c, "自动化模式下：", new String[]{
-                                    "模型可以不经询问执行命令、改文件、装应用、点界面",
-                                    "插件与钩子一旦启用就直接运行，不再逐次确认",
-                                    "被提示注入的网页内容，可能借模型的手真的动到东西",
+                            View body = warnBody(c, "自动模式下：", new String[]{
+                                    "跑命令、写文件、点界面、截屏都不再询问",
+                                    "插件与钩子一旦启用就直接运行",
+                                    "仍然会拦：装/跑别人的代码、卸载应用、改系统设置",
+                                    "仍然会拦：路径越界、未登记的工具（这些不受模式影响）",
                                     "唯一的兜底是审计日志和 git 版本",
                             });
-                            DossierDialog d = DossierDialog.build(c, "确定要自动化吗？", "RISK", body,
+                            DossierDialog d = DossierDialog.build(c, "确定要自动模式吗？", "RISK", body,
                                     "取消", "我知道风险");
                             d.onPositive(new Runnable() {
                                 @Override public void run() {
-                                    Policy.setMode(c, Policy.MODE_AUTO);
+                                    Policy.setMode(c, target);
                                     holder[0].dismiss();
                                     ((android.app.Activity) c).recreate();
                                 }
@@ -60,21 +71,17 @@ public final class PkgGuard {
                             });
                             holder[0] = d;
                             d.show();
-                        }
-                    });
-
-            r.row("全审批 · 危险操作弹窗" + (!auto ? "   ● 当前" : ""),
-                    "写文件 / 跑命令 / 装应用 / 点界面 / 截屏，每次询问", new View.OnClickListener() {
-                        @Override public void onClick(View v) {
-                            if (!Policy.autoMode(c)) return;
-                            Policy.setMode(c, Policy.MODE_APPROVE);
+                        } else {
+                            Policy.setMode(c, target);
                             ((android.app.Activity) c).recreate();
                         }
-                    });
+                    }
+                });
+            }
 
-            r.row("这两档干什么",
-                    "自动化 = 不打断你，但模型和被注入的内容都能直接动手；"
-                            + "全审批 = 安全，但一个任务可能停好几次。没有'智能判断'那一档。",
+            r.row("这三档怎么分",
+                    "审批 = 需授权的都问；常规 = 只有危险的问；自动 = 只有极危的问。"
+                            + "三档都拦路径越界、未登记工具 —— 那些不归模式管。",
                     null);
         }
 

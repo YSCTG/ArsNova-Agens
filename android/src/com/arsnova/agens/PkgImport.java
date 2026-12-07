@@ -59,7 +59,7 @@ public final class PkgImport {
 
     static final class ImportTool extends Kernel.PkgTool {
         public String name() { return "plugin_import"; }
-        public String capability() { return "fs.write"; }
+        public String capability() { return "code.install"; }
         public String description() {
             return "把别家生态的插件导进来（目录或 zip）：Claude Code 的 plugin.json / SKILL.md / "
                     + "commands / agents / .mcp.json，Codex 与通用的 AGENTS.md。"
@@ -782,7 +782,7 @@ public final class PkgImport {
 
     static final class DshInstallTool extends Kernel.PkgTool {
         public String name() { return "plugin_dsh_install"; }
-        public String capability() { return "shell"; }
+        public String capability() { return "code.install"; }
         public String description() {
             return "安装一个 DSH 插件：复制到应用目录、列出它注册的工具、登记成「DSH · 名字」包。"
                     + "装好的包默认关闭；在设置 → 插件里打开就等于同意执行外部 Node 代码。";

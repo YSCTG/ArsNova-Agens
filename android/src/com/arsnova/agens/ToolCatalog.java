@@ -28,6 +28,11 @@ public final class ToolCatalog {
     private static final java.util.Set<String> ALL_TOOL_NAMES = new java.util.LinkedHashSet<>(
             java.util.Arrays.asList("adb", "apk_install", "app_build", "app_launch", "app_list", "app_new", "app_run", "ask_user", "best_of", "browser_click", "browser_enter", "browser_js", "browser_open", "browser_text", "browser_type", "clip_read", "clip_write", "dev_diag", "dev_export", "dev_info", "dev_selfcheck", "dev_webui", "plugin_lint", "plugin_new", "plugin_pack", "fs_edit", "fs_restore", "fs_glob", "fs_grep", "fs_list", "fs_read", "fs_write", "game_build", "game_new", "goal_clear", "goal_get", "goal_set", "image_read", "job_kill", "job_list", "job_output", "job_start", "jury", "loop", "mcp_read", "mcp_resources", "net_fetch", "node", "notify", "npm", "office_pdf", "office_preview", "office_read", "office_restyle", "office_template", "office_write", "plan_present", "plan_submit", "plugin_inspect", "plugin_sign", "py_install", "py_packages", "python", "render", "schedule_add", "schedule_list", "schedule_remove", "screenshot", "sh", "skill", "subagent", "task_create", "task_get", "task_list", "task_update", "team_collect", "team_list", "team_send", "team_spawn", "team_stop", "team_wait", "todo", "ui_dump", "ui_gesture", "ui_plugin_install", "ui_input", "ui_tap", "ui_type", "video_audio", "video_frame", "video_scan", "web_search", "workflow", "workflow_script"));
 
+    /** 宿主认识的内置工具名（fail-closed 的兜底白名单）。 */
+    public static boolean knows(String name) {
+        return name != null && ALL_TOOL_NAMES.contains(name);
+    }
+
     public static void note(String name) {
         ALL_TOOL_NAMES.add(name);
     }
