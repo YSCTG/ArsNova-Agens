@@ -33,23 +33,60 @@ public final class PkgLlm {
                         }
                     });
 
-            // 模型：默认旗舰，但允许换（便宜/快/或不支持工具调用时退回）
-            final java.util.List<LlmCfg.Model> ms = LlmCfg.modelsFor(cur.id);
+            // 模型：清单优先用"从服务商拉回来的真实清单"，没有再用内置
+            final java.util.List<LlmCfg.Model> ms = LlmCfg.models(c);
+            final String cm = LlmCfg.model(c);
             if (!ms.isEmpty()) {
                 String[] ml = new String[ms.size()];
-                String cm = LlmCfg.model(c);
+                int curIdx = -1;
                 for (int i = 0; i < ms.size(); i++) {
-                    // 标出当前选中的那个（否则用户看不出现在用的是哪一支）
-                    ml[i] = ms.get(i).label + (ms.get(i).id.equals(cm) ? "（当前）" : "");
+                    boolean on = ms.get(i).id.equals(cm);
+                    if (on) curIdx = i;
+                    ml[i] = ms.get(i).label + (on ? "  ● 当前" : "");
                 }
-                r.choose("模型", "默认是这家最强的；想省钱或工具调用不兼容时换", ml,
-                        new Kernel.OnPick() {
-                            @Override public void pick(int i) {
-                                Prefs.get(c).edit().putString("model", ms.get(i).id).apply();
-                                LlmCfg.applyPrice(c);
-                            }
-                        });
+                if (curIdx < 0) {
+                    // 当前模型不在清单里（常见：手动填的，或模型已下线）
+                    ml = java.util.Arrays.copyOf(ml, ml.length + 1);
+                    ml[ml.length - 1] = "（当前模型不在清单里：" + cm + "）";
+                }
+                r.choose("模型", LlmCfg.modelsSource(c), ml, new Kernel.OnPick() {
+                    @Override public void pick(int i) {
+                        if (i >= 0 && i < ms.size()) {
+                            LlmCfg.setModel(c, cur.id, ms.get(i).id);
+                            LlmCfg.applyPrice(c);
+                        }
+                    }
+                });
+            } else {
+                r.row("模型", "这家没有内置清单，用下面的输入框手填", null);
             }
+
+            // 从服务商拉真实清单（要 key；放到后台，别卡界面）
+            r.row("刷新模型清单", "用你的 key 问服务商要一份真的清单，" + LlmCfg.modelsSource(c),
+                    new android.view.View.OnClickListener() {
+                        @Override public void onClick(final android.view.View v) {
+                            ((SettingsActivity) c).toastPub("正在向 " + cur.label + " 要清单…");
+                            new Thread(new Runnable() {
+                                @Override public void run() {
+                                    final int got = LlmCfg.fetchModels(c);
+                                    ((android.app.Activity) c).runOnUiThread(new Runnable() {
+                                        @Override public void run() {
+                                            if (got > 0) {
+                                                ((SettingsActivity) c).toastPub("拉到 " + got + " 个模型");
+                                                try { ((SettingsActivity) c).recreate(); } catch (Throwable ignored) {}
+                                            } else if (got == -1) {
+                                                ((SettingsActivity) c).toastPub("先填 API key 才能拉清单");
+                                            } else if (got == -3) {
+                                                ((SettingsActivity) c).toastPub("这个服务商没给清单（返回里没有 data）");
+                                            } else {
+                                                ((SettingsActivity) c).toastPub("拉取失败：网络或地址不对");
+                                            }
+                                        }
+                                    });
+                                }
+                            }).start();
+                        }
+                    });
 
             // 单价：不内置假数字，用户自己填；填了才显示成本
             java.util.List<Kernel.Field> pf = new java.util.ArrayList<>();

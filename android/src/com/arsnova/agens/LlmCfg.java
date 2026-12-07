@@ -68,8 +68,9 @@ public final class LlmCfg {
         java.util.List<Model> out = new java.util.ArrayList<>();
         switch (providerId) {
             case "deepseek":
-                out.add(new Model("deepseek-flash", "DeepSeek Flash（快）", EFFORT_FULL, "reasoning_effort"));
-                out.add(new Model("deepseek-reasoner", "DeepSeek Reasoner（强推理）", EFFORT_FULL, "reasoning_effort"));
+                // 依据官方定价页（2026-12）：flash = V4.1-Flash，pro = V4-Pro；两者都 1M 上下文
+                out.add(new Model("deepseek-flash", "DeepSeek Flash · 默认主力", EFFORT_FULL, "reasoning_effort"));
+                out.add(new Model("deepseek-v4-pro", "DeepSeek V4 Pro（更强更贵）", EFFORT_FULL, "reasoning_effort"));
                 break;
             case "openai":
                 out.add(new Model("gpt-4o-mini", "GPT-4o mini", EFFORT_NONE, null));
@@ -82,18 +83,20 @@ public final class LlmCfg {
                 out.add(new Model("abab6.5s-chat", "abab6.5s", EFFORT_NONE, null));
                 break;
             case "kimi":
-                out.add(new Model("kimi-k2-turbo-preview", "Kimi K2 Turbo", EFFORT_2, "reasoning_effort"));
-                out.add(new Model("moonshot-v1-128k", "Moonshot 128K", EFFORT_NONE, null));
-                out.add(new Model("moonshot-v1-32k", "Moonshot 32K", EFFORT_NONE, null));
+                // 依据发布页（2026-08）：K3 是当前旗舰
+                out.add(new Model("kimi-k3", "Kimi K3 · 旗舰", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("kimi-k2.7-code", "Kimi K2.7 Code（偏编码）", EFFORT_2, "reasoning_effort"));
                 break;
             case "qwen":
-                out.add(new Model("qwen3-max", "Qwen3 Max", EFFORT_2, "reasoning_effort"));
-                out.add(new Model("qwen-plus", "Qwen Plus", EFFORT_NONE, null));
-                out.add(new Model("qwen-turbo", "Qwen Turbo", EFFORT_NONE, null));
+                // 依据阿里云发布页（2026-12-07 刚发 qwen4-max）
+                out.add(new Model("qwen4-max", "Qwen4 Max · 旗舰", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("qwen3.8-max", "Qwen3.8 Max", EFFORT_3, "reasoning_effort"));
+                out.add(new Model("qwen3.8-flash", "Qwen3.8 Flash（快）", EFFORT_3, "reasoning_effort"));
                 break;
             case "glm":
-                out.add(new Model("glm-4.6", "GLM-4.6", EFFORT_3, "reasoning_effort"));
-                out.add(new Model("glm-4-flash", "GLM-4 Flash", EFFORT_NONE, null));
+                // 依据发布页（2026-08）：GLM-5.3 是当前旗舰，5.2 上一代；都支持三档 effort
+                out.add(new Model("glm-5.3", "GLM-5.3 · 旗舰", new String[]{"max", "high", "low"}, "reasoning_effort"));
+                out.add(new Model("glm-5.2", "GLM-5.2", new String[]{"max", "high", "low"}, "reasoning_effort"));
                 break;
             case "silicon":
                 out.add(new Model("deepseek-ai/DeepSeek-V3", "DeepSeek V3", EFFORT_NONE, null));
@@ -108,6 +111,111 @@ public final class LlmCfg {
                 break;
         }
         return out;
+    }
+
+    /**
+     * 某家的模型清单：优先用「刷新」从服务商拉回来的真实清单，没有再退回内置。
+     *
+     * 为什么要拉：模型名每月都在换（qwen4-max 是 2026-12-07 才发的），
+     * 内置清单只能当兜底，不能当真相。
+     */
+    public static java.util.List<Model> models(Context c) {
+        String pid = providerId(c);
+        java.util.List<Model> got = fetchedModels(c, pid);
+        return got.isEmpty() ? modelsFor(pid) : got;
+    }
+
+    /** 拉回来存在 prefs 里的清单（格式：[{"id":..,"label":..}, ...]）。 */
+    public static java.util.List<Model> fetchedModels(Context c, String pid) {
+        java.util.List<Model> out = new java.util.ArrayList<>();
+        String raw = Prefs.get(c).getString("models_json_" + pid, "");
+        if (raw == null || raw.trim().isEmpty()) return out;
+        try {
+            org.json.JSONArray arr = new org.json.JSONArray(raw);
+            for (int i = 0; i < arr.length(); i++) {
+                org.json.JSONObject o = arr.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "");
+                if (id.isEmpty()) continue;
+                out.add(new Model(id, o.optString("label", id), EFFORT_NONE, null));
+            }
+        } catch (Throwable ignored) {}
+        return out;
+    }
+
+    /** 清单来源的说明，给界面显示。 */
+    public static String modelsSource(Context c) {
+        String pid = providerId(c);
+        java.util.List<Model> got = fetchedModels(c, pid);
+        if (!got.isEmpty()) {
+            return "已刷新 · " + got.size() + " 个（这份是你账号真正能用的）";
+        }
+        java.util.List<Model> built = modelsFor(pid);
+        return built.isEmpty() ? "内置清单为空，请手动填模型名"
+                : "内置 " + built.size() + " 个（点「刷新模型清单」可拉真实的）";
+    }
+
+    /** 记一个模型：既是全局当前值，也记住"这家上次用的"。 */
+    public static void setModel(Context c, String pid, String model) {
+        if (model == null || model.trim().isEmpty()) return;
+        Prefs.get(c).edit()
+                .putString("model", model.trim())
+                .putString("model_" + pid, model.trim())
+                .apply();
+    }
+
+    /**
+     * 从服务商拉模型清单（GET {base}/models）。同步调用，必须放后台线程。
+     * @return 拉到的个数；负数表示失败原因（-1 无 key，-2 网络/HTTP，-3 解析）
+     */
+    public static int fetchModels(Context c) {
+        String pid = providerId(c);
+        String key = Secret.get(Prefs.get(c));
+        if (key == null || key.trim().isEmpty()) return -1;
+        String base = baseUrl(c);
+        if (base == null || base.trim().isEmpty()) return -2;
+        java.net.HttpURLConnection conn = null;
+        try {
+            String url = base.replaceAll("/+$", "") + "/models";
+            conn = (java.net.HttpURLConnection) new java.net.URL(url).openConnection();
+            conn.setRequestMethod("GET");
+            conn.setConnectTimeout(6000);
+            conn.setReadTimeout(10000);
+            conn.setRequestProperty("Authorization", "Bearer " + key.trim());
+            conn.setRequestProperty("Accept", "application/json");
+            int code = conn.getResponseCode();
+            if (code >= 400) return -2;
+            java.io.InputStream in = conn.getInputStream();
+            java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            org.json.JSONObject root = new org.json.JSONObject(bo.toString("UTF-8"));
+            org.json.JSONArray data = root.optJSONArray("data");
+            if (data == null) data = root.optJSONArray("models");
+            if (data == null) return -3;
+            org.json.JSONArray keep = new org.json.JSONArray();
+            java.util.List<String> seen = new java.util.ArrayList<>();
+            for (int i = 0; i < data.length(); i++) {
+                org.json.JSONObject o = data.optJSONObject(i);
+                if (o == null) continue;
+                String id = o.optString("id", "");
+                if (id.isEmpty() || seen.contains(id)) continue;
+                seen.add(id);
+                org.json.JSONObject k = new org.json.JSONObject();
+                k.put("id", id);
+                k.put("label", o.optString("name", id));
+                keep.put(k);
+            }
+            if (keep.length() == 0) return -3;
+            Prefs.get(c).edit().putString("models_json_" + pid, keep.toString()).apply();
+            return keep.length();
+        } catch (Throwable t) {
+            return -2;
+        } finally {
+            if (conn != null) { try { conn.disconnect(); } catch (Throwable ignored) {} }
+        }
     }
 
     /**
@@ -187,18 +295,18 @@ public final class LlmCfg {
     public static final Provider[] ALL = {
             // DeepSeek 的价是公开且稳定的，直接内置
             new Provider("deepseek", "DeepSeek（官方）", "https://api.deepseek.com",
-                    "deepseek-reasoner", true, 0.006, 0.30, 1.20),
+                    "deepseek-flash", true, 0.006, 0.30, 1.20),
             // 其余服务商的价格变动频繁，不内置假数字：填了才显示成本
             new Provider("openai", "OpenAI", "https://api.openai.com/v1",
                     "gpt-4o", false, 0, 0, 0),
             new Provider("minimax", "MiniMax", "https://api.minimax.chat/v1",
                     "MiniMax-M4", false, 0, 0, 0),
             new Provider("kimi", "月之暗面 Kimi", "https://api.moonshot.cn/v1",
-                    "kimi-k2-turbo-preview", false, 0, 0, 0),
+                    "kimi-k3", false, 0, 0, 0),
             new Provider("qwen", "通义千问（兼容模式）",
-                    "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3-max", false, 0, 0, 0),
+                    "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen4-max", false, 0, 0, 0),
             new Provider("glm", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4",
-                    "glm-4.6", false, 0, 0, 0),
+                    "glm-5.3", false, 0, 0, 0),
             new Provider("silicon", "硅基流动", "https://api.siliconflow.cn/v1",
                     "deepseek-ai/DeepSeek-V3", false, 0, 0, 0),
             new Provider("ollama", "本地 Ollama", "http://127.0.0.1:11434/v1",
@@ -251,7 +359,10 @@ public final class LlmCfg {
         e.remove("price_miss");
         e.remove("price_out");
         if (!p.base.isEmpty()) e.putString("base_url", p.base);
-        if (!p.model.isEmpty()) e.putString("model", p.model);
+        // 换回来时优先恢复这家的上次选择，没有才用默认
+        String remembered = Prefs.get(c).getString("model_" + p.id, "");
+        String want = remembered.isEmpty() ? p.model : remembered;
+        if (!want.isEmpty()) e.putString("model", want);
         e.apply();
     }
 
