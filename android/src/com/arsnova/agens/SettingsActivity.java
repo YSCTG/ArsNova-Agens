@@ -884,12 +884,16 @@ public class SettingsActivity extends Activity {
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
 
         if (l != null) {
-            TextView arrow = new TextView(this);
-            arrow.setText("\u203A");
-            arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
-            arrow.setTextColor(getColor(R.color.label_caption));
-            arrow.setPadding(dp(10), 0, 0, 0);
-            outer.addView(arrow);
+            // 符号由外观服务给（appearance 包说了算），宿主不写死
+            String glyph = Skin.ui(this).rowAffordance();
+            if (glyph != null && !glyph.isEmpty()) {
+                TextView arrow = new TextView(this);
+                arrow.setText(glyph);
+                arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+                arrow.setTextColor(Skin.ui(this).labelCaption());
+                arrow.setPadding(dp(10), 0, 0, 0);
+                outer.addView(arrow);
+            }
         }
         parent.addView(outer);
     }
@@ -1466,14 +1470,43 @@ public class SettingsActivity extends Activity {
                 if (!first[0]) SettingsActivity.this.divider(c2);
                 actionRow(c2, label, sub, new View.OnClickListener() {
                     @Override public void onClick(View v) {
-                        new AlertDialog.Builder(SettingsActivity.this).setTitle(label)
-                                .setItems(options, new DialogInterface.OnClickListener() {
-                                    @Override public void onClick(DialogInterface d, int which) {
-                                        onPick.pick(which);
-                                        toast("已保存");
-                                        recreate();
-                                    }
-                                }).show();
+                        // 用 App 自己的档案板弹窗列选项：系统 AlertDialog 是白底 + 系统字体，
+                        // 和这里的纸色 + 细线 + 橙色短线完全两个画风，一弹出来就出戏。
+                        LinearLayout box = new LinearLayout(SettingsActivity.this);
+                        box.setOrientation(LinearLayout.VERTICAL);
+                        final DossierDialog[] holder = new DossierDialog[1];
+                        for (int i = 0; i < options.length; i++) {
+                            final int idx = i;
+                            if (i > 0) SettingsActivity.this.divider(box);
+                            LinearLayout item = new LinearLayout(SettingsActivity.this);
+                            item.setOrientation(LinearLayout.VERTICAL);
+                            item.setPadding(dp(2), dp(12), dp(2), dp(12));
+                            TextView t = new TextView(SettingsActivity.this);
+                            t.setText(options[i]);
+                            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
+                            t.setTextColor(getColor(R.color.label_primary));
+                            item.addView(t);
+                            item.setOnClickListener(new View.OnClickListener() {
+                                @Override public void onClick(View v2) {
+                                    if (holder[0] != null) holder[0].dismiss();
+                                    onPick.pick(idx);
+                                    toast("已保存");
+                                    recreate();
+                                }
+                            });
+                            box.addView(item);
+                        }
+                        android.widget.ScrollView sc = new android.widget.ScrollView(SettingsActivity.this);
+                        sc.addView(box);
+                        // 高度上限按屏幕算：固定 360dp 在长列表里会把最后一项顶到按钮下面
+                        int cap = (int) (getResources().getDisplayMetrics().heightPixels * 0.42f);
+                        int h = Math.min(cap, Math.max(dp(60), options.length * dp(52)));
+                        sc.setLayoutParams(new LinearLayout.LayoutParams(
+                                ViewGroup.LayoutParams.MATCH_PARENT, h));
+                        DossierDialog dlg = DossierDialog.build(SettingsActivity.this,
+                                label, "CHOOSE", sc, "取消", null);
+                        holder[0] = dlg;
+                        dlg.show();
                     }
                 });
                 first[0] = false;

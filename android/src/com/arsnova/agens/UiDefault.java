@@ -26,4 +26,5 @@ public class UiDefault implements Ui {
     public int labelSecondary() { return 0xFF5C5C60; }
     public int labelTertiary() { return 0xFF8A8A8E; }
     public int labelCaption() { return 0xFFA9A9AD; }
+    public String rowAffordance() { return "\u203A"; }
 }

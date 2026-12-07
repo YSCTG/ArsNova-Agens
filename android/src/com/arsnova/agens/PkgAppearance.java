@@ -53,6 +53,7 @@ public final class PkgAppearance {
         public int labelSecondary() { return 0xFF5C5C60; }
         public int labelTertiary() { return 0xFF8A8A8E; }
         public int labelCaption() { return 0xFFA9A9AD; }
+    public String rowAffordance() { return "\u203A"; }
 
         private static int color(String hex, int def) {
             if (hex == null) return def;
@@ -105,6 +106,7 @@ public final class PkgAppearance {
         public int labelSecondary() { return 0xFF5C5C60; }
         public int labelTertiary() { return 0xFF8A8A8E; }
         public int labelCaption() { return 0xFFA9A9AD; }
+    public String rowAffordance() { return "\u203A"; }
         public int bubbleRadiusDp() { return 2; }
         public int bubblePadXDp() { return 14; }
         public int bubblePadYDp() { return 10; }

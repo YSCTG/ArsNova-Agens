@@ -39,6 +39,15 @@ public interface Ui {
     int labelTertiary();
     int labelCaption();
 
+    /**
+     * 可点行尾部那个提示符号。
+     *
+     * 为什么放在这里而不是宿主里写死：这是"样子"，不是"行为"。
+     * 想用 ›、想用 →、想干脆不要（空串），都由 appearance 包决定；
+     * 宿主只负责照着画。
+     */
+    String rowAffordance();
+
     /** 气泡圆角（dp）——聊天区的形状参数也归服务，换主题时一并换。 */
     int bubbleRadiusDp();
     /** 气泡内边距（dp），横向与纵向分开。 */
