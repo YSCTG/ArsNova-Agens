@@ -66,6 +66,7 @@ public final class Node {
             ZipEntry e;
             byte[] buf = new byte[8192];
             while ((e = zip.getNextEntry()) != null) {
+                if (!Zipx.safe(dir, e.getName())) continue;
                 File out = new File(dir, e.getName());
                 if (e.isDirectory()) {
                     //noinspection ResultOfMethodCallIgnored

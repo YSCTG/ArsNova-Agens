@@ -38,6 +38,9 @@ public final class Migrate {
     }
 
     /** 把当前应用的数据写到共享存储，供新包名的版本导入。 */
+    /** 是否连 API key 一起导出（明文）。默认不导出。 */
+    public static boolean exportKey = false;
+
     public static String export(Context c) {
         try {
             File d = dir(c);
@@ -59,9 +62,12 @@ public final class Migrate {
             }
             write(new File(d, "prefs.json"), prefs.toString(2).getBytes("UTF-8"));
 
-            // API key 明文（见类注释里的安全说明）
-            String key = Secret.get(p);
-            write(new File(d, "key.txt"), (key == null ? "" : key).getBytes("UTF-8"));
+            // 明文密钥不再默认导出：导出目录可能落在共享存储，任何 App 都读得到。
+            // 真要搬机器时由界面显式要求（afterExport 里提示用户自己去换 key 更稳妥）。
+            if (exportKey) {
+                String key = Secret.get(p);
+                write(new File(d, "key.txt"), (key == null ? "" : key).getBytes("UTF-8"));
+            }
 
             JSONObject meta = new JSONObject();
             meta.put("from", c.getPackageName());
@@ -70,7 +76,8 @@ public final class Migrate {
             meta.put("plugins", plugins);
             write(new File(d, "meta.json"), meta.toString(2).getBytes("UTF-8"));
 
-            return "已导出：" + sessions + " 个会话、" + plugins + " 个插件 → " + d.getAbsolutePath();
+            return "已导出：" + sessions + " 个会话、" + plugins + " 个插件 → " + d.getAbsolutePath()
+                    + (exportKey ? "\n注意：key.txt 是明文，搬完请删掉这个目录。" : "\n（未导出 API key；换机器时新机器上重新填一次更安全）");
         } catch (Exception e) {
             return "导出失败：" + e.getMessage();
         }

@@ -107,6 +107,12 @@ public final class PkgPlugins {
                         new CompoundButton.OnCheckedChangeListener() {
                             @Override public void onCheckedChanged(CompoundButton b, boolean on) {
                                 Market.setOn(c, nid, on);
+                                if (on) {
+                                    // 启用 = 同意它带来的钩子在这台机器上运行。
+                                    // 脚本以后变了，哈希对不上，钩子会自动停用。
+                                    int hn = PluginHooks.recordMarketConsent(c, nid, np);
+                                    if (hn > 0) a.toastPub("已允许 " + hn + " 个钩子脚本");
+                                }
                                 Agent.rebuildActiveTools();
                                 a.toastPub(on ? "已启用 · 立即生效" : "已停用 · 立即生效");
                             }

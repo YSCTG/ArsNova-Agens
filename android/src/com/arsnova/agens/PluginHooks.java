@@ -56,6 +56,12 @@ public final class PluginHooks {
         for (String[] pair : scripts(c, event)) {
             String pluginId = pair[0];
             String script = pair[1];
+            // 市场插件以前是"装完就在下一次工具调用时执行"，没有任何同意环节。
+            // 现在必须在界面里被启用过（=同意）才跑，否则跳过并记账。
+            if (!marketConsented(c, pluginId, script)) {
+                Audit.record(c, pluginId, "跳过钩子", "未同意运行 " + new File(script).getName());
+                continue;
+            }
             try {
                 String cmd = Python.commandFor(c, new File(script));
                 ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
@@ -84,6 +90,46 @@ public final class PluginHooks {
             }
         }
         return anpHooks(c, event, payload);
+    }
+
+    // ---------------- 市场插件的钩子同意 ----------------
+
+    public static final String MARKET_OK = "market_ok_";
+
+    /** 这个插件的钩子脚本有没有被同意过（脚本内容变了就算过期）。 */
+    public static boolean marketConsented(Context c, String pluginId, String scriptPath) {
+        if (pluginId == null || pluginId.isEmpty()) return false;
+        String raw = Prefs.get(c).getString(MARKET_OK + pluginId, "");
+        if (raw == null || raw.isEmpty()) return false;
+        String now = sha256Of(new File(scriptPath));
+        if (now.isEmpty()) return false;
+        return raw.contains(now);
+    }
+
+    /**
+     * 用户启用这个插件时调用一次：把当前的钩子脚本哈希记下来。
+     * 以后脚本被换掉，哈希对不上，钩子自动停用 —— 和 .anp 的同意模型一致。
+     */
+    public static int recordMarketConsent(Context c, String pluginId, JSONObject plugin) {
+        org.json.JSONArray hooks = null;
+        JSONObject cap = plugin.optJSONObject("capabilities");
+        if (cap != null) hooks = cap.optJSONArray("hooks");
+        if (hooks == null) hooks = plugin.optJSONArray("hooks");
+        if (hooks == null) return 0;
+        StringBuilder sb = new StringBuilder();
+        int n = 0;
+        for (int i = 0; i < hooks.length(); i++) {
+            JSONObject h = hooks.optJSONObject(i);
+            if (h == null) continue;
+            String sc = h.optString("script", "");
+            if (sc.isEmpty()) continue;
+            String h2 = sha256Of(new File(sc));
+            if (h2.isEmpty()) continue;
+            sb.append(h2).append('\n');
+            n++;
+        }
+        Prefs.get(c).edit().putString(MARKET_OK + pluginId, sb.toString()).apply();
+        return n;
     }
 
     // ---------------- .anp 插件（导入的生态插件） ----------------

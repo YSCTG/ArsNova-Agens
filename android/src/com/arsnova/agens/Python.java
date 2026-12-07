@@ -67,7 +67,8 @@ public final class Python {
             ZipEntry e;
             byte[] buf = new byte[8192];
             while ((e = zis.getNextEntry()) != null) {
-                File out = new File(lib, e.getName());
+                if (!Zipx.safe(lib, e.getName())) continue;
+        File out = new File(lib, e.getName());
                 if (e.isDirectory()) {
                     //noinspection ResultOfMethodCallIgnored
                     out.mkdirs();
@@ -88,7 +89,8 @@ public final class Python {
             InputStream lraw = c.getAssets().open("py_libs.zip");
             ZipInputStream lzip = new ZipInputStream(lraw);
             while ((e = lzip.getNextEntry()) != null) {
-                File out = new File(root, "lib/" + e.getName());
+                if (!Zipx.safe(root, "lib/" + e.getName())) continue;
+        File out = new File(root, "lib/" + e.getName());
                 File parent = out.getParentFile();
                 if (parent != null && !parent.isDirectory()) parent.mkdirs();
                 FileOutputStream os2 = new FileOutputStream(out);
@@ -162,7 +164,8 @@ public final class Python {
             ZipEntry e;
             byte[] buf = new byte[8192];
             while ((e = zip.getNextEntry()) != null) {
-                File out = new File(site, e.getName());
+                if (!Zipx.safe(site, e.getName())) continue;
+        File out = new File(site, e.getName());
                 if (e.isDirectory()) {
                     //noinspection ResultOfMethodCallIgnored
                     out.mkdirs();

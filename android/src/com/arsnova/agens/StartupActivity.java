@@ -248,6 +248,7 @@ public class StartupActivity extends Activity {
             byte[] buf = new byte[8192];
             int count = 0;
             while ((e = z.getNextEntry()) != null) {
+                if (!Zipx.safe(dir, e.getName())) continue;
                 java.io.File out = new java.io.File(dir, e.getName());
                 java.io.File parent = out.getParentFile();
                 if (parent != null && !parent.isDirectory()) {
