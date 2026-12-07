@@ -159,7 +159,7 @@ public final class PkgImport {
                 sb.append("\n已导入：实验室插件 ").append(id).append("（").append(f.skills.size())
                   .append(" 个技能）").append(overwrite ? "，**覆盖了同名插件**" : "");
                 if (mcpAdded > 0) sb.append("；MCP 服务器 ").append(mcpAdded).append(" 个（默认关着，去设置里开）");
-                sb.append("\n开新会话后生效；在 设置 → 自迭代插件 里可以提升到 Agns Mode。");
+                sb.append("\n开新会话后生效；在 设置 → 实验性插件 里可以提升到 Agens Mode。");
                 return sb.toString();
             } catch (Throwable t) {
                 return "导入失败：" + t;

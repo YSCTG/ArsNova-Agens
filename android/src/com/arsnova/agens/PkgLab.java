@@ -7,7 +7,7 @@ import android.widget.LinearLayout;
 import org.json.JSONObject;
 
 /**
- * 包：自迭代插件（实验室）。
+ * 包：实验性插件（实验室）。
  *
  * 这是「ArsNova Mode」的另一半：那个模式里模型会自己找/写插件，这里给人开关。
  * 分工很明确 ——
@@ -29,9 +29,9 @@ public final class PkgLab {
      * 有工具的包必须做成真插件（可开关、可单独装载），而不是编译在宿主里。
      */
     public static void install() {
-        Kernel.Pkg p = new Kernel.Pkg("lab", "自迭代插件");
+        Kernel.Pkg p = new Kernel.Pkg("lab", "实验性插件");
         p.version = "1.1";
-        p.label = "自迭代插件";
+        p.label = "实验性插件";
         p.hint = "找现成实现 / 装市场条目（ArsNova Mode 用）";
         p.tools.add(new FindTool());
         p.tools.add(new InstallTool());
@@ -265,7 +265,7 @@ public final class PkgLab {
 
     static final class LabSection implements Kernel.SettingsSection {
         public String id() { return "lab"; }
-        public String title() { return "自迭代插件"; }
+        public String title() { return "实验性插件"; }
         public int order() { return 25; }
 
         public void fill(final Context c, LinearLayout card, final Kernel.Rows r) {
