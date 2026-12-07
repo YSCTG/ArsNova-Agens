@@ -8,8 +8,8 @@
 
 import { Context } from './lib/index.js'
 import { pathToFileURL } from 'node:url'
-import { statSync, readFileSync } from 'node:fs'
-import { join, resolve } from 'node:path'
+import { statSync, readFileSync, existsSync } from 'node:fs'
+import { join, resolve, dirname } from 'node:path'
 
 const target = process.argv[2] || '.'
 const report = {
@@ -171,18 +171,30 @@ function isClassLike(fn) {
   } catch { return false }
 }
 
-async function runPlugin(plugin, ctx) {
+async function runPlugin(plugin, ctx, config = {}) {
   // 顺序很重要：函数（含 class）先判。
   // 因为 Function.prototype.apply 对任何函数都存在，先判 .apply 会把 class 也当插件方法调，
   // 报 "Class constructor cannot be invoked without 'new'"。
   if (typeof plugin === 'function') {
-    if (isClassLike(plugin)) return new plugin(ctx)
-    return plugin(ctx)
+    if (isClassLike(plugin)) return new plugin(ctx, config)
+    return plugin(ctx, config)
   }
   if (plugin && typeof plugin.apply === 'function') {
-    return plugin.apply.bind(plugin)(ctx, {})
+    return plugin.apply.bind(plugin)(ctx, config)
   }
   throw new Error('插件没有导出函数、class 或 apply()')
+}
+
+/** 插件配置：插件目录下的 config.json，作为 apply(ctx, config) 的第二个参数。 */
+function readConfig(dir) {
+  try {
+    const root = statSync(dir).isFile() ? dirname(dir) : dir
+    const f = join(root, 'config.json')
+    if (existsSync(f)) return JSON.parse(String(readFileSync(f, 'utf8')))
+  } catch (e) {
+    report.errors.push('config.json 读不了：' + e.message)
+  }
+  return {}
 }
 
 async function loadPlugin(dir) {
@@ -190,7 +202,7 @@ async function loadPlugin(dir) {
   if (!entry) throw new Error('没找到插件入口')
   const mod = await import(pathToFileURL(entry).href)
   const plugin = mod.default || mod
-  await runPlugin(plugin, wrapped)
+  await runPlugin(plugin, wrapped, readConfig(dir))
   return entry
 }
 
@@ -229,7 +241,7 @@ try {
     report.entry = entry
     const mod = await import(pathToFileURL(entry).href)
     const plugin = mod.default || mod
-    await runPlugin(plugin, wrapped)
+    await runPlugin(plugin, wrapped, readConfig(dir))
     report.ok = true
   }
 } catch (e) {

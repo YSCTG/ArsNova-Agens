@@ -877,7 +877,29 @@ public final class PkgImport {
         File e = dshEntryOf(plugin);
         String n = e == null ? "" : e.getName().toLowerCase();
         if (n.endsWith(".ts") || n.endsWith(".mts") || n.endsWith(".cts")) return true;
-        if (new File(plugin, "node_modules").isDirectory()) return true;
+        // 注意：我们自己补进去的 @deepseek-ai/cordis、cosmokit 不算"用户依赖"，
+        // 否则每个插件都会被无谓地打包一遍。
+        File nm = new File(plugin, "node_modules");
+        if (nm.isDirectory()) {
+            File[] kids = nm.listFiles();
+            if (kids != null) {
+                for (File k : kids) {
+                    String nmName = k.getName();
+                    if (nmName.startsWith(".")) continue;
+                    if (nmName.startsWith("@")) {
+                        File[] scoped = k.listFiles();
+                        if (scoped != null) {
+                            for (File sk : scoped) {
+                                String sn = sk.getName();
+                                if (!"cordis".equals(sn) && !"cosmokit".equals(sn)) return true;
+                            }
+                        }
+                        continue;
+                    }
+                    return true;
+                }
+            }
+        }
         try {
             String pj = read(new File(plugin, "package.json"));
             if (pj.contains("\"dependencies\"") || pj.contains("\"peerDependencies\"")) return true;
@@ -920,6 +942,10 @@ public final class PkgImport {
             StringBuilder cmd = new StringBuilder(quoted(esb.getAbsolutePath()))
                     .append(" ").append(quoted(entry.getAbsolutePath()))
                     .append(" --bundle --platform=node --format=esm --log-level=error")
+                    // 真实 npm 依赖多是 CJS，里面的 require 在 ESM 作用域里没有定义，
+                    // 不注入这一行就会报 "Dynamic require of \"util\" is not supported"
+                    .append(" ").append(quoted("--banner:js=import{createRequire as __cr}from'module';"
+                            + "const require=__cr(import.meta.url);"))
                     .append(" --outfile=").append(quoted(cached.getAbsolutePath()));
             ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd.toString());
             pb.directory(plugin);
