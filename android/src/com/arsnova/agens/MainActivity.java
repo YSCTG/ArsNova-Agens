@@ -1050,10 +1050,10 @@ Runtime rt = Runtime.getRuntime();
         Schedule.arm(this);
         dark = isNight();
         applySystemBars();
+        // 不再有独立的环境准备页：启动动画里已经包含"授权 + 填 key"两步，
+        // 再挡一页只是让人多点一次。这里只记住"启动过一次"。
         if (!prefs.getBoolean("onboarded", false)) {
-            startActivity(new android.content.Intent(this, SetupActivity.class));
-            finish();
-            return;
+            prefs.edit().putBoolean("onboarded", true).apply();
         }
         // 冷启动底色：主题是 Material.Light，窗口先白一下再被内容盖住，
 // 看起来就像"闪了一下旧界面"。先把窗口刷成页面底色。
