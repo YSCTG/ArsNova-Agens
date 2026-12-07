@@ -557,6 +557,7 @@ public class MainActivity extends Activity implements Agent.Listener {
                                     }
                                     @Override public boolean root() { return false; }
                                     @Override public boolean confirm(String t, String s) { return true; }
+
                                     @Override public void attachImage(java.io.File f) {}
                                 };
                                 java.util.List<Kernel.Pkg> pkgs = Kernel.packages();
@@ -5976,6 +5977,48 @@ Runtime rt = Runtime.getRuntime();
         try { latch.await(120, java.util.concurrent.TimeUnit.SECONDS); }
         catch (InterruptedException ignored) {}
         return picked[0];
+    }
+
+    /**
+     * 带范围的确认：三选一。
+     * 说清楚"这是什么能力 + 对谁"，并允许把授权限定到这个范围、8 小时。
+     */
+    @Override public int confirmScoped(final String cap, final String title, final String target) {
+        final int[] out = { 2 };
+        final java.util.concurrent.CountDownLatch latch = new java.util.concurrent.CountDownLatch(1);
+        runOnUiThread(new Runnable() {
+            @Override public void run() {
+                final DossierDialog[] holder = new DossierDialog[1];
+                android.widget.LinearLayout box = new android.widget.LinearLayout(MainActivity.this);
+                box.setOrientation(android.widget.LinearLayout.VERTICAL);
+                android.widget.TextView t1 = new android.widget.TextView(MainActivity.this);
+                t1.setText(title);
+                t1.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 13);
+                box.addView(t1);
+                android.widget.TextView t2 = new android.widget.TextView(MainActivity.this);
+                String scope = Policy.scopeOf(cap, target);
+                t2.setText("对象：" + target + (scope.isEmpty() ? "" : "\n范围：" + scope)
+                        + "\n授权选项：只这一次 / 本任务内（8 小时）都允许 / 拒绝");
+                t2.setTextSize(android.util.TypedValue.COMPLEX_UNIT_SP, 12);
+                t2.setPadding(0, 12, 0, 0);
+                box.addView(t2);
+                DossierDialog d = DossierDialog.build(MainActivity.this, "需要你确认", cap, box,
+                        "拒绝", "允许一次");
+                d.withNeutral("本任务内都允许", new Runnable() {
+                    @Override public void run() { out[0] = 1; holder[0].dismiss(); latch.countDown(); }
+                });
+                d.onPositive(new Runnable() {
+                    @Override public void run() { out[0] = 0; holder[0].dismiss(); latch.countDown(); }
+                });
+                d.onNegative(new Runnable() {
+                    @Override public void run() { out[0] = 2; holder[0].dismiss(); latch.countDown(); }
+                });
+                holder[0] = d;
+                d.show();
+            }
+        });
+        try { latch.await(5, java.util.concurrent.TimeUnit.MINUTES); } catch (Throwable ignored) {}
+        return out[0];
     }
 
     @Override public boolean confirm(String title, String body) {

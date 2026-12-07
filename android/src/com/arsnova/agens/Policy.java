@@ -122,6 +122,88 @@ public final class Policy {
     /** 极危：自动模式下也照问。 */
     public static boolean extreme(String capName) { return ASK_EXTREME.contains(capName); }
 
+    // ---------------- 资源级授权（范围 + 期限） ----------------
+    //
+    // "允许写文件"太粗：写 ./out/x.txt 和写 ~/.ssh/authorized_keys 不是一回事。
+    // 所以授权带范围（目录 / 主机）和期限，过点自动失效。
+
+    public static final String GRANTS = "perm_grants";
+
+    /** 一次授权：哪个能力、管哪个范围、什么时候过期。 */
+    public static org.json.JSONArray grants(Context c) {
+        String raw = Prefs.get(c).getString(GRANTS, "");
+        if (raw == null || raw.isEmpty()) return new org.json.JSONArray();
+        try {
+            org.json.JSONArray all = new org.json.JSONArray(raw);
+            org.json.JSONArray live = new org.json.JSONArray();
+            long now = System.currentTimeMillis();
+            for (int i = 0; i < all.length(); i++) {
+                org.json.JSONObject g = all.optJSONObject(i);
+                if (g != null && g.optLong("until", 0) > now) live.put(g);
+            }
+            return live;
+        } catch (Throwable t) {
+            return new org.json.JSONArray();
+        }
+    }
+
+    public static void grant(Context c, String cap, String scope, int minutes) {
+        org.json.JSONArray all = grants(c);
+        try {
+            org.json.JSONObject g = new org.json.JSONObject();
+            g.put("cap", cap);
+            g.put("scope", scope == null ? "" : scope);
+            g.put("until", System.currentTimeMillis() + Math.max(1, minutes) * 60000L);
+            all.put(g);
+        } catch (Throwable ignored) {}
+        Prefs.get(c).edit().putString(GRANTS, all.toString()).apply();
+    }
+
+    public static void clearGrants(Context c) {
+        Prefs.get(c).edit().remove(GRANTS).apply();
+    }
+
+    /** 从目标里提取"范围"：文件取所在目录，网址取主机，其余原样。 */
+    public static String scopeOf(String cap, String target) {
+        if (target == null) return "";
+        String t = target.trim();
+        if (cap != null && cap.startsWith("fs.")) {
+            int cut = Math.max(t.lastIndexOf('/'), t.lastIndexOf('\\'));
+            return cut > 0 ? t.substring(0, cut) : t;
+        }
+        if (cap != null && cap.startsWith("net.")) {
+            try {
+                java.net.URL u = new java.net.URL(t.replaceFirst("^\\S+\\s+", ""));
+                return u.getHost();
+            } catch (Throwable e) {
+                return t;
+            }
+        }
+        return "";
+    }
+
+    /** 这个动作是否落在已有授权里。 */
+    public static boolean granted(Context c, String cap, String target) {
+        if (c == null) return false;
+        String scope = scopeOf(cap, target);
+        org.json.JSONArray all = grants(c);
+        for (int i = 0; i < all.length(); i++) {
+            org.json.JSONObject g = all.optJSONObject(i);
+            if (g == null || !cap.equals(g.optString("cap", ""))) continue;
+            String gs = g.optString("scope", "");
+            if (gs.isEmpty()) return true;                       // 不限范围
+            if (!scope.isEmpty() && scope.startsWith(gs)) return true;
+        }
+        return false;
+    }
+
+    /** 给确认框用的人话描述。 */
+    public static String describe(String capName) {
+        Cap c = CAPS.get(capName);
+        if (c == null) return capName;
+        return c.desc;
+    }
+
     /** 这个能力在当前模式下要不要问。 */
     public static boolean needsApproval(Context c, String capName) {
         if (c == null || capName == null) return false;

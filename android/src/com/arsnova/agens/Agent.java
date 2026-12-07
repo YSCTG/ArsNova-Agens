@@ -64,6 +64,14 @@ public final class Agent {
         void onRender(String html, String url);
         boolean confirm(String title, String body);
 
+        /**
+         * 带范围的确认。返回：0=只这一次，1=本任务内都允许，2=拒绝。
+         * 默认退化成原来的两选一，界面没实现也不会坏。
+         */
+        default int confirmScoped(String cap, String title, String text) {
+            return confirm(title, text) ? 0 : 2;
+        }
+
         /** 让用户从选项里选（多选用「 / 」连接）。null 表示没选。 */
         default String askChoice(String title, String[] options, boolean multi) { return null; }
     }
@@ -1278,8 +1286,20 @@ public final class Agent {
         }
         // 全审批模式：即使能力本身是 AUTO，危险的那几类也要问一次。
         if (d == Policy.Decision.AUTO && Policy.needsApproval(ctx, cap)) d = Policy.Decision.CONFIRM;
+        // 已经授权过的范围（同目录 / 同主机，且没过期）不再问
+        if (d == Policy.Decision.CONFIRM && Policy.granted(ctx, cap, target)) {
+            Policy.Audit.append(filesDir, cap, "grant", target);
+            d = Policy.Decision.AUTO;
+        }
         if (d == Policy.Decision.CONFIRM) {
-            boolean pass = listener.confirm(cap, target);
+            // 说清楚：什么能力、对谁、能不能回滚
+            int pick = listener.confirmScoped(cap, Policy.describe(cap), target);
+            if (pick == 1) {
+                Policy.grant(ctx, cap, Policy.scopeOf(cap, target), 8 * 60);
+                Policy.Audit.append(filesDir, cap, "human", "GRANT-8h " + target);
+                pick = 0;
+            }
+            boolean pass = pick == 0;
             if (!pass) {
                 listener.onTool(cap, "已拒绝");
                 Policy.Audit.append(filesDir, cap, "human", "REJECT " + target);
