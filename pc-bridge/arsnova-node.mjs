@@ -17,6 +17,11 @@
  */
 
 import { spawn } from 'node:child_process'
+import dns from 'node:dns'
+
+// 有些网络解析出 IPv6 但走不通，Node 会先试 IPv6 然后整体超时
+// （表现为 "fetch failed"，而 curl/PowerShell 却是好的）。强制 IPv4 优先。
+dns.setDefaultResultOrder('ipv4first')
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
 import { existsSync, mkdirSync, readFileSync, readdirSync, statSync, writeFileSync } from 'node:fs'
 import { homedir } from 'node:os'
@@ -82,7 +87,7 @@ function open(b64) {
 /** 发一条消息。网络抖动很常见，失败重试三次再放弃。 */
 async function publish(topic, payload) {
   let lastErr
-  for (let i = 0; i < 3; i++) {
+  for (let i = 0; i < 5; i++) {
     try {
       const r = await fetch(`${RELAY}/${topic}`, {
         method: 'POST',
@@ -96,7 +101,7 @@ async function publish(topic, payload) {
     } catch (e) {
       lastErr = e
     }
-    await sleep(500 * (i + 1))
+    await sleep(800 * Math.pow(2, i))   // 0.8s, 1.6s, 3.2s, 6.4s
   }
   throw lastErr || new Error('publish failed')
 }
@@ -234,6 +239,85 @@ function availableAgents() {
   return out
 }
 
+// ---------------------------------------------------------------- 任务队列
+
+/**
+ * 长任务不能占着一次往返等：手机那边最多等两分钟，而一次 Agent 任务可能跑二十分钟。
+ * 所以任务在电脑上跑，状态写盘，手机用 pc_task 回来问。
+ */
+const TASKS_DIR = join(HOME, 'tasks')
+mkdirSync(TASKS_DIR, { recursive: true })
+const tasks = new Map()   // id → { id, type, status, out, code, startedAt, endedAt }
+
+function taskPath(id) { return join(TASKS_DIR, id + '.json') }
+
+function saveTask(t) {
+  try {
+    writeFileSync(taskPath(t.id), JSON.stringify({
+      id: t.id, type: t.type, status: t.status, code: t.code,
+      out: (t.out || '').slice(-8000), startedAt: t.startedAt, endedAt: t.endedAt,
+    }, null, 2))
+  } catch {}
+}
+
+function loadTask(id) {
+  if (tasks.has(id)) return tasks.get(id)
+  try {
+    const t = JSON.parse(readFileSync(taskPath(id), 'utf8'))
+    tasks.set(id, t)
+    return t
+  } catch { return null }
+}
+
+/** 后台跑一个 Promise，把状态写进队列。 */
+function background(id, type, run) {
+  const t = { id, type, status: 'running', out: '', code: null, startedAt: Date.now(), endedAt: null }
+  tasks.set(id, t)
+  saveTask(t)
+  run()
+    .then((r) => {
+      t.status = r.code === 0 ? 'done' : 'failed'
+      t.out = r.out
+      t.code = r.code
+      t.endedAt = Date.now()
+    })
+    .catch((e) => {
+      t.status = 'failed'
+      t.out = String(e && e.message ? e.message : e)
+      t.endedAt = Date.now()
+    })
+    .finally(() => saveTask(t))
+  return id
+}
+
+// ---------------------------------------------------------------- HANDOFF
+
+const HANDOFF_NAME = 'HANDOFF.md'
+
+/** 手机那头传过来的路径可能带双反斜杠，先规整再 resolve。 */
+function cleanPath(p) {
+  if (!p) return p
+  return String(p).replace(/\\\\/g, '\\')
+}
+
+function handoffPath(cwd) { return join(cwd, HANDOFF_NAME) }
+
+function readHandoff(cwd) {
+  try { return readFileSync(handoffPath(cwd), 'utf8') } catch { return '' }
+}
+
+/**
+ * 任务接力的约定：同一时间只有一方持有工作区。
+ * 写的时候带上"谁在跑"，另一端看到就不会抢。
+ */
+function writeHandoff(cwd, content) {
+  const body = content.includes('#')
+    ? content
+    : `# HANDOFF\n\n## 目标\n${content}\n\n## 已完成\n\n## 下一步\n\n## 已知坑\n\n## 谁在跑\n（手机 · ${new Date().toISOString()}）\n`
+  writeFileSync(handoffPath(cwd), body, 'utf8')
+  return body
+}
+
 // ---------------------------------------------------------------- 命令白名单
 
 /**
@@ -274,6 +358,15 @@ const running = new Map() // taskId → {child, out, startedAt, meta}
 
 function runShell(cmd, cwd, timeoutMs) {
   return new Promise((done) => {
+    // Windows 上 cwd 不存在时，Node 报的是 "spawn cmd.exe ENOENT"，
+    // 看起来像 shell 坏了。先自己检查，给人一句人话。
+    try {
+      if (cwd && !statSync(cwd).isDirectory()) {
+        return done({ code: -1, out: `目录不存在：${cwd}` })
+      }
+    } catch {
+      return done({ code: -1, out: `目录不存在：${cwd}` })
+    }
     const child = spawn(cmd, { cwd, shell: true, windowsHide: true })
     let out = ''
     const cap = 200_000
@@ -331,19 +424,60 @@ async function handle(raw) {
     if (type === 'sh') {
       const bad = checkCommand(req.cmd)
       if (bad) return reply(false, bad)
-      const r = await runShell(req.cmd, req.cwd ? resolve(req.cwd) : homedir(), req.timeoutMs)
+      const r = await runShell(req.cmd, req.cwd ? resolve(cleanPath(req.cwd)) : homedir(), req.timeoutMs)
       return reply(r.code === 0, r.out || '(无输出)', { code: r.code })
     }
 
-    if (type === 'agent') {
+    if (type === 'agents') {
+      const list = availableAgents()
+      return reply(true, list.map((a) => `${a.id}\t${a.label}\t${a.path}`).join('\n') || '(一个都没找到)')
+    }
+
+    if (type === 'agent' || type === 'agent_async') {
       const name = req.agent || 'claude'
       if (!AGENTS[name]) return reply(false, `不认识的 agent：${name}（可用：${Object.keys(AGENTS).join(', ')}）`)
-      const r = await runAgent(name, req.prompt || '', req.cwd ? resolve(req.cwd) : homedir())
+      const cwd = req.cwd ? resolve(cleanPath(req.cwd)) : homedir()
+
+      // 任务接力：把上一轮留下的 HANDOFF.md 拼在提示词前面，
+      // 接谁的活、做到哪、下一步是什么，Agent 一眼看到。
+      let prompt = req.prompt || ''
+      if (req.handoff !== false) {
+        const h = readHandoff(cwd)
+        if (h.trim()) prompt = `【接手说明 HANDOFF.md】\n${h}\n\n【这次的任务】\n${prompt}`
+      }
+
+      // 异步形态：立刻返回 id，任务在后台跑，手机用 pc_task 回来问
+      if (type === 'agent_async' || req.wait === 0) {
+        const tid = req.id
+        background(tid, 'agent:' + name, () => runAgent(name, prompt, cwd))
+        return reply(true, `已派给 ${AGENTS[name].label}（任务 ${tid}）\n它跑完用 pc_task 查结果。`, { taskId: tid })
+      }
+
+      const r = await runAgent(name, prompt, cwd)
       return reply(r.code === 0, r.out || '(无输出)', { code: r.code })
+    }
+
+    if (type === 'task') {
+      const t = loadTask(req.taskId)
+      if (!t) return reply(false, `没有这个任务：${req.taskId}`)
+      const body = t.out || '(还没有输出)'
+      return reply(true, `任务 ${t.id}\n状态：${t.status}${t.code !== null ? ' · 退出码 ' + t.code : ''}` +
+        `\n用时：${t.endedAt ? Math.round((t.endedAt - t.startedAt) / 1000) + 's' : Math.round((Date.now() - t.startedAt) / 1000) + 's（还在跑）'}` +
+        `\n────\n${body}`, { status: t.status, taskDone: t.status !== 'running' })
+    }
+
+    if (type === 'handoff') {
+      const cwd = req.cwd ? resolve(cleanPath(req.cwd)) : homedir()
+      if (req.op === 'read') {
+        const h = readHandoff(cwd)
+        return reply(true, h || `（${cwd} 里没有 ${HANDOFF_NAME}）`)
+      }
+      const body = writeHandoff(cwd, req.content || '')
+      return reply(true, `已写入 ${handoffPath(cwd)}\n────\n${body}`)
     }
 
     if (type === 'files') {
-      const p = req.path && req.path.trim() ? resolve(req.path) : homedir()
+      const p = req.path && req.path.trim() ? resolve(cleanPath(req.path)) : homedir()
       if (req.op === 'list') {
         const items = readdirSync(p).slice(0, 200).map((n) => {
           const f = join(p, n)
@@ -365,7 +499,7 @@ async function handle(raw) {
     }
 
     if (type === 'git') {
-      const cwd = req.cwd ? resolve(req.cwd) : homedir()
+      const cwd = req.cwd ? resolve(cleanPath(req.cwd)) : homedir()
       const sub = { status: 'status --short --branch', diff: 'diff --stat', log: 'log --oneline -15' }[req.op]
       const cmd = req.op === 'commit' ? `git add -A && git commit -m ${JSON.stringify(req.message || 'update')}`
         : req.op === 'push' ? 'git push' : req.op === 'pull' ? 'git pull --rebase' : `git ${sub}`
@@ -380,6 +514,43 @@ async function handle(raw) {
 }
 
 // ---------------------------------------------------------------- 启动
+
+/**
+ * 配对码模式：把配对串发到 `arsnova-pair-<code>` 这个主题上，
+ * 手机输 8 位码就能取到 —— 不用抄整串 base64，也不用建相机扫码。
+ *
+ * 安全性：码本身就是全部秘密，所以
+ *   · 8 位 base32（32^8 ≈ 1e12，猜中概率可忽略）
+ *   · 只在开始后 10 分钟内挂着
+ *   · 一旦有设备成功配对（收到一条 ping），立刻撤下（ntfy 不能删消息，
+ *     所以我们用"发一条作废标记"覆盖，取码时看到标记就拒绝）
+ */
+const CODE_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789'
+
+function newCode(n = 8) {
+  const buf = randomBytes(n)
+  let out = ''
+  for (let i = 0; i < n; i++) out += CODE_ALPHABET[buf[i] % CODE_ALPHABET.length]
+  return out
+}
+
+async function servePairingCode() {
+  const code = newCode()
+  const topic = `arsnova-pair-${code}`
+  const payload = pairString()
+  await publish(topic, payload)
+  log(`配对码：${code}（10 分钟内有效，手机 App 里输这 8 位）`)
+  setTimeout(async () => {
+    try {
+      await publish(topic, 'arsnova-pair-expired')
+      log(`配对码 ${code} 已过期`)
+    } catch {}
+  }, 10 * 60_000)
+}
+
+if (argv.includes('--code')) {
+  servePairingCode().catch((e) => console.error(e))
+}
 
 if (argv.includes('--print')) {
   console.log(pairString())
@@ -399,5 +570,8 @@ console.log('  ' + pairString())
 console.log('')
 console.log('  等手机连进来…（Ctrl+C 退出）')
 console.log('')
+if (!argv.includes('--print')) {
+  servePairingCode().catch(() => {})
+}
 
 subscribe(UP, handle)

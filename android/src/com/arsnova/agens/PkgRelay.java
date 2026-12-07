@@ -43,6 +43,9 @@ public final class PkgRelay {
         p.tools.add(new PingTool());
         p.tools.add(new RunTool());
         p.tools.add(new FilesTool());
+        p.tools.add(new TaskTool());     // 长任务：派完就走，回头再问
+        p.tools.add(new HandoffTool());  // 任务接力：HANDOFF.md
+        p.tools.add(new GitTool());      // 共享工作区：git
         Kernel.register(p);
     }
 
@@ -127,18 +130,63 @@ public final class PkgRelay {
     }
 
     static void publish(Context c, String topic, String body) throws Exception {
+        Throwable last = null;
+        for (int attempt = 0; attempt < 3; attempt++) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(relayOf(c).replaceAll("/+$", "") + "/" + topic).openConnection();
+                conn.setRequestMethod("POST");
+                conn.setDoOutput(true);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
+                conn.setRequestProperty("Content-Type", "text/plain");
+                OutputStream os = conn.getOutputStream();
+                os.write(body.getBytes("UTF-8"));
+                os.close();
+                int code = conn.getResponseCode();
+                if (code < 400) return;
+                last = new Exception("中继拒绝：" + code);
+                if (code == 429) Thread.sleep(3000L * (attempt + 1));
+            } catch (Throwable t) {
+                last = t;
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            try { Thread.sleep(800L * (attempt + 1)); } catch (InterruptedException ignored) {}
+        }
+        throw last instanceof Exception ? (Exception) last : new Exception(String.valueOf(last));
+    }
+
+    /** 按配对码去中继上取回配对串（电脑端只挂 10 分钟）。 */
+    static JSONObject fetchByCode(String relay, String code) {
         HttpURLConnection conn = null;
         try {
-            conn = (HttpURLConnection) new URL(relayOf(c).replaceAll("/+$", "") + "/" + topic).openConnection();
-            conn.setRequestMethod("POST");
-            conn.setDoOutput(true);
+            String url = relay.replaceAll("/+$", "") + "/arsnova-pair-" + code + "/json?poll=1";
+            conn = (HttpURLConnection) new URL(url).openConnection();
             conn.setConnectTimeout(8000);
             conn.setReadTimeout(15000);
-            conn.setRequestProperty("Content-Type", "text/plain");
-            OutputStream os = conn.getOutputStream();
-            os.write(body.getBytes("UTF-8"));
-            os.close();
-            if (conn.getResponseCode() >= 400) throw new Exception("中继拒绝：" + conn.getResponseCode());
+            conn.setRequestProperty("Accept", "application/x-ndjson");
+            if (conn.getResponseCode() >= 400) return null;
+            InputStream in = conn.getInputStream();
+            ByteArrayOutputStream bo = new ByteArrayOutputStream();
+            byte[] buf = new byte[4096];
+            int n;
+            while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+            in.close();
+            String best = null;
+            for (String line : bo.toString("UTF-8").split("\n")) {
+                if (line.trim().isEmpty()) continue;
+                JSONObject m;
+                try { m = new JSONObject(line); } catch (Throwable t) { continue; }
+                if (!"message".equals(m.optString("event"))) continue;
+                best = m.optString("message", "");
+            }
+            if (best == null || best.contains("expired")) return null;
+            JSONObject out = new JSONObject();
+            out.put("pair", best.trim());
+            return out;
+        } catch (Throwable t) {
+            return null;
         } finally {
             if (conn != null) conn.disconnect();
         }
@@ -182,8 +230,8 @@ public final class PkgRelay {
             try {
                 conn = (HttpURLConnection) new URL(
                         relayOf(c).replaceAll("/+$", "") + "/" + down + "/json?poll=1&since=" + since).openConnection();
-                conn.setConnectTimeout(8000);
-                conn.setReadTimeout(20000);
+                conn.setConnectTimeout(15000);
+                conn.setReadTimeout(30000);
                 conn.setRequestProperty("Accept", "application/x-ndjson");
                 int code = conn.getResponseCode();
                 if (code < 400) {
@@ -209,7 +257,7 @@ public final class PkgRelay {
             } finally {
                 if (conn != null) conn.disconnect();
             }
-            try { Thread.sleep(1200); } catch (InterruptedException ignored) {}
+            try { Thread.sleep(1500); } catch (InterruptedException ignored) {}
         }
         JSONObject timeout = new JSONObject();
         try {
@@ -231,14 +279,27 @@ public final class PkgRelay {
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
-                    new String[]{"pair", "path"}, new String[]{"string", "string"},
-                    new String[]{"配对串本身", "或者：写着一行配对串的文件路径"}),
+                    new String[]{"pair", "path", "code", "relay"},
+                    new String[]{"string", "string", "string", "string"},
+                    new String[]{"配对串本身",
+                            "或者：写着一行配对串的文件路径",
+                            "或者：电脑上显示的 8 位配对码（最简单）",
+                            "配合 code 用，默认 https://ntfy.sh"}),
                     new String[]{});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
             Context c = ctx.app();
             String pair = a.optString("pair", "").trim();
             String path = a.optString("path", "").trim();
+            String code = a.optString("code", "").trim().toUpperCase(java.util.Locale.US);
+            if (pair.isEmpty() && !code.isEmpty()) {
+                // 配对码：电脑把那串东西短时间挂在 arsnova-pair-<码> 上
+                JSONObject got = fetchByCode(a.optString("relay", "https://ntfy.sh"), code);
+                if (got == null) return "没取到配对码 " + code + "（可能已过期，回电脑上看新的）";
+                String r = got.optString("pair", "");
+                if (!r.startsWith("arsnova://pair")) return "这个码的内容不对：已过期或被覆盖";
+                pair = r;
+            }
             if (pair.isEmpty() && !path.isEmpty()) {
                 File f = new File(path);
                 if (!f.isAbsolute()) f = new File(ctx.workspace(), path);
@@ -312,19 +373,86 @@ public final class PkgRelay {
             String sh = a.optString("cmd", "").trim();
             String prompt = a.optString("prompt", "");
             String cwd = a.optString("cwd", "");
+            boolean async = a.optInt("wait", 120) <= 0;
             if (!agent.isEmpty()) {
-                cmd.put("type", "agent").put("agent", agent).put("prompt", prompt);
+                cmd.put("type", async ? "agent_async" : "agent").put("agent", agent).put("prompt", prompt);
+                if (async) {
+                    cmd.put("wait", 0);
+                }
             } else if (!sh.isEmpty()) {
                 cmd.put("type", "sh").put("cmd", sh);
             } else {
                 return "错误：给 agent+prompt 或 cmd 之一";
             }
             if (!cwd.isEmpty()) cmd.put("cwd", cwd);
-            int wait = Math.max(10, Math.min(300, a.optInt("wait", 120)));
+            int wait = async ? 15 : Math.max(10, Math.min(300, a.optInt("wait", 120)));
             JSONObject res = send(ctx.app(), cmd, wait);
             String text = res.optString("text", "");
             if (!res.optBoolean("ok")) return "电脑那边没成功：\n" + text;
             return text.isEmpty() ? "(电脑没有输出)" : text;
+        }
+    }
+
+    /** 长任务：派完就走，回头用 pc_task 问结果。 */
+    static final class TaskTool extends Kernel.PkgTool {
+        public String name() { return "pc_task"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "查一个派给电脑的长任务现在的状态和输出。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"id"}, new String[]{"string"}, new String[]{"任务 id"}),
+                    new String[]{"id"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "task").put("taskId", a.optString("id", ""));
+            JSONObject res = send(ctx.app(), cmd, 30);
+            return res.optBoolean("ok") ? res.optString("text") : "失败：" + res.optString("text");
+        }
+    }
+
+    /** 任务接力：读写共享工作区里的 HANDOFF.md。 */
+    static final class HandoffTool extends Kernel.PkgTool {
+        public String name() { return "pc_handoff"; }
+        public String capability() { return "net.fetch"; }
+        public String description() {
+            return "任务接力：读或写电脑上工作区的 HANDOFF.md。"
+                    + "电脑端起 Agent 时会自动把它拼在提示词前面，所以接谁的活不用人复述。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"op", "content", "cwd"}, new String[]{"string", "string", "string"},
+                    new String[]{"read / write", "write 时的正文", "电脑上的工作区目录"}),
+                    new String[]{"op"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "handoff").put("op", a.optString("op", "read"));
+            if (a.has("content")) cmd.put("content", a.optString("content", ""));
+            if (a.has("cwd")) cmd.put("cwd", a.optString("cwd", ""));
+            JSONObject res = send(ctx.app(), cmd, 45);
+            return res.optBoolean("ok") ? res.optString("text") : "失败：" + res.optString("text");
+        }
+    }
+
+    /** 共享工作区：git。 */
+    static final class GitTool extends Kernel.PkgTool {
+        public String name() { return "pc_git"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "在电脑的工作区里跑 git：status / diff / log / commit / push / pull。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"op", "cwd", "message"}, new String[]{"string", "string", "string"},
+                    new String[]{"status / diff / log / commit / push / pull", "电脑上的仓库目录", "commit 时的说明"}),
+                    new String[]{"op"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "git").put("op", a.optString("op", "status"));
+            if (a.has("cwd")) cmd.put("cwd", a.optString("cwd", ""));
+            if (a.has("message")) cmd.put("message", a.optString("message", ""));
+            JSONObject res = send(ctx.app(), cmd, 120);
+            return res.optBoolean("ok") ? res.optString("text") : "失败：" + res.optString("text");
         }
     }
 

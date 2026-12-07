@@ -4,6 +4,8 @@
  * 用法：node _test-client.mjs "<配对串>" [agent|sh|ping]
  */
 import { createCipheriv, createDecipheriv, randomBytes } from 'node:crypto'
+import dns from 'node:dns'
+dns.setDefaultResultOrder('ipv4first')
 
 const pair = process.argv[2]
 const mode = process.argv[3] || 'ping'
