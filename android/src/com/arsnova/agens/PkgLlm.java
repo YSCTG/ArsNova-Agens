@@ -21,15 +21,10 @@ public final class PkgLlm {
 
         public void fill(final Context c, android.widget.LinearLayout card, final Kernel.Rows r) {
             final LlmCfg.Provider cur = LlmCfg.byId(LlmCfg.providerId(c));
-            final LlmCfg.Model nowModel = LlmCfg.currentModel(c);
-            r.row("当前：" + cur.label,
-                    LlmCfg.model(c) + " · " + LlmCfg.baseUrl(c)
-                            + (nowModel == null ? "" : (nowModel.hasEffort() ? " · 支持推理档" : " · 无推理档")),
-                    null);
 
             String[] labels = new String[LlmCfg.ALL.length];
             for (int i = 0; i < LlmCfg.ALL.length; i++) labels[i] = LlmCfg.ALL[i].label;
-            r.choose("服务商", "换一家就换地址和模型；密钥要自己换成那家的", labels,
+            r.choose("服务商", cur.label + " · 换家会换地址与默认模型", labels,
                     new Kernel.OnPick() {
                         @Override public void pick(int i) {
                             LlmCfg.use(c, LlmCfg.ALL[i]);
@@ -56,7 +51,8 @@ public final class PkgLlm {
                     ml = java.util.Arrays.copyOf(ml, ml.length + 1);
                     ml[ml.length - 1] = "（当前模型不在清单里：" + cm + "）";
                 }
-                r.choose("模型", LlmCfg.modelsSource(c), ml, new Kernel.OnPick() {
+                r.choose("模型", cm + (LlmCfg.currentModel(c) != null
+                                && LlmCfg.currentModel(c).hasEffort() ? " · 支持推理档" : ""), ml, new Kernel.OnPick() {
                     @Override public void pick(int i) {
                         if (i >= 0 && i < ms.size()) {
                             LlmCfg.setModel(c, cur.id, ms.get(i).id);
@@ -69,7 +65,7 @@ public final class PkgLlm {
             }
 
             // 从服务商拉真实清单（要 key；放到后台，别卡界面）
-            r.row("刷新模型清单", "用你的 key 问服务商要一份真的清单，" + LlmCfg.modelsSource(c),
+            r.row("刷新模型清单", LlmCfg.modelsSource(c),
                     new android.view.View.OnClickListener() {
                         @Override public void onClick(final android.view.View v) {
                             ((SettingsActivity) c).toastPub("正在向 " + cur.label + " 要清单…");
@@ -120,7 +116,7 @@ public final class PkgLlm {
             fs.add(new Kernel.Field("base_url", "接口地址（含 /v1 这类前缀）",
                     LlmCfg.baseUrl(c), false));
             fs.add(new Kernel.Field("model", "模型名", LlmCfg.model(c), false));
-            r.form("接口地址与模型", "OpenAI 兼容的服务都能用", "改地址 / 改模型", fs,
+            r.form("接口地址与模型", LlmCfg.baseUrl(c) + " · OpenAI 兼容都能用", "改地址 / 改模型", fs,
                     new Kernel.OnFormSave() {
                         @Override public void save(java.util.Map<String, String> v) {
                             String base = v.get("base_url");

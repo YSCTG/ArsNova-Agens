@@ -294,7 +294,7 @@ public final class LlmCfg {
 
     public static final Provider[] ALL = {
             // DeepSeek 的价是公开且稳定的，直接内置
-            new Provider("deepseek", "DeepSeek（官方）", "https://api.deepseek.com",
+            new Provider("deepseek", "DeepSeek", "https://api.deepseek.com",
                     "deepseek-flash", true, 0.006, 0.30, 1.20),
             // 其余服务商的价格变动频繁，不内置假数字：填了才显示成本
             new Provider("openai", "OpenAI", "https://api.openai.com/v1",

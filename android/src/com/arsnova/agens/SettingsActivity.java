@@ -858,25 +858,40 @@ public class SettingsActivity extends Activity {
 
     /** 一行：标题 + 说明，可点。 */
     private void actionRow(LinearLayout parent, String label, String sub, View.OnClickListener l) {
-        LinearLayout row = new LinearLayout(this);
-        row.setOrientation(LinearLayout.VERTICAL);
-        row.setPadding(dp(16), dp(11), dp(16), dp(11));
-        if (l != null) row.setOnClickListener(l);
+        // 可点的行给一个右侧箭头：以前它和静态行长得一模一样，用户不知道能点。
+        LinearLayout outer = new LinearLayout(this);
+        outer.setOrientation(LinearLayout.HORIZONTAL);
+        outer.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        outer.setPadding(dp(16), dp(11), dp(16), dp(11));
+        if (l != null) outer.setOnClickListener(l);
 
+        LinearLayout box = new LinearLayout(this);
+        box.setOrientation(LinearLayout.VERTICAL);
         TextView t = new TextView(this);
         t.setText(label);
         t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 15);
         t.setTextColor(getColor(R.color.label_primary));
-        row.addView(t);
+        box.addView(t);
         if (sub != null && !sub.isEmpty()) {
             TextView s = new TextView(this);
             s.setText(sub);
             s.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
             s.setTextColor(getColor(R.color.label_tertiary));
             s.setPadding(0, dp(2), 0, 0);
-            row.addView(s);
+            box.addView(s);
         }
-        parent.addView(row);
+        outer.addView(box, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        if (l != null) {
+            TextView arrow = new TextView(this);
+            arrow.setText("\u203A");
+            arrow.setTextSize(TypedValue.COMPLEX_UNIT_SP, 18);
+            arrow.setTextColor(getColor(R.color.label_caption));
+            arrow.setPadding(dp(10), 0, 0, 0);
+            outer.addView(arrow);
+        }
+        parent.addView(outer);
     }
 
     // ---------------- 内联表单（替代系统默认对话框） ----------------
