@@ -33,6 +33,24 @@ public final class PkgLlm {
                         }
                     });
 
+            // 模型：默认旗舰，但允许换（便宜/快/或不支持工具调用时退回）
+            final java.util.List<LlmCfg.Model> ms = LlmCfg.modelsFor(cur.id);
+            if (!ms.isEmpty()) {
+                String[] ml = new String[ms.size()];
+                String cm = LlmCfg.model(c);
+                for (int i = 0; i < ms.size(); i++) {
+                    // 标出当前选中的那个（否则用户看不出现在用的是哪一支）
+                    ml[i] = ms.get(i).label + (ms.get(i).id.equals(cm) ? "（当前）" : "");
+                }
+                r.choose("模型", "默认是这家最强的；想省钱或工具调用不兼容时换", ml,
+                        new Kernel.OnPick() {
+                            @Override public void pick(int i) {
+                                Prefs.get(c).edit().putString("model", ms.get(i).id).apply();
+                                LlmCfg.applyPrice(c);
+                            }
+                        });
+            }
+
             // 单价：不内置假数字，用户自己填；填了才显示成本
             java.util.List<Kernel.Field> pf = new java.util.ArrayList<>();
             android.content.SharedPreferences sp = Prefs.get(c);

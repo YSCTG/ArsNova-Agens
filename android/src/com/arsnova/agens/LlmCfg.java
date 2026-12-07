@@ -187,22 +187,22 @@ public final class LlmCfg {
     public static final Provider[] ALL = {
             // DeepSeek 的价是公开且稳定的，直接内置
             new Provider("deepseek", "DeepSeek（官方）", "https://api.deepseek.com",
-                    "deepseek-flash", true, 0.006, 0.30, 1.20),
+                    "deepseek-reasoner", true, 0.006, 0.30, 1.20),
             // 其余服务商的价格变动频繁，不内置假数字：填了才显示成本
             new Provider("openai", "OpenAI", "https://api.openai.com/v1",
-                    "gpt-4o-mini", false, 0, 0, 0),
+                    "gpt-4o", false, 0, 0, 0),
             new Provider("minimax", "MiniMax", "https://api.minimax.chat/v1",
                     "MiniMax-M4", false, 0, 0, 0),
             new Provider("kimi", "月之暗面 Kimi", "https://api.moonshot.cn/v1",
                     "kimi-k2-turbo-preview", false, 0, 0, 0),
             new Provider("qwen", "通义千问（兼容模式）",
-                    "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen-plus", false, 0, 0, 0),
+                    "https://dashscope.aliyuncs.com/compatible-mode/v1", "qwen3-max", false, 0, 0, 0),
             new Provider("glm", "智谱 GLM", "https://open.bigmodel.cn/api/paas/v4",
-                    "glm-4-flash", false, 0, 0, 0),
+                    "glm-4.6", false, 0, 0, 0),
             new Provider("silicon", "硅基流动", "https://api.siliconflow.cn/v1",
                     "deepseek-ai/DeepSeek-V3", false, 0, 0, 0),
             new Provider("ollama", "本地 Ollama", "http://127.0.0.1:11434/v1",
-                    "llama3.1", false, 0, 0, 0),
+                    "deepseek-r1", false, 0, 0, 0),
             new Provider("custom", "自定义（OpenAI 兼容）", "", "", false, 0, 0, 0),
     };
 
