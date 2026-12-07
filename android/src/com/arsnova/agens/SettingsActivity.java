@@ -1290,6 +1290,12 @@ public class SettingsActivity extends Activity {
         sb.append("· 名字：").append(pluginName).append("\n");
         sb.append("· 每次调用都会起一个 node 进程，跑插件的 handler\n");
         sb.append("· 它和这个 App **同一个身份**：能读你能读的文件，能联网\n\n");
+        final String bare = pkgId.startsWith("dsh:") ? pkgId.substring(4) : pkgId;
+        final boolean hasPost = DshBridge.hasPostinstall(this, bare);
+        if (hasPost) {
+            sb.append("\n**它带了 postinstall 脚本**，安装时没有执行；\n");
+            sb.append("确认这次同意后会在插件目录里跑一次，输出会告诉你。\n");
+        }
         sb.append("打开开关 = 你同意让它执行外部代码。关掉即停用，\n");
         sb.append("设置 → 插件 里随时可以收回。");
         DossierDialog d = DossierDialog.build(SettingsActivity.this,
@@ -1304,6 +1310,22 @@ public class SettingsActivity extends Activity {
                 Agent.rebuildActiveTools();
                 Audit.record(SettingsActivity.this, pkgId, "exec", "允许运行外部 Node 插件");
                 toast("已开启 · 每次调用都会记审计");
+                // postinstall 只在同意之后跑，且不阻塞界面
+                if (hasPost) {
+                    toast("正在执行插件的 postinstall…");
+                    new Thread(new Runnable() {
+                        @Override public void run() {
+                            final String r = DshBridge.postinstall(SettingsActivity.this, bare);
+                            Audit.record(SettingsActivity.this, pkgId, "postinstall",
+                                    r == null ? "能力包没装载" : r);
+                            runOnUiThread(new Runnable() {
+                                @Override public void run() {
+                                    toast(r == null ? "postinstall 没跑成（能力包没装载）" : r);
+                                }
+                            });
+                        }
+                    }).start();
+                }
                 recreate();
             }
         });

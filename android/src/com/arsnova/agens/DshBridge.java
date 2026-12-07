@@ -17,6 +17,10 @@ public final class DshBridge {
     public interface Installer {
         String install(Context c, File dir);
         String remove(Context c, String id);
+        /** 有没有 postinstall 脚本（只有装过才可能知道）。 */
+        boolean hasPostinstall(Context c, String id);
+        /** 跑一次 postinstall（同意之后才调）。 */
+        String postinstall(Context c, String id);
     }
 
     private static volatile Installer IMPL;
@@ -35,5 +39,15 @@ public final class DshBridge {
     public static String remove(Context c, String id) {
         Installer i = IMPL;
         return i == null ? null : i.remove(c, id);
+    }
+
+    public static boolean hasPostinstall(Context c, String id) {
+        Installer i = IMPL;
+        return i != null && i.hasPostinstall(c, id);
+    }
+
+    public static String postinstall(Context c, String id) {
+        Installer i = IMPL;
+        return i == null ? null : i.postinstall(c, id);
     }
 }

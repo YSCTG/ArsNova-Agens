@@ -44,6 +44,7 @@ public final class PkgImport {
         p.tools.add(new DshProbeTool());     // 探针：看看这个 Cordis 插件要什么
         p.tools.add(new DshInstallTool());   // 装：复制 + 列工具 + 登记成包
         p.tools.add(new DshRemoveTool());    // 卸：删目录 + 注销包
+        p.tools.add(new DshPostinstallTool()); // 跑 postinstall（同意后）
         Kernel.register(p);
 
         // 恢复已装的 Cordis 插件（只读清单，不起 node）
@@ -51,6 +52,8 @@ public final class PkgImport {
         DshBridge.set(new DshBridge.Installer() {
             @Override public String install(Context c, File dir) { return dshInstallPlugin(c, dir); }
             @Override public String remove(Context c, String id) { return dshRemove(c, id); }
+            @Override public boolean hasPostinstall(Context c, String id) { return !dshPostinstallOf(c, id).isEmpty(); }
+            @Override public String postinstall(Context c, String id) { return dshRunPostinstall(c, id); }
         });
     }
 
@@ -660,6 +663,57 @@ public final class PkgImport {
         }
     }
 
+    /** 读 manifest 里登记的 postinstall 命令（没有就空串）。 */
+    static String dshPostinstallOf(Context c, String id) {
+        try {
+            JSONObject m = new JSONObject(read(new File(dshHome(c), id + "/dsh.json")));
+            return m.optString("postinstall", "");
+        } catch (Throwable ignored) {
+            return "";
+        }
+    }
+
+    /**
+     * 跑 postinstall。只在用户同意之后调用（开关 = 同意）。
+     *
+     * 没有 npm，所以直接把那条命令交给 sh：PATH 里带上我们的 node 和
+     * 插件的 node_modules/.bin，cwd 设成插件目录。输出写回 manifest。
+     */
+    static String dshRunPostinstall(Context c, String id) {
+        File home = dshHome(c);
+        File manifest = new File(home, id + "/dsh.json");
+        File plugin = new File(home, id + "/plugin");
+        try {
+            JSONObject m = new JSONObject(read(manifest));
+            String cmd = m.optString("postinstall", "");
+            if (cmd.isEmpty()) return "这个插件没有 postinstall 脚本";
+            if (m.optBoolean("postinstallDone", false)) return "postinstall 之前已经跑过了（不重复执行）";
+
+            File node = new File(Tools.dir(c), "bin/node");
+            String path = new File(Tools.dir(c), "bin").getAbsolutePath()
+                    + ":" + new File(plugin, "node_modules/.bin").getAbsolutePath()
+                    + ":" + System.getenv("PATH");
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd);
+            pb.directory(plugin);
+            pb.environment().put("PATH", path);
+            pb.environment().put("LD_LIBRARY_PATH", new File(Tools.dir(c), "lib").getAbsolutePath());
+            pb.environment().put("HOME", c.getFilesDir().getAbsolutePath());
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            OutputStream os = proc.getOutputStream();
+            os.close();
+            String out = read(proc, 120000);
+            int code = proc.waitFor();
+
+            m.put("postinstallDone", true).put("postinstallExit", code)
+             .put("postinstallOut", cut(out));
+            write(manifest, m.toString());
+            return "postinstall 执行完毕（退出码 " + code + "）\n" + cut(out);
+        } catch (Throwable e) {
+            return "postinstall 执行失败：" + e;
+        }
+    }
+
     /** 卸一个已装的 Cordis 插件（工具与设置页共用）。 */
     public static String dshRemove(Context c, String id) {
         File dir = new File(dshHome(c), id);
@@ -671,6 +725,34 @@ public final class PkgImport {
     }
 
     /** 卸载一个已装的 DSH 插件：删目录 + 注销它注册的工具。 */
+    /** 手动跑一次已登记但没跑的 postinstall（同意之后用）。 */
+    static final class DshPostinstallTool extends Kernel.PkgTool {
+        public String name() { return "plugin_dsh_postinstall"; }
+        public String capability() { return "shell"; }
+        public String description() {
+            return "跑某个 DSH 插件的 postinstall 脚本（安装时只登记不执行）。"
+                    + "这等于执行插件自带的安装脚本，确认过再用。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"id"}, new String[]{"string"},
+                    new String[]{"插件 id"}),
+                    new String[]{"id"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String id = a.optString("id", "").trim();
+            if (id.isEmpty()) return "错误：需要 id";
+            // 不许绕过同意：包没开就说明用户还没允许它跑外部 Node 代码
+            Kernel.Pkg pk = Kernel.pkg("dsh:" + id);
+            if (pk == null) return "错误：没有装这个插件：" + id;
+            if (!Kernel.isOn(ctx.app(), pk)) {
+                return "还没同意。先到 设置 → 插件 →「DSH · " + id
+                        + "」打开开关（那一步就是同意执行外部 Node 代码），再跑 postinstall。";
+            }
+            return dshRunPostinstall(ctx.app(), id);
+        }
+    }
+
     static final class DshRemoveTool extends Kernel.PkgTool {
         public String name() { return "plugin_dsh_remove"; }
         public String capability() { return "fs.write"; }
@@ -831,9 +913,17 @@ public final class PkgImport {
                     }
                 }
                 for (int i = 0; i < keep.length(); i++) keep.optJSONObject(i).put("_entry", entryRel);
+                String post = "";
+                try {
+                    JSONObject pkgj = new JSONObject(read(new File(plugin, "package.json")));
+                    JSONObject sc = pkgj.optJSONObject("scripts");
+                    if (sc != null) post = sc.optString("postinstall", "");
+                } catch (Throwable ignored) {}
+
                 JSONObject m = new JSONObject()
                         .put("id", id).put("name", src.getName())
-                        .put("entry", entryRel).put("tools", keep);
+                        .put("entry", entryRel).put("tools", keep)
+                        .put("postinstall", post).put("postinstallDone", false);
                 write(new File(dst, "dsh.json"), m.toString());
 
                 register(c, id, src.getName(), plugin, keep);
@@ -868,6 +958,11 @@ public final class PkgImport {
                 JSONArray failed = r.optJSONArray("errors");
                 if (failed != null && failed.length() > 0) {
                     sb.append("\n装载期间的问题：").append(failed.optString(0));
+                }
+                if (!post.isEmpty()) {
+                    sb.append("\n这个插件带 postinstall 脚本：\n  ").append(post)
+                      .append("\n**现在没跑**。它会在你打开开关（同意执行外部 Node 代码）之后才执行，")
+                      .append("跑完把输出记在这里。");
                 }
                 sb.append("\n\n**默认关闭**。到 设置 → 插件 →「DSH · ").append(src.getName())
                   .append("」打开开关，就表示你同意让它执行外部 Node 代码；关掉即停用。");
