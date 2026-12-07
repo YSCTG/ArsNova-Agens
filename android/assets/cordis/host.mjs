@@ -132,7 +132,7 @@ const wrapped = new Proxy(ctx, {
 
 // —— 找入口 ——
 function findEntry(dir) {
-  const candidates = ['index.mjs', 'index.js', 'main.mjs', 'main.js', 'lib/index.mjs', 'lib/index.js']
+  const candidates = ['index.mjs', 'index.js', 'index.ts', 'index.mts', 'main.mjs', 'main.js', 'main.ts', 'lib/index.mjs', 'lib/index.js', 'lib/index.ts']
   for (const c of candidates) {
     const p = join(dir, c)
     try { if (statSync(p).isFile()) return p } catch {}
@@ -155,14 +155,42 @@ const callDir = process.argv[3] || '.'
 const callName = process.argv[4] || ''
 const callArgs = process.argv[5] || '{}'
 
+/**
+ * 把一个插件"跑起来"。
+ *
+ * 三种真实形状：
+ *   1. export function apply(ctx, config)  —— 最常见
+ *   2. export default class XxxService extends Service —— 必须 new（不能当函数调）
+ *   3. export default (ctx) => {}          —— 函数式插件
+ * 之前只认 1 和 3，遇到 Service 子类就报
+ * "Class constructor ... cannot be invoked without 'new'"。
+ */
+function isClassLike(fn) {
+  try {
+    return /^\s*class[\s{]/.test(Function.prototype.toString.call(fn))
+  } catch { return false }
+}
+
+async function runPlugin(plugin, ctx) {
+  // 顺序很重要：函数（含 class）先判。
+  // 因为 Function.prototype.apply 对任何函数都存在，先判 .apply 会把 class 也当插件方法调，
+  // 报 "Class constructor cannot be invoked without 'new'"。
+  if (typeof plugin === 'function') {
+    if (isClassLike(plugin)) return new plugin(ctx)
+    return plugin(ctx)
+  }
+  if (plugin && typeof plugin.apply === 'function') {
+    return plugin.apply.bind(plugin)(ctx, {})
+  }
+  throw new Error('插件没有导出函数、class 或 apply()')
+}
+
 async function loadPlugin(dir) {
   const entry = statSync(dir).isFile() ? dir : findEntry(dir)
   if (!entry) throw new Error('没找到插件入口')
   const mod = await import(pathToFileURL(entry).href)
   const plugin = mod.default || mod
-  const apply = typeof plugin === 'function' ? plugin : plugin?.apply?.bind(plugin)
-  if (!apply) throw new Error('插件没有导出函数或 apply()')
-  await apply(wrapped, {})
+  await runPlugin(plugin, wrapped)
   return entry
 }
 
@@ -201,15 +229,8 @@ try {
     report.entry = entry
     const mod = await import(pathToFileURL(entry).href)
     const plugin = mod.default || mod
-    const apply = typeof plugin === 'function' ? plugin
-      : (typeof plugin?.apply === 'function' ? plugin.apply.bind(plugin) : null)
-    if (!apply) {
-      report.errors.push('插件没有导出函数或 apply()，认不出入口')
-    } else {
-      // 常见形状 1：apply(ctx, config)
-      await apply(wrapped, {})
-      report.ok = true
-    }
+    await runPlugin(plugin, wrapped)
+    report.ok = true
   }
 } catch (e) {
   report.errors.push(String(e && e.stack ? e.stack.split('\n').slice(0, 3).join(' | ') : e))

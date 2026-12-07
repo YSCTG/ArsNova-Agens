@@ -656,7 +656,17 @@ public final class PkgImport {
             if (path.isEmpty()) return "错误：需要 path";
             File src = resolve(ctx, path);
             if (!src.exists()) return "错误：找不到 " + src.getAbsolutePath();
-            String out = runNodeWithDir(ctx.app(), src.getAbsolutePath(), null);
+            // 复制到临时目录再跑：真实插件要往它旁边补 node_modules，
+            // 不能往用户自己的目录里塞东西
+            File tmp = new File(ctx.app().getFilesDir(), "probe/" + slug(src.getName()));
+            try {
+                wipe(tmp);
+                copyTree(src, tmp);
+                dshProvideRuntime(ctx.app(), tmp);
+            } catch (Throwable e) {
+                return "准备临时目录失败：" + e;
+            }
+            String out = runNodeWithDir(ctx.app(), tmp.getAbsolutePath(), null);
             JSONObject r = lastJson(out);
             if (r == null) return "探针没有输出 JSON。原始输出：\n" + cut(out);
             return render(r);
@@ -794,6 +804,51 @@ public final class PkgImport {
         }
     }
 
+    /**
+     * 真实插件都 import "@deepseek-ai/cordis"（裸模块名），而插件目录里没有
+     * node_modules。这里把我们自带的容器复制进去，让它能解析到。
+     *
+     * 注意：插件看到的是"它自己那份 cordis"。Cordis 的 Service 只是往 ctx 上挂东西，
+     * 不依赖 instanceof，所以两副本共存是能跑的（下面真插件验证过）。
+     */
+    static void dshProvideRuntime(Context c, File plugin) {
+        File rt = runtime(c);
+        File nm = new File(plugin, "node_modules/@deepseek-ai");
+        if (!nm.isDirectory() && !nm.mkdirs()) return;
+        // cordis 本体
+        File target = new File(nm, "cordis");
+        if (!new File(target, "lib/index.js").isFile()) {
+            try {
+                copyTree(new File(rt, "lib"), new File(target, "lib"));
+                copyFile(new File(rt, "package.json"), new File(target, "package.json"));
+            } catch (Throwable e) {
+                android.util.Log.w("ARN", "补 cordis 失败：" + e);
+            }
+        }
+        // cordis 自己的依赖
+        File dep = new File(nm, "cosmokit/lib/index.js");
+        if (!dep.isFile()) {
+            try {
+                copyTree(new File(rt, "node_modules/@deepseek-ai/cosmokit"),
+                        new File(nm, "cosmokit"));
+            } catch (Throwable e) {
+                android.util.Log.w("ARN", "补 cosmokit 失败：" + e);
+            }
+        }
+    }
+
+    static void copyFile(File src, File dst) throws Exception {
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+        InputStream in = new FileInputStream(src);
+        FileOutputStream out = new FileOutputStream(dst);
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        out.close();
+        in.close();
+    }
+
     // ---------------- TS / 依赖：esbuild 合成一个可运行文件 ----------------
 
     /** 插件目录里最像入口的那个文件（用于判断要不要 bundle）。 */
@@ -893,6 +948,9 @@ public final class PkgImport {
                 wipe(dst);
                 File plugin = new File(dst, "plugin");
                 copyTree(src, plugin);
+
+                // 真实插件的 import 是裸模块名：先把容器补给它们
+                dshProvideRuntime(c, plugin);
 
                 // TS / 带依赖的插件先合成一个可运行的文件（能跑就不合）
                 File bundled = dshBundle(c, plugin);
