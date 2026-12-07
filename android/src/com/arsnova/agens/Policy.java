@@ -1,5 +1,7 @@
 package com.arsnova.agens;
 
+import android.content.Context;
+
 import java.io.File;
 import java.io.FileWriter;
 import java.security.MessageDigest;
@@ -69,6 +71,42 @@ public final class Policy {
     }
 
     public static Cap cap(String name) { return CAPS.get(name); }
+
+    // ---------------- 权限模式 ----------------
+    //
+    // 两档，用户自己选：
+    //   自动化  —— 默认全放行。跑任务不打断，代价是模型（或被注入的内容）能直接动手。
+    //   全审批  —— 危险操作每次弹窗。安全，但一个任务可能停好几次。
+    //
+    // 没有第三档"智能判断"：那种东西最后要么等于自动化，要么等于全审批，
+    // 却让人以为自己被保护着。
+
+    public static final String MODE_AUTO = "auto";
+    public static final String MODE_APPROVE = "approve";
+
+    /** 全审批模式下需要每次都问的能力。 */
+    private static final java.util.Set<String> RISKY = new java.util.HashSet<>(java.util.Arrays.asList(
+            "fs.write", "shell", "sys.settings", "pkg.install", "pkg.uninstall",
+            "sys.input", "ui.act", "screen.capture", "mcp.call"));
+
+    public static String mode(Context c) {
+        String m = Prefs.get(c).getString("perm_mode", MODE_AUTO);
+        return MODE_APPROVE.equals(m) ? MODE_APPROVE : MODE_AUTO;
+    }
+
+    public static void setMode(Context c, String m) {
+        Prefs.get(c).edit().putString("perm_mode", MODE_APPROVE.equals(m) ? MODE_APPROVE : MODE_AUTO).apply();
+    }
+
+    public static boolean autoMode(Context c) { return MODE_AUTO.equals(mode(c)); }
+
+    public static boolean risky(String capName) { return RISKY.contains(capName); }
+
+    /** 这个能力在当前模式下要不要每次都问。 */
+    public static boolean needsApproval(Context c, String capName) {
+        if (c == null) return false;
+        return !autoMode(c) && risky(capName);
+    }
 
     /** 档位是否可用。ADB 档在 P2 自举完成前恒为 false。 */
     public static boolean tierReady(Tier t, boolean rootOk, boolean a11yOk, boolean adbOk) {

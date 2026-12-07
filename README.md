@@ -248,6 +248,17 @@ The gates sit on the boundary instead:
 | Executing someone else's code | installing a plugin, running a hook | consented when the plugin is enabled |
 | Leaving the machine | uploading data | confirm |
 
+There are two modes, and you pick one:
+
+- **Automation** — nothing asks. Fast, and honest about the cost: the model, and anything
+  injected into it, can act directly. Choosing it shows that risk list first.
+- **Full approval** — writes, shell, installs, UI automation and screen capture ask every time.
+
+There is deliberately no "smart" third mode. Such a mode always collapses into one of these
+two while making people believe they are protected.
+
+| Leaving the machine | uploading data | confirm |
+
 Background jobs go through the same gate as foreground commands: `job_start` used to skip
 the dangerous-command check, and that hole is closed.
 
@@ -465,6 +476,17 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 | 工作区之外 | 读 `/sdcard/DCIM`、写系统目录 | 直接拒绝（静默） |
 | 不可回滚 | `rm -rf`、格式化、卸载、改系统设置 | 每个任务里同一类命令确认一次；你自己在要求里说了"删"，就一次都不问 |
 | 执行别人的代码 | 装插件、跑钩子 | 开启插件时同意 |
+| 离开本机 | 上传数据 | 确认 |
+
+两档由你选：
+
+- **自动化** —— 什么都不问。快，代价也如实说：模型（以及被注入进它的内容）能直接动手。
+  选它之前会先把这份代价列给你看。
+- **全审批** —— 写文件、跑命令、装应用、点界面、截屏，每次询问。
+
+没有"智能判断"那一档：那种东西最后要么等于自动化，要么等于全审批，
+却让人以为自己被保护着。
+
 | 离开本机 | 上传数据 | 确认 |
 
 后台任务和前台命令走同一套闸门：`job_start` 以前绕过了危险命令检查，这个洞已经堵上。

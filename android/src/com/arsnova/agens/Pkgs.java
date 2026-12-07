@@ -91,7 +91,8 @@ public final class Pkgs {
                 {"appearance", "PkgAppearance"},
                 {"chat", "PkgChat"}, {"llm", "PkgLlm"},
                 {"import", "PkgImport"},
-                {"relay", "PkgRelay"}
+                {"relay", "PkgRelay"},
+                {"guard", "PkgGuard"}
         };
         for (Object[] it : dexPkgs) {
             String id = (String) it[0];

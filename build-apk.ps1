@@ -192,6 +192,7 @@ $optPkgs = @(
     @{ Name = "PkgLoop";     Dex = "loop" },
     @{ Name = "PkgImport";   Dex = "import" },
     @{ Name = "PkgRelay";   Dex = "relay" },
+    @{ Name = "PkgGuard";   Dex = "guard" },
     @{ Name = "PkgMode";     Dex = "modesel" },
     @{ Name = "PkgPlugins";  Dex = "plugins" },
     @{ Name = "PkgAbout";    Dex = "about" },

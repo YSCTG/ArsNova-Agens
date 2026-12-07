@@ -439,6 +439,11 @@ public final class Agent {
             }
             @Override public boolean root() { return Agent.this.root; }
             @Override public boolean confirm(String title, String text) {
+                // 自动化模式 = 用户已经选择"别打断我"，这里不再弹窗，只记账。
+                if (Policy.autoMode(ctx)) {
+                    try { listener.onTool("auto", title == null ? "放行" : title); } catch (Throwable ignored) {}
+                    return true;
+                }
                 boolean danger = title != null && title.startsWith("危险命令");
                 if (!danger) return listener.confirm(title, text);
 
@@ -1270,6 +1275,8 @@ public final class Agent {
             Policy.Audit.append(filesDir, cap, "model", "DENY " + target);
             return false;
         }
+        // 全审批模式：即使能力本身是 AUTO，危险的那几类也要问一次。
+        if (d == Policy.Decision.AUTO && Policy.needsApproval(ctx, cap)) d = Policy.Decision.CONFIRM;
         if (d == Policy.Decision.CONFIRM) {
             boolean pass = listener.confirm(cap, target);
             if (!pass) {
