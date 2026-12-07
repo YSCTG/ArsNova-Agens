@@ -1,0 +1,18 @@
+
+  arsnova-node · 电脑端已启动
+  ─────────────────────────────────────────────
+  中继：https://ntfy.sh
+  这台电脑：LAPTOP-5DBMG9BL
+  可指挥的 Agent：Claude Code(claude)、Codex(codex)
+
+  配对串（粘到手机 App「添加电脑」）：
+  arsnova://pair?relay=https%3A%2F%2Fntfy.sh&ch=94a109de2c5728ff7911cb5f&key=OiSzpwvgsI6hTE%2FqkOGefcblt67bFqRwB%2B2bvYvZcj0%3D&name=LAPTOP-5DBMG9BL
+
+  等手机连进来…（Ctrl+C 退出）
+
+[23:52:10] 中继断线，2s 后重试：fetch failed
+[23:52:17] → ping b15f0164
+[23:52:42] → sh 0015a9d5
+[23:52:52] → ping 3b446c62
+[23:53:32] → ping 58b22d4d
+[23:53:37] → agent 4c34dff1

@@ -1,0 +1,349 @@
+package com.arsnova.agens;
+
+import android.content.Context;
+
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.File;
+import java.io.InputStream;
+import java.io.OutputStream;
+import java.net.HttpURLConnection;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.security.SecureRandom;
+import java.util.Random;
+
+import javax.crypto.Cipher;
+import javax.crypto.spec.GCMParameterSpec;
+import javax.crypto.spec.SecretKeySpec;
+
+/**
+ * 包：电脑协同（relay）。
+ *
+ * 手机通过一个公共消息中继指挥电脑上的 Agent 干活 —— 两端都只做出站连接，
+ * 所以在家、在公司、在 4G 上都能用，不需要公网 IP、不需要 VPN。
+ *
+ * 中继只看到密文：配对时手机拿到 (中继地址, 频道, 32 字节密钥)，
+ * 之后的每条消息都是 AES-256-GCM 密文，中继服务商读不了。
+ *
+ * 配对：在电脑上跑 arsnova-node.mjs，它打印一行 `arsnova://pair?…`，
+ * 粘进 App（或写进文件让 pc_setup 读）。
+ */
+public final class PkgRelay {
+
+    private PkgRelay() {}
+
+    public static void install() {
+        Kernel.Pkg p = new Kernel.Pkg("relay", "电脑协同");
+        p.version = "1.0";
+        p.label = "电脑协同";
+        p.hint = "通过中继指挥电脑上的 Agent（端到端加密）";
+        p.tools.add(new SetupTool());
+        p.tools.add(new PingTool());
+        p.tools.add(new RunTool());
+        p.tools.add(new FilesTool());
+        Kernel.register(p);
+    }
+
+    // ---------------- 配对信息 ----------------
+
+    static String pairString(Context c) { return Prefs.get(c).getString("pc_pair", ""); }
+
+    static String relayOf(Context c) { return field(pairString(c), "relay"); }
+    static String channelOf(Context c) { return field(pairString(c), "ch"); }
+    static String keyOf(Context c) { return field(pairString(c), "key"); }
+    static String nameOf(Context c) { return field(pairString(c), "name"); }
+
+    /** 从 arsnova://pair?... 里取一个参数（不引依赖，手解即可）。 */
+    static String field(String pair, String key) {
+        if (pair == null || pair.isEmpty()) return "";
+        int q = pair.indexOf('?');
+        if (q < 0) return "";
+        for (String kv : pair.substring(q + 1).split("&")) {
+            int e = kv.indexOf('=');
+            if (e <= 0) continue;
+            if (!kv.substring(0, e).equals(key)) continue;
+            try {
+                return java.net.URLDecoder.decode(kv.substring(e + 1), "UTF-8");
+            } catch (Throwable t) {
+                return kv.substring(e + 1);
+            }
+        }
+        return "";
+    }
+
+    // ---------------- 加密 ----------------
+
+    static byte[] keyBytes(Context c) {
+        String k = keyOf(c);
+        if (k.isEmpty()) return null;
+        try { return android.util.Base64.decode(k, android.util.Base64.DEFAULT); }
+        catch (Throwable t) { return null; }
+    }
+
+    static String seal(Context c, JSONObject obj) throws Exception {
+        byte[] key = keyBytes(c);
+        if (key == null) throw new Exception("还没配对");
+        byte[] iv = new byte[12];
+        new SecureRandom().nextBytes(iv);
+        Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
+        ci.init(Cipher.ENCRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+        ci.updateAAD(channelOf(c).getBytes("UTF-8"));
+        // 线格式必须和电脑端（Node）一致：iv(12) || tag(16) || 密文
+        // Java 的 GCM doFinal 返回「密文 || tag」，所以要拆开重排 ——
+        // 直接拼成 iv||密文||tag 会让对面解不开（实测踩过）。
+        byte[] ctTag = ci.doFinal(obj.toString().getBytes("UTF-8"));
+        int ctLen = ctTag.length - 16;
+        byte[] out = new byte[12 + ctTag.length];
+        System.arraycopy(iv, 0, out, 0, 12);
+        System.arraycopy(ctTag, ctLen, out, 12, 16);     // tag 在前
+        System.arraycopy(ctTag, 0, out, 28, ctLen);      // 密文在后
+        return android.util.Base64.encodeToString(out, android.util.Base64.NO_WRAP);
+    }
+
+    static JSONObject open(Context c, String b64) throws Exception {
+        byte[] key = keyBytes(c);
+        byte[] raw = android.util.Base64.decode(b64, android.util.Base64.DEFAULT);
+        byte[] iv = new byte[12];
+        System.arraycopy(raw, 0, iv, 0, 12);
+        Cipher ci = Cipher.getInstance("AES/GCM/NoPadding");
+        ci.init(Cipher.DECRYPT_MODE, new SecretKeySpec(key, "AES"), new GCMParameterSpec(128, iv));
+        ci.updateAAD(channelOf(c).getBytes("UTF-8"));
+        // 还原成 Java 期望的「密文 || tag」
+        int ctLen = raw.length - 28;
+        byte[] ctTag = new byte[ctLen + 16];
+        System.arraycopy(raw, 28, ctTag, 0, ctLen);
+        System.arraycopy(raw, 12, ctTag, ctLen, 16);
+        byte[] pt = ci.doFinal(ctTag, 0, ctTag.length);
+        return new JSONObject(new String(pt, "UTF-8"));
+    }
+
+    // ---------------- 收发 ----------------
+
+    static String topic(Context c, String side) {
+        String ch = channelOf(c);
+        return ch.isEmpty() ? "" : "arsnova-" + ch + "-" + side;
+    }
+
+    static void publish(Context c, String topic, String body) throws Exception {
+        HttpURLConnection conn = null;
+        try {
+            conn = (HttpURLConnection) new URL(relayOf(c).replaceAll("/+$", "") + "/" + topic).openConnection();
+            conn.setRequestMethod("POST");
+            conn.setDoOutput(true);
+            conn.setConnectTimeout(8000);
+            conn.setReadTimeout(15000);
+            conn.setRequestProperty("Content-Type", "text/plain");
+            OutputStream os = conn.getOutputStream();
+            os.write(body.getBytes("UTF-8"));
+            os.close();
+            if (conn.getResponseCode() >= 400) throw new Exception("中继拒绝：" + conn.getResponseCode());
+        } finally {
+            if (conn != null) conn.disconnect();
+        }
+    }
+
+    static String readFile(File f) throws Exception {
+        java.io.FileInputStream in = new java.io.FileInputStream(f);
+        ByteArrayOutputStream bo = new ByteArrayOutputStream();
+        byte[] buf = new byte[4096];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return bo.toString("UTF-8");
+    }
+
+    static String randomId() {
+        byte[] b = new byte[8];
+        new Random().nextBytes(b);
+        StringBuilder sb = new StringBuilder();
+        for (byte x : b) sb.append(String.format("%02x", x & 0xff));
+        return sb.toString();
+    }
+
+    /**
+     * 发一条命令并等回复。中继是"存储转发"，弱网下手机断一会儿也能补上，
+     * 所以这里只需要耐心轮询。
+     */
+    static JSONObject send(Context c, JSONObject cmd, int waitSeconds) throws Exception {
+        String id = randomId();
+        cmd.put("id", id);
+        boolean hadPair = !pairString(c).isEmpty();
+        if (!hadPair) throw new Exception("还没配对：先跑电脑端的 arsnova-node.mjs，把配对串给我（pc_setup）");
+
+        String up = topic(c, "up"), down = topic(c, "down");
+        long since = System.currentTimeMillis() / 1000 - 2;
+        publish(c, up, seal(c, cmd));
+
+        long deadline = System.currentTimeMillis() + waitSeconds * 1000L;
+        while (System.currentTimeMillis() < deadline) {
+            HttpURLConnection conn = null;
+            try {
+                conn = (HttpURLConnection) new URL(
+                        relayOf(c).replaceAll("/+$", "") + "/" + down + "/json?poll=1&since=" + since).openConnection();
+                conn.setConnectTimeout(8000);
+                conn.setReadTimeout(20000);
+                conn.setRequestProperty("Accept", "application/x-ndjson");
+                int code = conn.getResponseCode();
+                if (code < 400) {
+                    InputStream in = conn.getInputStream();
+                    ByteArrayOutputStream bo = new ByteArrayOutputStream();
+                    byte[] buf = new byte[4096];
+                    int n;
+                    while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+                    in.close();
+                    for (String line : bo.toString("UTF-8").split("\n")) {
+                        if (line.trim().isEmpty()) continue;
+                        JSONObject m;
+                        try { m = new JSONObject(line); } catch (Throwable t) { continue; }
+                        if (!"message".equals(m.optString("event"))) continue;
+                        long t = m.optLong("time", 0);
+                        if (t > since) since = t;
+                        JSONObject res;
+                        try { res = open(c, m.optString("message", "")); } catch (Throwable tt) { continue; }
+                        if (id.equals(res.optString("id"))) return res;
+                    }
+                }
+            } catch (Throwable ignored) {
+            } finally {
+                if (conn != null) conn.disconnect();
+            }
+            try { Thread.sleep(1200); } catch (InterruptedException ignored) {}
+        }
+        JSONObject timeout = new JSONObject();
+        try {
+            timeout.put("id", id).put("ok", false)
+                    .put("text", "电脑还没回（" + waitSeconds + " 秒）。任务可能还在跑，用 pc_run 的同一个 id 查不了 ——"
+                            + "这一版不做续查，重新发一次即可。");
+        } catch (Throwable ignored) {}
+        return timeout;
+    }
+
+    // ---------------- 工具 ----------------
+
+    static final class SetupTool extends Kernel.PkgTool {
+        public String name() { return "pc_setup"; }
+        public String capability() { return "net.fetch"; }
+        public String description() {
+            return "接入一台电脑：给它从 arsnova-node.mjs 打印出来的配对串（arsnova://pair?…）。"
+                    + "可以给字符串，也可以给一个文件路径（里面就一行）。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"pair", "path"}, new String[]{"string", "string"},
+                    new String[]{"配对串本身", "或者：写着一行配对串的文件路径"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            Context c = ctx.app();
+            String pair = a.optString("pair", "").trim();
+            String path = a.optString("path", "").trim();
+            if (pair.isEmpty() && !path.isEmpty()) {
+                File f = new File(path);
+                if (!f.isAbsolute()) f = new File(ctx.workspace(), path);
+                if (!f.isFile()) return "错误：找不到 " + f.getAbsolutePath();
+                pair = readFile(f).trim();
+            }
+            if (!pair.startsWith("arsnova://pair")) return "错误：不是配对串（应以 arsnova://pair 开头）";
+            if (field(pair, "ch").isEmpty() || field(pair, "key").isEmpty()) return "错误：配对串缺 ch 或 key";
+
+            Prefs.get(c).edit().putString("pc_pair", pair).apply();
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "ping");
+            JSONObject res = send(c, cmd, 25);
+            if (!res.optBoolean("ok")) return "存下了，但握手失败：" + res.optString("text");
+            StringBuilder sb = new StringBuilder();
+            sb.append("已接入：").append(field(pair, "name")).append("\n");
+            sb.append("可指挥的 Agent：");
+            org.json.JSONArray ags = res.optJSONArray("agents");
+            if (ags == null || ags.length() == 0) sb.append("（这台电脑上一个都没找到）");
+            else for (int i = 0; i < ags.length(); i++) sb.append(i > 0 ? "、" : "").append(ags.optString(i));
+            return sb.toString();
+        }
+    }
+
+    static final class PingTool extends Kernel.PkgTool {
+        public String name() { return "pc_ping"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "看看那台电脑还在不在、能指挥哪些 Agent。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(new JSONObject(), new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "ping");
+            JSONObject res = send(ctx.app(), cmd, 20);
+            if (!res.optBoolean("ok")) return "没通：" + res.optString("text");
+            StringBuilder sb = new StringBuilder("电脑在线：" + res.optString("name") + "\n可指挥：");
+            org.json.JSONArray ags = res.optJSONArray("agents");
+            if (ags == null || ags.length() == 0) sb.append("（无）");
+            else for (int i = 0; i < ags.length(); i++) sb.append(i > 0 ? "、" : "").append(ags.optString(i));
+            return sb.toString();
+        }
+    }
+
+    /**
+     * 指挥电脑干活。三选一：
+     *   agent=claude prompt="…"   → 让电脑上的 Claude Code 干
+     *   cmd="npm test"            → 在电脑上跑一条命令（受白名单约束）
+     */
+    static final class RunTool extends Kernel.PkgTool {
+        public String name() { return "pc_run"; }
+        public String capability() { return "net.fetch"; }
+        public String description() {
+            return "指挥电脑干活：让电脑上的某个 Agent 跑一件事（agent + prompt），"
+                    + "或在电脑上执行一条命令（cmd，受白名单约束）。等结果返回，默认最多等 120 秒。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"agent", "prompt", "cmd", "cwd", "wait"},
+                    new String[]{"string", "string", "string", "string", "integer"},
+                    new String[]{"Agent 名（claude / codex / …，见 pc_ping）",
+                            "交给 Agent 的任务",
+                            "要执行的命令（与 agent 二选一）",
+                            "在电脑的哪个目录执行（相对用户主目录或绝对路径）",
+                            "最多等几秒，默认 120"}),
+                    new String[]{});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            String agent = a.optString("agent", "").trim();
+            String sh = a.optString("cmd", "").trim();
+            String prompt = a.optString("prompt", "");
+            String cwd = a.optString("cwd", "");
+            if (!agent.isEmpty()) {
+                cmd.put("type", "agent").put("agent", agent).put("prompt", prompt);
+            } else if (!sh.isEmpty()) {
+                cmd.put("type", "sh").put("cmd", sh);
+            } else {
+                return "错误：给 agent+prompt 或 cmd 之一";
+            }
+            if (!cwd.isEmpty()) cmd.put("cwd", cwd);
+            int wait = Math.max(10, Math.min(300, a.optInt("wait", 120)));
+            JSONObject res = send(ctx.app(), cmd, wait);
+            String text = res.optString("text", "");
+            if (!res.optBoolean("ok")) return "电脑那边没成功：\n" + text;
+            return text.isEmpty() ? "(电脑没有输出)" : text;
+        }
+    }
+
+    static final class FilesTool extends Kernel.PkgTool {
+        public String name() { return "pc_files"; }
+        public String capability() { return "net.fetch"; }
+        public String description() { return "读写电脑上的文件：列目录 / 读 / 写。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"op", "path", "content"}, new String[]{"string", "string", "string"},
+                    new String[]{"list / read / write", "电脑上的路径", "write 时的内容"}),
+                    new String[]{"op", "path"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) throws Exception {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "files").put("op", a.optString("op", "list")).put("path", a.optString("path", ""));
+            if (a.has("content")) cmd.put("content", a.optString("content", ""));
+            JSONObject res = send(ctx.app(), cmd, 60);
+            return res.optBoolean("ok") ? res.optString("text") : "失败：" + res.optString("text");
+        }
+    }
+}

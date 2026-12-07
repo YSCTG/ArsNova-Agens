@@ -90,7 +90,8 @@ public final class Pkgs {
                 {"about", "PkgAbout"}, {"env", "PkgEnv"},
                 {"appearance", "PkgAppearance"},
                 {"chat", "PkgChat"}, {"llm", "PkgLlm"},
-                {"import", "PkgImport"}
+                {"import", "PkgImport"},
+                {"relay", "PkgRelay"}
         };
         for (Object[] it : dexPkgs) {
             String id = (String) it[0];
