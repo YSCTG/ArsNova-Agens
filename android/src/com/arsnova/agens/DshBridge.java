@@ -13,9 +13,10 @@ import java.io.File;
  */
 public final class DshBridge {
 
-    /** 安装一个 Cordis 插件，返回给人看的报告；null = DSH 包没装载。 */
+    /** 安装/卸载一个 Cordis 插件的两个动作；null = 能力包没装载。 */
     public interface Installer {
         String install(Context c, File dir);
+        String remove(Context c, String id);
     }
 
     private static volatile Installer IMPL;
@@ -29,5 +30,10 @@ public final class DshBridge {
     public static String install(Context c, File dir) {
         Installer i = IMPL;
         return i == null ? null : i.install(c, dir);
+    }
+
+    public static String remove(Context c, String id) {
+        Installer i = IMPL;
+        return i == null ? null : i.remove(c, id);
     }
 }

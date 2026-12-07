@@ -59,6 +59,27 @@ public final class PkgPlugins {
                             }
                         });
                 // 插件也注册成内核包了，所以长按卸载要挂在这一行上；以前那段是死代码。
+                if (krow != null && pk.id.startsWith("dsh:")) {
+                    final String did = pk.id.substring(4);
+                    krow.setOnLongClickListener(new android.view.View.OnLongClickListener() {
+                        @Override public boolean onLongClick(android.view.View v) {
+                            DossierDialog d = DossierDialog.build(a,
+                                    "卸载 DSH 插件？", "REMOVE PLUGIN",
+                                    a.msgBodyPub("会删掉 " + did + " 的目录，并注销它注册的工具。\n"
+                                            + "这个动作不可撤销，需要时重新安装即可。"),
+                                    "取消", "卸载");
+                            d.onPositive(new Runnable() {
+                                @Override public void run() {
+                                    String r = DshBridge.remove(c, did);
+                                    a.toastPub(r == null ? "能力包没装载，删不了" : r);
+                                    try { ((android.app.Activity) a).recreate(); } catch (Throwable ignored) {}
+                                }
+                            });
+                            d.show();
+                            return true;
+                        }
+                    });
+                }
                 if (krow != null && pk.id.startsWith("anp:")) {
                     final String pid = pk.id.substring(4);
                     krow.setOnLongClickListener(new View.OnLongClickListener() {

@@ -9,6 +9,8 @@ import java.io.File;
 import java.io.FileInputStream;
 import java.io.FileOutputStream;
 import java.io.InputStream;
+import java.io.ByteArrayOutputStream;
+import java.io.OutputStream;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.zip.ZipEntry;
@@ -37,9 +39,19 @@ public final class PkgImport {
         Kernel.Pkg p = new Kernel.Pkg("import", "生态全兼容");
         p.version = "1.0";
         p.label = "生态全兼容";
-        p.hint = "Claude Code / Codex / DSH → 一个入口全接（声明式导入 · 代码插件转装）";
+        p.hint = "Claude Code / Codex / Deepseek Harness 插件生态全兼容";
         p.tools.add(new ImportTool());
+        p.tools.add(new DshProbeTool());     // 探针：看看这个 Cordis 插件要什么
+        p.tools.add(new DshInstallTool());   // 装：复制 + 列工具 + 登记成包
+        p.tools.add(new DshRemoveTool());    // 卸：删目录 + 注销包
         Kernel.register(p);
+
+        // 恢复已装的 Cordis 插件（只读清单，不起 node）
+        for (File d : dshInstalledDirs(Kernel.app())) dshRestore(Kernel.app(), d);
+        DshBridge.set(new DshBridge.Installer() {
+            @Override public String install(Context c, File dir) { return dshInstallPlugin(c, dir); }
+            @Override public String remove(Context c, String id) { return dshRemove(c, id); }
+        });
     }
 
     static final class ImportTool extends Kernel.PkgTool {
@@ -535,4 +547,505 @@ public final class PkgImport {
             f.delete();
         } catch (Throwable ignored) {}
     }
+
+
+
+    // ---------------- 存储 ----------------
+
+    static File dshHome(Context c) {
+        File d = new File(c.getFilesDir(), "dsh");
+        if (!d.isDirectory() && !d.mkdirs()) return d;
+        return d;
+    }
+
+    static File[] dshInstalledDirs(Context c) {
+        File[] fs = dshHome(c).listFiles();
+        if (fs == null) return new File[0];
+        java.util.List<File> out = new java.util.ArrayList<>();
+        for (File f : fs) if (f.isDirectory() && new File(f, "dsh.json").isFile()) out.add(f);
+        return out.toArray(new File[0]);
+    }
+
+
+    // ---------------- 启动时恢复 ----------------
+
+    static void dshRestore(Context c, File dir) {
+        try {
+            JSONObject m = new JSONObject(read(new File(dir, "dsh.json")));
+            String id = m.optString("id", dir.getName());
+            register(c, id, m.optString("name", id), new File(dir, "plugin"), m.optJSONArray("tools"));
+        } catch (Throwable ignored) {}
+    }
+
+    static void register(Context c, String id, String name, File dir, JSONArray tools) {
+        Kernel.Pkg p = new Kernel.Pkg("dsh:" + id, "DSH · " + name);
+        p.version = "1.0";
+        p.source = "dsh";
+        p.label = "DSH · " + name;
+        p.hint = "外部 Node 插件（Cordis）· 默认关闭";
+        if (tools != null) {
+            for (int i = 0; i < tools.length(); i++) {
+                JSONObject t = tools.optJSONObject(i);
+                if (t == null) continue;
+                p.tools.add(new DshTool(id, dir, t));
+            }
+        }
+        Kernel.register(p);
+    }
+
+    /** 工具代理：每次调用起一次 node（冷启动几百毫秒，换来无状态与不会变味的进程）。 */
+    static final class DshTool extends Kernel.PkgTool {
+        private final String pluginId;
+        private final File dir;
+        private final JSONObject def;
+
+        DshTool(String pluginId, File dir, JSONObject def) {
+            this.pluginId = pluginId;
+            this.dir = dir;
+            this.def = def;
+        }
+
+        /** 实际交给 node 的入口（可能是 bundle 出来的单文件）。 */
+        private File entry() {
+            String r = def.optString("_entry", "");
+            return r.isEmpty() ? dir : new File(dir, r);
+        }
+
+        public String name() { return def.optString("name", "dsh_tool"); }
+        public String capability() { return "shell"; }
+        public String description() {
+            String d = def.optString("description", "");
+            return d.isEmpty() ? "来自 DSH 插件 " + pluginId : d;
+        }
+        public JSONObject schema() throws Exception {
+            JSONObject s = def.optJSONObject("schema");
+            if (s != null && "object".equals(s.optString("type", ""))) return s;
+            return ToolCatalog.schema(new JSONObject(), new String[0]);
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String out = runNodeWithDir(ctx.app(), entry().getAbsolutePath(), "--call", name(), a.toString());
+            JSONObject r = lastJson(out);
+            if (r == null) return "插件没有返回可解析的结果。原始输出：\n" + cut(out);
+            JSONArray err = r.optJSONArray("errors");
+            if (err != null && err.length() > 0) return "插件报错：" + err.optString(0);
+            Object res = r.opt("result");
+            return res == null ? "(插件没有返回值)" : String.valueOf(res);
+        }
+    }
+
+    // ---------------- 工具 ----------------
+
+    static final class DshProbeTool extends Kernel.PkgTool {
+        public String name() { return "plugin_dsh_probe"; }
+        public String capability() { return "shell"; }
+        public String description() {
+            return "用真正的 Cordis 容器跑一个 DSH 插件，报出它访问了哪些服务、注册了什么。"
+                    + "做兼容前的探路：先看它要什么，再决定填哪些 shim。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path"}, new String[]{"string"},
+                    new String[]{"插件目录（相对工作区或绝对路径）"}),
+                    new String[]{"path"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String path = a.optString("path", "").trim();
+            if (path.isEmpty()) return "错误：需要 path";
+            File src = resolve(ctx, path);
+            if (!src.exists()) return "错误：找不到 " + src.getAbsolutePath();
+            String out = runNodeWithDir(ctx.app(), src.getAbsolutePath(), null);
+            JSONObject r = lastJson(out);
+            if (r == null) return "探针没有输出 JSON。原始输出：\n" + cut(out);
+            return render(r);
+        }
+    }
+
+    /** 卸一个已装的 Cordis 插件（工具与设置页共用）。 */
+    public static String dshRemove(Context c, String id) {
+        File dir = new File(dshHome(c), id);
+        if (!dir.isDirectory()) return "错误：没有这个插件：" + id;
+        wipe(dir);
+        Kernel.unregister("dsh:" + id);
+        Agent.rebuildActiveTools();
+        return "已卸载 DSH 插件：" + id + "（它的工具已从清单里移除）";
+    }
+
+    /** 卸载一个已装的 DSH 插件：删目录 + 注销它注册的工具。 */
+    static final class DshRemoveTool extends Kernel.PkgTool {
+        public String name() { return "plugin_dsh_remove"; }
+        public String capability() { return "fs.write"; }
+        public String description() { return "卸载一个已安装的 DSH 插件：删掉目录，注销它注册的工具。"; }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"id"}, new String[]{"string"},
+                    new String[]{"插件 id（安装时报告里给的那个，比如 dsh-test）"}),
+                    new String[]{"id"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            String id = a.optString("id", "").trim();
+            if (id.isEmpty()) return "错误：需要 id";
+            return dshRemove(ctx.app(), id);
+        }
+    }
+
+    static final class DshInstallTool extends Kernel.PkgTool {
+        public String name() { return "plugin_dsh_install"; }
+        public String capability() { return "shell"; }
+        public String description() {
+            return "安装一个 DSH 插件：复制到应用目录、列出它注册的工具、登记成「DSH · 名字」包。"
+                    + "装好的包默认关闭；在设置 → 插件里打开就等于同意执行外部 Node 代码。";
+        }
+        public JSONObject schema() throws Exception {
+            return ToolCatalog.schema(ToolCatalog.props(
+                    new String[]{"path"}, new String[]{"string"},
+                    new String[]{"插件目录（相对工作区或绝对路径）"}),
+                    new String[]{"path"});
+        }
+        public String call(JSONObject a, Kernel.Ctx ctx) {
+            Context c = ctx.app();
+            String path = a.optString("path", "").trim();
+            if (path.isEmpty()) return "错误：需要 path";
+            File src = resolve(ctx, path);
+            if (!src.isDirectory()) return "错误：不是目录：" + src.getAbsolutePath();
+
+            return dshInstallPlugin(c, src);
+        }
+    }
+
+    // ---------------- TS / 依赖：esbuild 合成一个可运行文件 ----------------
+
+    /** 插件目录里最像入口的那个文件（用于判断要不要 bundle）。 */
+    /** 上一次打包的经过，写进安装报告里（用户看得见，比日志可靠）。 */
+    static String LAST_BUNDLE = "";
+
+    static File dshEntryOf(File plugin) {
+        for (String n : new String[]{"index.mjs", "index.js", "index.ts", "index.mts", "index.cjs",
+                "main.mjs", "main.js", "main.ts", "lib/index.mjs", "lib/index.js", "lib/index.ts"}) {
+            File f = new File(plugin, n);
+            if (f.isFile()) return f;
+        }
+        try {
+            JSONObject pkg = new JSONObject(read(new File(plugin, "package.json")));
+            String m = pkg.optString("module", pkg.optString("main", ""));
+            if (!m.isEmpty()) {
+                File f = new File(plugin, m);
+                if (f.isFile()) return f;
+            }
+        } catch (Throwable ignored) {}
+        return null;
+    }
+
+    /** 要不要合成：TS 入口、带了 node_modules、或 package.json 里有依赖。 */
+    static boolean dshNeedsBundle(File plugin) {
+        File e = dshEntryOf(plugin);
+        String n = e == null ? "" : e.getName().toLowerCase();
+        if (n.endsWith(".ts") || n.endsWith(".mts") || n.endsWith(".cts")) return true;
+        if (new File(plugin, "node_modules").isDirectory()) return true;
+        try {
+            String pj = read(new File(plugin, "package.json"));
+            if (pj.contains("\"dependencies\"") || pj.contains("\"peerDependencies\"")) return true;
+        } catch (Throwable ignored) {}
+        return false;
+    }
+
+    /** esbuild 二进制（assets/esbuild，首次用时解出来并给执行权限）。 */
+    static File esbuildRuntime(Context c) {
+        int vc = 0;
+        try { vc = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode; }
+        catch (Throwable ignored) {}
+        File dir = new File(c.getFilesDir(), "esbuild-" + vc);
+        File bin = new File(dir, "esbuild");
+        if (bin.isFile() && bin.length() > 0) { bin.setExecutable(true); return bin; }
+        try {
+            copyAssets(c, "esbuild", dir);
+            if (bin.isFile()) {
+                bin.setExecutable(true);
+                LAST_BUNDLE = "esbuild 已解出 " + bin.length() + " 字节";
+                return bin;
+            }
+            LAST_BUNDLE = "esbuild 解出来不是文件：" + bin.getAbsolutePath();
+        } catch (Throwable e) {
+            LAST_BUNDLE = "解 esbuild 失败：" + e;
+        }
+        return null;
+    }
+
+    /** 把插件合成成单文件；不需要或做不到就返回 null（保持原样跑）。 */
+    static File dshBundle(Context c, File plugin) {
+        File cached = new File(plugin, ".arnes-bundle.mjs");
+        File entry = dshEntryOf(plugin);
+        if (cached.isFile() && entry != null && cached.lastModified() >= entry.lastModified()) return cached;
+        if (entry == null) { LAST_BUNDLE = "找不到入口文件"; return null; }
+        if (!dshNeedsBundle(plugin)) { LAST_BUNDLE = "不需要合成（纯 JS 无依赖）"; return null; }
+        File esb = esbuildRuntime(c);
+        if (esb == null) return null;   // 具体原因已在 LAST_BUNDLE 里
+        try {
+            StringBuilder cmd = new StringBuilder(quoted(esb.getAbsolutePath()))
+                    .append(" ").append(quoted(entry.getAbsolutePath()))
+                    .append(" --bundle --platform=node --format=esm --log-level=error")
+                    .append(" --outfile=").append(quoted(cached.getAbsolutePath()));
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd.toString());
+            pb.directory(plugin);
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            OutputStream os = proc.getOutputStream();
+            os.close();
+            String out = read(proc, 120000);
+            proc.waitFor();
+            if (cached.isFile() && cached.length() > 0) {
+                LAST_BUNDLE = "合成成功 " + cached.length() + " 字节";
+                return cached;
+            }
+            LAST_BUNDLE = "esbuild 失败：" + cut(out);
+        } catch (Throwable e) {
+            LAST_BUNDLE = "esbuild 异常：" + e;
+        }
+        return null;
+    }
+
+    /** 装一个 Cordis 插件：复制、列工具、登记成包（默认关闭）。 */
+    public static String dshInstallPlugin(Context c, File src) {
+            String id = slug(src.getName());
+            File dst = new File(dshHome(c), id);
+            try {
+                wipe(dst);
+                File plugin = new File(dst, "plugin");
+                copyTree(src, plugin);
+
+                // TS / 带依赖的插件先合成一个可运行的文件（能跑就不合）
+                File bundled = dshBundle(c, plugin);
+                String entryRel = bundled == null ? "" : bundled.getName();
+
+                String out = runNodeWithDir(c,
+                        (bundled != null ? bundled : plugin).getAbsolutePath(), "--list");
+                JSONObject r = lastJson(out);
+                if (r == null) return "列不出工具（插件可能装载失败）。原始输出：\n" + cut(out);
+                JSONArray tools = r.optJSONArray("registered");
+                JSONArray keep = new JSONArray();
+                if (tools != null) {
+                    for (int i = 0; i < tools.length(); i++) {
+                        JSONObject t = tools.optJSONObject(i);
+                        if (t == null || !"tool".equals(t.optString("kind"))) continue;
+                        if (!t.optBoolean("hasHandler", false)) continue;   // 没有 handler 的只能列，不能调
+                        keep.put(t);
+                    }
+                }
+                for (int i = 0; i < keep.length(); i++) keep.optJSONObject(i).put("_entry", entryRel);
+                JSONObject m = new JSONObject()
+                        .put("id", id).put("name", src.getName())
+                        .put("entry", entryRel).put("tools", keep);
+                write(new File(dst, "dsh.json"), m.toString());
+
+                register(c, id, src.getName(), plugin, keep);
+                Kernel.setOn(c, "dsh:" + id, false);   // 默认关：打开 = 同意
+
+                StringBuilder sb = new StringBuilder();
+                sb.append("已安装 DSH 插件：").append(src.getName()).append("（").append(id).append("）\n");
+                File entryNow = dshEntryOf(plugin);
+                String how = bundled != null ? "已用 esbuild 合成单文件"
+                        : (entryNow != null && entryNow.getName().toLowerCase().endsWith(".ts")
+                            ? "TypeScript，由 node 剥离类型直接跑" : "原样运行（JS）");
+                sb.append("运行方式：").append(how).append("\n");
+                if (!LAST_BUNDLE.isEmpty()) sb.append("打包诊断：").append(LAST_BUNDLE).append("\n");
+                sb.append("可调用的工具 ").append(keep.length()).append(" 个");
+                for (int i = 0; i < keep.length(); i++) {
+                    JSONObject t = keep.optJSONObject(i);
+                    sb.append("\n  · ").append(t.optString("name"))
+                      .append(t.optString("description", "").isEmpty() ? "" : " — " + t.optString("description"));
+                }
+                // 没声明 schema 的工具，模型只能用它的默认行为（不会替你编参数）
+                int noSchema = 0;
+                for (int i = 0; i < keep.length(); i++) {
+                    JSONObject t = keep.optJSONObject(i);
+                    JSONObject sc = t == null ? null : t.optJSONObject("schema");
+                    if (sc == null || sc.length() == 0) noSchema++;
+                }
+                if (noSchema > 0) {
+                    sb.append("\n其中 ").append(noSchema).append(" 个工具没有声明参数 —— ")
+                      .append("模型只能用它们的默认行为，不会替你编参数。");
+                }
+
+                JSONArray failed = r.optJSONArray("errors");
+                if (failed != null && failed.length() > 0) {
+                    sb.append("\n装载期间的问题：").append(failed.optString(0));
+                }
+                sb.append("\n\n**默认关闭**。到 设置 → 插件 →「DSH · ").append(src.getName())
+                  .append("」打开开关，就表示你同意让它执行外部 Node 代码；关掉即停用。");
+                return sb.toString();
+            } catch (Throwable e) {
+                return "安装失败：" + e;
+            }
+    }
+
+    // ---------------- node ----------------
+
+    static String runNodeWithDir(Context c, String pluginDir, String mode, String... extra) {
+        File rt = runtime(c);
+        File node = new File(Tools.dir(c), "bin/node");
+        if (!node.isFile()) return "{\"ok\":false,\"errors\":[\"命令行工具链还没下载好\"]}";
+        try {
+            StringBuilder cmd = new StringBuilder(quoted(node.getAbsolutePath()))
+                    // 让 node 直接吃 .ts（只剥离类型，不做 enum 之类的转换）
+                    .append(" --experimental-strip-types")
+                    .append(" ").append(quoted(new File(rt, "host.mjs").getAbsolutePath()));
+            if (mode != null) cmd.append(" ").append(mode);
+            cmd.append(" ").append(quoted(pluginDir));
+            for (String e : extra) cmd.append(" ").append(quoted(e));
+            ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", cmd.toString());
+            pb.directory(rt);
+            pb.environment().put("LD_LIBRARY_PATH", new File(Tools.dir(c), "lib").getAbsolutePath());
+            pb.environment().put("PATH", new File(Tools.dir(c), "bin").getAbsolutePath() + ":" + System.getenv("PATH"));
+            pb.redirectErrorStream(true);
+            Process proc = pb.start();
+            OutputStream os = proc.getOutputStream();
+            os.close();
+            String out = read(proc, 60000);
+            proc.waitFor();
+            return out;
+        } catch (Throwable e) {
+            return "{\"ok\":false,\"errors\":[\"" + e.toString().replace("\"", "'") + "\"]}";
+        }
+    }
+
+    static String render(JSONObject r) {
+        StringBuilder sb = new StringBuilder();
+        sb.append("装载：").append(r.optBoolean("ok", false) ? "成功" : "失败").append("\n");
+        sb.append("入口：").append(r.optString("entry", "(没找到)")).append("\n");
+        JSONArray reg = r.optJSONArray("registered");
+        if (reg != null && reg.length() > 0) {
+            sb.append("\n注册了 ").append(reg.length()).append(" 项：\n");
+            for (int i = 0; i < reg.length() && i < 12; i++) {
+                JSONObject o = reg.optJSONObject(i);
+                if (o == null) continue;
+                sb.append("  · ").append(o.optString("kind")).append(" ")
+                  .append(o.optString("name", "?"))
+                  .append(o.optString("description", "").isEmpty() ? "" : " — " + o.optString("description"))
+                  .append("\n");
+            }
+        }
+        JSONArray acc = r.optJSONArray("accesses");
+        if (acc != null && acc.length() > 0) {
+            java.util.List<String> top = new java.util.ArrayList<>();
+            for (int i = 0; i < acc.length(); i++) {
+                String v = acc.optString(i);
+                if (v != null && !v.isEmpty() && !top.contains(v)) top.add(v);
+            }
+            sb.append("\n它用到的 ctx 服务（").append(top.size()).append(" 个）：\n  ");
+            for (int i = 0; i < top.size() && i < 20; i++) {
+                sb.append(top.get(i)).append(i + 1 < top.size() && i < 19 ? "、" : "");
+            }
+            sb.append("\n");
+        }
+        JSONArray ev = r.optJSONArray("events");
+        if (ev != null && ev.length() > 0) {
+            sb.append("\n监听的事件：\n  ");
+            for (int i = 0; i < ev.length() && i < 12; i++) sb.append(ev.optString(i)).append(i + 1 < ev.length() ? "、" : "");
+            sb.append("\n");
+        }
+        JSONArray err = r.optJSONArray("errors");
+        if (err != null && err.length() > 0) {
+            sb.append("\n错误：\n");
+            for (int i = 0; i < err.length(); i++) sb.append("  · ").append(err.optString(i)).append("\n");
+        }
+        return sb.toString();
+    }
+
+    // ---------------- 杂项 ----------------
+
+    static File resolve(Kernel.Ctx ctx, String path) {
+        File f = new File(path);
+        return f.isAbsolute() ? f : new File(ctx.workspace(), path);
+    }
+
+    static JSONObject lastJson(String out) {
+        if (out == null) return null;
+        String[] lines = out.split("\n");
+        for (int i = lines.length - 1; i >= 0; i--) {
+            String l = lines[i].trim();
+            if (l.startsWith("{") && l.endsWith("}")) {
+                try { return new JSONObject(l); } catch (Throwable ignored) {}
+            }
+        }
+        return null;
+    }
+
+    static String read(Process p, int timeoutMs) throws Exception {
+        final StringBuilder sb = new StringBuilder();
+        final InputStream in = p.getInputStream();
+        Thread t = new Thread(new Runnable() {
+            public void run() {
+                try {
+                    byte[] b = new byte[4096];
+                    int n;
+                    while ((n = in.read(b)) > 0) if (sb.length() < 65536) sb.append(new String(b, 0, n, "UTF-8"));
+                } catch (Throwable ignored) {}
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+        t.join(timeoutMs);
+        return sb.toString();
+    }
+
+    static String quoted(String s) { return "'" + s.replace("'", "'\\''") + "'"; }
+
+    static String cut(String s) { return s == null ? "" : (s.length() > 600 ? s.substring(0, 600) + "…" : s); }
+
+
+
+    static void copyTree(File src, File dst) throws Exception {
+        if (src.isDirectory()) {
+            if (!dst.isDirectory() && !dst.mkdirs()) return;
+            File[] kids = src.listFiles();
+            if (kids != null) for (File k : kids) copyTree(k, new File(dst, k.getName()));
+            return;
+        }
+        File parent = dst.getParentFile();
+        if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+        InputStream in = new FileInputStream(src);
+        FileOutputStream out = new FileOutputStream(dst);
+        byte[] b = new byte[8192];
+        int n;
+        while ((n = in.read(b)) > 0) out.write(b, 0, n);
+        out.close();
+        in.close();
+    }
+
+
+    /** 把 assets/cordis 整棵树解到应用目录（带 versionCode 戳，升级即重解）。 */
+    static File runtime(Context c) {
+        int vc = 0;
+        try {
+            vc = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
+        } catch (Throwable ignored) {}
+        File dir = new File(c.getFilesDir(), "cordis-" + vc);
+        File marker = new File(dir, "lib/index.js");
+        File dep = new File(dir, "node_modules/@deepseek-ai/cosmokit/lib/index.js");
+        if (marker.isFile() && dep.isFile() && new File(dir, "host.mjs").isFile()) return dir;
+        try {
+            copyAssets(c, "cordis", dir);
+        } catch (Throwable e) {
+            android.util.Log.w("ARN", "解 cordis 失败：" + e);
+        }
+        return dir;
+    }
+
+    static void copyAssets(Context c, String assetDir, File dst) throws Exception {
+        String[] kids = c.getAssets().list(assetDir);
+        if (kids == null || kids.length == 0) {
+            File parent = dst.getParentFile();
+            if (parent != null && !parent.isDirectory() && !parent.mkdirs()) return;
+            InputStream in = c.getAssets().open(assetDir);
+            FileOutputStream out = new FileOutputStream(dst);
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) out.write(buf, 0, n);
+            out.close();
+            in.close();
+            return;
+        }
+        if (!dst.isDirectory() && !dst.mkdirs()) return;
+        for (String k : kids) copyAssets(c, assetDir + "/" + k, new File(dst, k));
+    }
+
 }

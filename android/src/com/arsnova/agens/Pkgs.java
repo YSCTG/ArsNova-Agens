@@ -90,7 +90,6 @@ public final class Pkgs {
                 {"about", "PkgAbout"}, {"env", "PkgEnv"},
                 {"appearance", "PkgAppearance"},
                 {"chat", "PkgChat"}, {"llm", "PkgLlm"},
-                {"dsh", "PkgDsh"},
                 {"import", "PkgImport"}
         };
         for (Object[] it : dexPkgs) {
