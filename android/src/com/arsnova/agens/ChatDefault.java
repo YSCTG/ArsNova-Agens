@@ -15,6 +15,19 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    public View errorRow(Context c, String msg, ChatUi.RowCtx ctx) {
+        TextView t = new TextView(c);
+        t.setText("错误 · " + msg);
+        t.setTextColor(0xFFC04040);
+        return t;
+    }
+
+    public View noticeRow(Context c, String text, ChatUi.RowCtx ctx) {
+        TextView t = new TextView(c);
+        t.setText(text);
+        return t;
+    }
+
     /** 兜底顶栏：一个标题。真正的样子在 chat 包里。 */
     public ChatUi.TopBar topBar(Context c, ChatUi.TopBarCtx ctx) {
         LinearLayout header = new LinearLayout(c);

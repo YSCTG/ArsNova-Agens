@@ -79,6 +79,15 @@ public interface ChatUi {
 
     TopBar topBar(Context c, TopBarCtx ctx);
 
+    /** 对话流里的一条错误。 */
+    View errorRow(Context c, String msg, RowCtx ctx);
+
+    /** 对话流里的一条提示（居中、浅色、小字）。 */
+    View noticeRow(Context c, String text, RowCtx ctx);
+
+    /** 这两条 row 只需要量尺寸。 */
+    interface RowCtx { int dp(int v); }
+
     /** 工具调用的人话措辞（"正在运行命令" / "运行了命令"）。文案属于界面层。 */
     String verbOf(String tool, boolean done);
 

@@ -1719,17 +1719,13 @@ Runtime rt = Runtime.getRuntime();
 
     /** 系统提示：居中的小字，不抢视觉。 */
     private void addNotice(String text) {
-        TextView t = new TextView(this);
-        t.setText(text);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-        t.setTextColor(getColor(R.color.label_caption));
-        t.setGravity(Gravity.CENTER);
-        t.setPadding(0, dp(2), 0, dp(2));
-        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        lp.bottomMargin = dp(10);
-        transcript.addView(t, lp);
+        transcript.addView(Skin.chat(this).noticeRow(this, text, ROWCTX));
     }
+
+    /** 只量尺寸的行上下文，给 chat 包的 row 渲染器用。 */
+    private final ChatUi.RowCtx ROWCTX = new ChatUi.RowCtx() {
+        @Override public int dp(int v) { return MainActivity.this.dp(v); }
+    };
 
     /** 工具调用：一行卡片，等宽名字 + 灰色细节。 */
     /** 桌面版把每一步说成人话（运行命令 / 读文件 …），这里照做。 */
@@ -1971,14 +1967,7 @@ Runtime rt = Runtime.getRuntime();
     }
 
     private void addError(String msg) {
-        TextView t = new TextView(this);
-        t.setText("错误 · " + msg);
-        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        t.setTextColor(getColor(R.color.danger));
-        t.setBackgroundResource(R.drawable.bg_card);
-        t.setPadding(dp(11), dp(8), dp(11), dp(8));
-        t.setTextIsSelectable(true);
-        addView(t);
+        addView(Skin.chat(this).errorRow(this, msg, ROWCTX));
     }
 
     /** 思考块：默认展开，正文一来就收起成一行（桌面版是这个行为）。 */

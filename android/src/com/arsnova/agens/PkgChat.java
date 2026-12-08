@@ -47,6 +47,32 @@ public final class PkgChat {
 
     static final class Impl implements ChatUi {
 
+
+    public View errorRow(Context c, String msg, ChatUi.RowCtx ctx) {
+        TextView t = new TextView(c);
+        t.setText("错误 · " + msg);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        t.setTextColor(c.getColor(R.color.danger));
+        t.setBackgroundResource(R.drawable.bg_card);
+        t.setPadding(ctx.dp(11), ctx.dp(8), ctx.dp(11), ctx.dp(8));
+        t.setTextIsSelectable(true);
+        return t;
+    }
+
+    public View noticeRow(Context c, String text, ChatUi.RowCtx ctx) {
+        TextView t = new TextView(c);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+        t.setTextColor(c.getColor(R.color.label_caption));
+        t.setGravity(android.view.Gravity.CENTER);
+        t.setPadding(0, ctx.dp(2), 0, ctx.dp(2));
+        LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        lp.bottomMargin = ctx.dp(10);
+        t.setLayoutParams(lp);
+        return t;
+    }
+
     public ChatUi.TopBar topBar(Context c, ChatUi.TopBarCtx ctx) {
         // 原来是宿主字段，搬过来就是局部变量
         TextView headerTitle;
