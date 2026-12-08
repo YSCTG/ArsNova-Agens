@@ -49,6 +49,22 @@ public interface ChatUi {
         }
     }
 
+    /**
+     * 文件卡片的宿主能力。
+     *
+     * 卡片本身（300 行）搬进 chat 包，但"打开文件 / 读字节 / 提示"是宿主的活，
+     * 所以用这么一个小接口传过去，而不是让包去摸 Activity。
+     */
+    interface FileCtx {
+        int dp(int v);
+        void open(java.io.File f);
+        byte[] read(java.io.File f);
+        void toast(String s);
+    }
+
+    /** 一张文件卡片。 */
+    View fileCard(Context c, java.io.File f, FileCtx ctx);
+
     /** 助手输出块的句柄。 */
     final class AssistantBlock {
         public final View view;

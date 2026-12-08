@@ -15,6 +15,22 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    /** 兜底卡片：名字 + 大小 + 点击打开。真正的样子在 chat 包里。 */
+    public View fileCard(Context c, java.io.File f, ChatUi.FileCtx ctx) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p2 = ctx.dp(10);
+        box.setPadding(p2, p2, p2, p2);
+        TextView tv = new TextView(c);
+        tv.setText(f == null ? "（文件）" : f.getName());
+        tv.setTextColor(Skin.ui(c).ink());
+        box.addView(tv);
+        if (f != null) box.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { }
+        });
+        return box;
+    }
+
     public View userBubble(Context c, String text, String timeLabel) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);

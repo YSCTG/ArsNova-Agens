@@ -1,7 +1,7 @@
 {
-  "version": "101.96",
+  "version": "101.99",
   "apk": "https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.96/ArsNovaAgens.apk",
   "notes": "三档权限（审批/常规/自动）+ 权限拆分 code.install/net.egress + 资源级授权 + 更新包 SHA-256 校验",
-  "sha256": "785e454368756fd76679291d38ca84512de27e08f27a69f5a523b8e8a880cd51",
-  "size": 198901808
+  "sha256": "51377892652253a654bde5640d29c707408f868ded049a4b944f77e45dde6450",
+  "size": 198905904
 }

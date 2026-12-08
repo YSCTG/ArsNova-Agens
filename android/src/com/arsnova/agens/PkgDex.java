@@ -74,9 +74,17 @@ public final class PkgDex {
                 vc = c.getPackageManager().getPackageInfo(c.getPackageName(), 0).versionCode;
             } catch (Throwable ignored) {}
             String base = new File(asset).getName();                       // agent.dex
-            String stamped = base.replace(".dex", "") + "-" + vc + ".dex"; // agent-274.dex
+            // 缓存名里带 dex 内容的哈希：光靠 versionCode 不够 ——
+            // 忘了 bump 版本号就会一直跑旧的包（踩过：AbstractMethodError，改了接口但包里还是老的）。
+            byte[] dexBytes = readAsset(c, asset);
+            String hash = sha1(dexBytes);
+            String stamped = base.replace(".dex", "") + "-" + vc + "-" + hash + ".dex";
             File dex = new File(dir, stamped);
-            if (!dex.isFile() || dex.length() == 0) extract(c, asset, dex);
+            if (!dex.isFile() || dex.length() == 0) {
+                FileOutputStream fo = new FileOutputStream(dex);
+                fo.write(dexBytes);
+                fo.close();
+            }
 
             DexClassLoader loader = new DexClassLoader(dex.getAbsolutePath(),
                     new File(c.getCacheDir(), "pkgdex-opt").getAbsolutePath(),
@@ -90,6 +98,30 @@ public final class PkgDex {
         } catch (Throwable e) {
             trace("装载失败 " + pkgId + "：" + e);
             return false;
+        }
+    }
+
+    /** 把 asset 整个读进内存（包 dex 都在 1MB 以内）。 */
+    private static byte[] readAsset(Context c, String asset) throws Exception {
+        InputStream in = c.getAssets().open(asset);
+        java.io.ByteArrayOutputStream bo = new java.io.ByteArrayOutputStream();
+        byte[] buf = new byte[16384];
+        int n;
+        while ((n = in.read(buf)) > 0) bo.write(buf, 0, n);
+        in.close();
+        return bo.toByteArray();
+    }
+
+    /** 前 8 字节的 SHA-1，够区分版本了。 */
+    private static String sha1(byte[] b) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-1");
+            byte[] d = md.digest(b);
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 8; i++) sb.append(String.format("%02x", d[i] & 0xff));
+            return sb.toString();
+        } catch (Throwable t) {
+            return String.valueOf(b.length);
         }
     }
 
