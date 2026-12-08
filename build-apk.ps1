@@ -178,7 +178,7 @@ $optPkgs = @(
     @{ Name = "PkgShell";    Dex = "shell" },
     @{ Name = "PkgWeb";      Dex = "web" },
     @{ Name = "PkgMedia";    Dex = "media" },
-    @{ Name = "PkgOffice";   Dex = "office" },
+    @{ Name = "PkgOffice";   Dex = "office"; Extra = @("OfficeImpl","DocxRich","PptxRich","XlsxRich") },
     @{ Name = "PkgApp";      Dex = "app" },
     @{ Name = "PkgUi";       Dex = "ui" },
     @{ Name = "PkgAgent";    Dex = "agent" },
@@ -212,6 +212,9 @@ foreach ($pk in $optPkgs) {
     # 只搬这个包自己的类：PkgApp.class / PkgApp$Inner.class，
     # 不能写成 PkgApp* —— 那会把 PkgAppearance 也搬走（踩过）。
     $pat = "^" + $pk.Name + "(\$|\.class$)"
+    if ($pk.Extra) {
+        $pat = "^(" + $pk.Name + "|" + ($pk.Extra -join "|") + ")(\$|\.class$)"
+    }
     foreach ($f in (Get-ChildItem $Cls -Recurse -Filter "*.class" | Where-Object { $_.Name -match $pat })) {
         $dest = Join-Path $optPkgDir $f.Name
         Move-Item $f.FullName $dest -Force

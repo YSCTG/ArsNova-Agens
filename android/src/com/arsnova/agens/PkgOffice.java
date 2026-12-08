@@ -36,6 +36,8 @@ public final class PkgOffice {
         p.tools.add(new Write());
 
         Kernel.register(p);
+        // 把文档引擎自己注册进桥：宿主那边的 Office.write 才能落到这里
+        OfficeBridge.set(new OfficeImpl());
     }
 
     // ===================== office_preview =====================
