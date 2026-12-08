@@ -202,7 +202,7 @@ $optPkgs = @(
     @{ Name = "PkgUi";       Dex = "ui" },
     @{ Name = "PkgAgent";    Dex = "agent" },
     @{ Name = "PkgTeam";     Dex = "team" },
-    @{ Name = "PkgDev";      Dex = "dev" },
+    @{ Name = "PkgDev";      Dex = "dev"; Extra = @("SelfCheck","Tests") },
     @{ Name = "PkgAuthor";   Dex = "author" },
     @{ Name = "PkgLab";      Dex = "lab" },
     @{ Name = "PkgMcp";      Dex = "mcp" },

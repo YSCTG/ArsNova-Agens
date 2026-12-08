@@ -17,6 +17,11 @@ public final class PkgDev {
         Kernel.Pkg p = new Kernel.Pkg("devtools", "开发与诊断");
         p.version = "1.1";
         p.tools.add(new SelfCheckTool());
+        // 自检本体在包里，通过桥回去给宿主用
+        SelfCheckBridge.set(new SelfCheckBridge.Impl() {
+            @Override public String report(android.content.Context c) { return SelfCheck.report(c); }
+            @Override public java.util.List<?> run(android.content.Context c) { return SelfCheck.run(c); }
+        });
         p.tools.add(new WebUiTool());
         p.tools.add(new Diag());
         p.tools.add(new Info());
