@@ -18,6 +18,7 @@
 
 import { spawn } from 'node:child_process'
 import dns from 'node:dns'
+import qrcode from 'qrcode-generator'
 
 // 有些网络解析出 IPv6 但走不通，Node 会先试 IPv6 然后整体超时
 // （表现为 "fetch failed"，而 curl/PowerShell 却是好的）。强制 IPv4 优先。
@@ -521,6 +522,26 @@ async function handle(raw) {
  * 终端对普通人就是黑魔法：一行行日志滚过去，配对码夹在中间。
  * 所以默认开一个本地网页，把配对码放大、把"下一步"写成一句话。
  */
+/** 把一个短链接画成二维码（内联 SVG，不依赖外部服务）。 */
+function qrSvg(text) {
+  try {
+    const q = qrcode(0, 'M')
+    q.addData(text)
+    q.make()
+    const n = q.getModuleCount()
+    let path = ''
+    for (let r = 0; r < n; r++) {
+      for (let c = 0; c < n; c++) {
+        if (q.isDark(r, c)) path += `M${c} ${r}h1v1h-1z`
+      }
+    }
+    return `<svg width="200" height="200" viewBox="0 0 ${n} ${n}" shape-rendering="crispEdges">`
+      + `<rect width="${n}" height="${n}" fill="#fff"/><path d="${path}" fill="#1B1B1C"/></svg>`
+  } catch (e) {
+    return `<div class="hint">二维码生成失败，请手输上面的配对码</div>`
+  }
+}
+
 async function servePanel(port = 8787) {
   const http = await import('node:http')
   const code = newCode()
@@ -550,7 +571,8 @@ async function servePanel(port = 8787) {
   <div class="rule"></div>
   <div class="hint">在手机 App 里：设置 → 电脑协同 → 输入配对码</div>
   <div class="code" id="code">${code}</div>
-  <div class="hint">10 分钟内有效</div>
+  <div class="hint">10 分钟内有效 · 也可以用相机扫下面的码</div>
+  <div style="text-align:center;margin:22px 0">${qrSvg(`arsnova://pair?relay=${encodeURIComponent(RELAY)}&code=${code}`)}</div>
   <div style="margin-top:34px">
     <div class="row"><span class="hint">这台电脑</span><span class="v">${conf.name}</span></div>
     <div class="row"><span class="hint">可指挥的 Agent</span><span class="v">${(availableAgents().map(a => a.id).join('、') || '未发现')}</span></div>

@@ -42,6 +42,14 @@
             android:configChanges="orientation|screenSize|keyboardHidden|screenLayout"
             android:windowSoftInputMode="adjustResize"
             android:launchMode="singleTask">
+
+            <!-- 电脑面板上的二维码就是这个链接：用系统相机扫一下，点开即自动配对 -->
+            <intent-filter>
+                <action android:name="android.intent.action.VIEW" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <category android:name="android.intent.category.BROWSABLE" />
+                <data android:scheme="arsnova" android:host="pair" />
+            </intent-filter>
         </activity>
 
         <receiver

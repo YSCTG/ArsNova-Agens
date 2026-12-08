@@ -194,6 +194,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         // 有些网络/模拟器只有 IPv6 出网会直接连不上；所有 HTTP 都走 Java 栈，这里统一压到 IPv4。
         try { System.setProperty("java.net.preferIPv4Stack", "true"); } catch (Exception ignored) {}
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
+        // 扫二维码进来的：arsnova://pair?...  → 直接配对，不用手输码
+        try { handlePairLink(getIntent()); } catch (Throwable ignored) {}
+
         // 自动化/测试入口：am start … --es action update → 启动即检查更新
         try {
             if ("update".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
@@ -5520,6 +5523,7 @@ Runtime rt = Runtime.getRuntime();
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
+        try { handlePairLink(intent); } catch (Throwable ignored) {}
         String p = acceptExternalPrompt(intent);
         if (p != null && !p.trim().isEmpty()) {
             input.setText(p.trim());
@@ -5552,6 +5556,37 @@ Runtime rt = Runtime.getRuntime();
                 "/sdcard/Download/pdftest.log", true)) {
             fo.write((line + "\n").getBytes("UTF-8"));
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * 扫二维码进来的配对链接：arsnova://pair?relay=…&ch=…&key=…&name=…
+     * 走这条路径时用户什么都不用输。
+     */
+    private void handlePairLink(android.content.Intent it) {
+        if (it == null || it.getData() == null) return;
+        android.net.Uri u = it.getData();
+        if (!"arsnova".equals(u.getScheme()) || !"pair".equals(u.getHost())) return;
+        // 二维码里放的是短链：arsnova://pair?relay=…&code=XXXXXXXX（避免 base64 里的 + 被当空格）
+        final String code = u.getQueryParameter("code");
+        final String relay = u.getQueryParameter("relay");
+        final String pair = (code != null && !code.trim().isEmpty()) ? code.trim() : u.toString();
+        toast("正在配对电脑…");
+        new Thread(new Runnable() {
+            @Override public void run() {
+                final String[] out = new String[1];
+                try {
+                    Class<?> k = Class.forName("com.arsnova.agens.PkgRelay", false, getClassLoader());
+                    java.lang.reflect.Method m = k.getMethod("pairNow",
+                            android.content.Context.class, String.class, String.class);
+                    out[0] = String.valueOf(m.invoke(null, MainActivity.this, pair, relay));
+                } catch (Throwable t) {
+                    out[0] = "配对失败：" + t.getMessage();
+                }
+                runOnUiThread(new Runnable() {
+                    @Override public void run() { toast(out[0]); }
+                });
+            }
+        }).start();
     }
 
     protected void onResume() {

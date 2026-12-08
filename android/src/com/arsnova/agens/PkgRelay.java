@@ -223,9 +223,13 @@ public final class PkgRelay {
      * 配对：给配对码或整条配对串，存下并握手。同步，必须放后台线程。
      * @return 给用户看的一句话
      */
-    static String pairNow(Context c, String codeOrPair, String relay) {
+    public static String pairNow(Context c, String codeOrPair, String relay) {
         String pair = codeOrPair == null ? "" : codeOrPair.trim();
         if (pair.startsWith("arsnova://pair")) {
+            // 二维码/深链可能被截断（缺 ch 或 key）：先验一下，别把半条串存进去
+            if (field(pair, "ch").isEmpty() || field(pair, "key").isEmpty()) {
+                return "配对串不完整（缺 ch 或 key），请重新扫一次";
+            }
             Prefs.get(c).edit().putString("pc_pair", pair).apply();
         } else {
             String code = pair.toUpperCase(java.util.Locale.US);
