@@ -566,12 +566,26 @@ function qrSvg(text) {
 
 async function servePanel(port = 8787) {
   const http = await import('node:http')
-  const code = newCode()
-  const topic = `arsnova-pair-${code}`
-  publish(topic, pairString()).catch(() => {})
-  setTimeout(() => { publish(topic, 'arsnova-pair-expired').catch(() => {}) }, 10 * 60_000)
 
-  const page = `<!doctype html><meta charset="utf-8">
+  // 码会过期：10 分钟后失效。所以页面每次打开都看一眼，过期就换新的，
+  // 并且「换一个配对码」按钮是真的换（以前那个按钮什么也没换）。
+  const TTL = 10 * 60_000
+  let code = ''
+  let expires = 0
+
+  function refresh() {
+    if (code && Date.now() < expires) return
+    code = newCode()
+    expires = Date.now() + TTL
+    publish(`arsnova-pair-${code}`, pairString()).catch(() => {})
+    setTimeout(() => {
+      publish(`arsnova-pair-${code}`, 'arsnova-pair-expired').catch(() => {})
+    }, TTL)
+    log(`配对码 ${code}（10 分钟内有效）`)
+  }
+  refresh()
+
+  const renderPage = () => `<!doctype html><meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ArsNova Agens · 绑电脑</title>
 <style>
@@ -607,14 +621,21 @@ async function servePanel(port = 8787) {
 </div>`
 
   http.createServer(async (req, res) => {
-    if (req.url === '/new') { res.writeHead(200); res.end('ok'); return }
+    if (req.url === '/new') {
+      code = ''
+      refresh()
+      res.writeHead(200)
+      res.end('ok')
+      return
+    }
     if (req.url.startsWith('/autostart')) {
       const ok = writeAutostartHelpers()
       res.writeHead(ok ? 200 : 500); res.end(ok ? 'ok' : 'fail')
       return
     }
+    refresh()
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
-    res.end(page)
+    res.end(renderPage())
   }).listen(port, '127.0.0.1')
 
   log(`面板：http://127.0.0.1:${port}/  配对码 ${code}`)

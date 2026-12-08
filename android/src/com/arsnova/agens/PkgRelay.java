@@ -299,7 +299,7 @@ public final class PkgRelay {
             } else {
                 java.util.List<Kernel.Field> fs = new java.util.ArrayList<>();
                 fs.add(new Kernel.Field("code", "电脑上显示的 8 位配对码", "", false));
-                r.form("输入配对码", "电脑上双击 ArsNovaBridge.exe（不用装 Node），它会显示一个 8 位码",
+                r.form("输入配对码", "电脑上双击 ArsNovaBridge.exe，它会显示 8 位码和二维码 —— 也可以直接用相机扫那个码",
                         "配对", fs, new Kernel.OnFormSave() {
                             @Override public void save(java.util.Map<String, String> v) {
                                 final String code = v.get("code") == null ? "" : v.get("code").trim();
