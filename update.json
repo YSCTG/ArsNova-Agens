@@ -1,6 +1,7 @@
 {
-  "version": "101.95",
-  "apk": "https://github.com/YSCTG/ArsNova-Agens/releases/download/v42.3/ArsNovaAgens.apk",
-  "size": 77695307,
-  "notes": "坐标绑定截图（observation）、ui_gesture 手势脚本、ui_input 回读校验"
+  "version": "101.96",
+  "apk": "https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.96/ArsNovaAgens.apk",
+  "notes": "三档权限（审批/常规/自动）+ 权限拆分 code.install/net.egress + 资源级授权 + 更新包 SHA-256 校验",
+  "sha256": "785e454368756fd76679291d38ca84512de27e08f27a69f5a523b8e8a880cd51",
+  "size": 198901808
 }

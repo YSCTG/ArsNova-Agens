@@ -36,6 +36,8 @@ public final class Updater {
         public final long size;
         public final String notes;
         public final String source;   // 从哪个地址查到的，出错时也能说清"更新到哪查的"
+        /** 清单里给的 SHA-256（空 = 发布方没给，这时能不能装要看用户的设置）。 */
+        public String sha256 = "";
         public java.util.List<String> mirrors = new java.util.ArrayList<>();  // 清单里给的备用下载地址
 
         Info(String tag, String apkUrl, long size, String notes, String source) {
@@ -93,6 +95,7 @@ public final class Updater {
                 if (ver.isEmpty() || apk.isEmpty()) { diag.append(host(u)).append(" → 字段缺失\n"); continue; }
                 Info one = new Info("v" + ver.replace("v", ""), apk, o.optLong("size", 0),
                         o.optString("notes", ""), host(u));
+        one.sha256 = o.optString("sha256", "").trim().toLowerCase(java.util.Locale.US);
                 // 清单里可以带 apk_mirrors（数组），国内可达的地址放前面
                 org.json.JSONArray mir = o.optJSONArray("apk_mirrors");
                 for (int i = 0; mir != null && i < mir.length(); i++) {
@@ -231,7 +234,12 @@ public final class Updater {
     private static File fetch(Context c, String srcUrl, Info info, Progress p) throws Exception {
         cleanOldApks(c, info.tag);
         File out = new File(c.getCacheDir(), "update-" + info.tag + ".apk");
-        if (out.isFile() && info.size > 0 && out.length() == info.size) return out;
+        if (out.isFile() && info.size > 0 && out.length() == info.size) {
+            // 缓存里的包也要校验：不然替换掉缓存就能让我们装一个别的包
+            if (verifyOrThrow(c, out, info) == null) return out;
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
+        }
         HttpURLConnection conn = (HttpURLConnection) new URL(srcUrl).openConnection();
         // 直连常被阻断：读超时压短，才能快点换镜像；真慢速下载时反复重试总比干等 3 分钟好
         conn.setConnectTimeout(10000);
@@ -251,7 +259,55 @@ public final class Updater {
         os.close();
         in.close();
         conn.disconnect();
+        String err = verifyOrThrow(c, out, info);
+        if (err != null) {
+            //noinspection ResultOfMethodCallIgnored
+            out.delete();
+            throw new Exception(err);
+        }
         return out;
+    }
+
+    /**
+     * 校验下载到的包。返回 null = 通过；否则是要给用户看的原因。
+     *
+     * 为什么必须校验：APK 从镜像或代理下载，任何一跳都能把它换成别的包。
+     * Android 安装器只拦"签名不匹配"，换一个同签名（比如我们自己重新签名）的包它照装不误。
+     */
+    static String verifyOrThrow(Context c, File apk, Info info) {
+        String want = info.sha256 == null ? "" : info.sha256.trim();
+        if (want.isEmpty()) {
+            boolean allow = Prefs.get(c).getBoolean("update_allow_unsigned", false);
+            if (allow) {
+                Policy.Audit.append(c.getFilesDir(), "update", "auto", "UNVERIFIED " + info.tag);
+                return null;
+            }
+            return "这个版本没有提供 SHA-256，默认不装。如果你信任来源，可以在设置里打开「允许无校验更新」。";
+        }
+        String got = sha256Of(apk);
+        if (got.equalsIgnoreCase(want)) {
+            Policy.Audit.append(c.getFilesDir(), "update", "auto", "SHA256-OK " + info.tag);
+            return null;
+        }
+        Policy.Audit.append(c.getFilesDir(), "update", "human", "SHA256-MISMATCH " + info.tag);
+        return "下载的包校验失败（期望 " + want.substring(0, Math.min(12, want.length()))
+                + "…，实际 " + got.substring(0, Math.min(12, got.length())) + "…）。已删除，未安装。";
+    }
+
+    static String sha256Of(File f) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            java.io.FileInputStream in = new java.io.FileInputStream(f);
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            in.close();
+            StringBuilder sb = new StringBuilder();
+            for (byte x : md.digest()) sb.append(String.format("%02x", x & 0xff));
+            return sb.toString();
+        } catch (Throwable t) {
+            return "";
+        }
     }
 
 

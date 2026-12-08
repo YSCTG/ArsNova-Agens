@@ -319,6 +319,26 @@ if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
 & $ApkSigner verify $final 2>&1 | ForEach-Object { Write-Host "   $_" }
 
 $f = Get-Item $final
+
+# —— 产物指纹：写进 update.json，并生成 SHA256SUMS 供人工核对 ——
+# 没有它，更新器只能信"长度对不对"，被镜像换包也发现不了。
+$hash = (Get-FileHash -Path $final -Algorithm SHA256).Hash.ToLower()
+$sums = Join-Path $Root "SHA256SUMS"
+Set-Content -Path $sums -Value ($hash + "  ArsNovaAgens.apk") -Encoding ascii
+
+$uj = Join-Path $Root "update.json"
+if (Test-Path $uj) {
+    try {
+        $doc = Get-Content $uj -Raw | ConvertFrom-Json
+        $doc | Add-Member -NotePropertyName sha256 -NotePropertyValue $hash -Force
+        $doc | Add-Member -NotePropertyName size -NotePropertyValue $f.Length -Force
+        ($doc | ConvertTo-Json -Depth 5) | Set-Content -Path $uj -Encoding utf8
+    } catch {
+        Write-Host "  update.json 更新失败：$_" -ForegroundColor Yellow
+    }
+}
+
 Write-Host ""
 Write-Host "  [OK] $final" -ForegroundColor Green
 Write-Host "       $([math]::Round($f.Length/1024,1)) KB" -ForegroundColor Green
+Write-Host "       sha256 $hash" -ForegroundColor Green
