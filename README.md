@@ -248,6 +248,12 @@ The gates sit on the boundary instead:
 | Executing someone else's code | installing a plugin, running a hook | consented when the plugin is enabled |
 | Leaving the machine | uploading data | confirm |
 
+Grants are scoped: a confirmation offers *once*, *this task* (same directory or same host,
+8 hours), or *deny*. Repeat work in the same place stops asking — that is what makes the
+gate survivable inside a real task.
+
+| Leaving the machine | uploading data | confirm |
+
 Three modes, pick one:
 
 - **Approval** — anything that needs authorization asks first. Safest, and the noisiest.
@@ -286,6 +292,14 @@ pairing string). Tools: `pc_ping`, `pc_run` (shell or any agent), `pc_task`, `pc
   for two seconds"). No app can bypass that; it is a system anti-fraud gate.
 - **Early software.** There are no users yet, no telemetry, and no test suite beyond the
   on-device self check. Treat it accordingly.
+
+### Update integrity
+
+Every build writes a SHA-256 of the APK into `update.json` and emits `SHA256SUMS`.
+The updater checks it after downloading **and** when reusing a cached file. A mismatch
+deletes the package and refuses to install. No hash in the manifest means no install unless
+you opt in to unverified updates in settings — Android's installer only blocks a *different
+signature*, so a re-signed package would otherwise pass.
 
 ### License
 
@@ -481,6 +495,11 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 | 执行别人的代码 | 装插件、跑钩子 | 开启插件时同意 |
 | 离开本机 | 上传数据 | 确认 |
 
+授权是带范围的：确认框给三个选项 —— *只这一次* / *本任务内*（同目录或同主机，8 小时）/ *拒绝*。
+同一个地方反复干活只停一次，这是让闸门在真实任务里活得下去的关键。
+
+| 离开本机 | 上传数据 | 确认 |
+
 三档由你选：
 
 - **审批模式** —— 需授权的操作都先问。最安全，也最打断。
@@ -513,6 +532,13 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 - **无障碍开关可能要实体按键确认**：EMUI 要求"按住音量上+下 2 秒"。没有任何 App 能绕过，
   那是系统防诈骗闸门。
 - **早期软件。** 目前没有用户、没有埋点，除了端上自检也没有测试套件。请按这个前提使用。
+
+### 更新包校验
+
+每次构建都把 APK 的 SHA-256 写进 `update.json`，并生成 `SHA256SUMS`。
+更新器在下载完成后、以及复用缓存时都会核对；不一致就删包并拒绝安装。
+清单里没有哈希时默认不装（设置里可以打开"允许无校验更新"）——
+Android 安装器只拦签名不同的包，同签名的替换它拦不住。
 
 ### 许可
 
