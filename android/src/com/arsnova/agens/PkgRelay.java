@@ -46,6 +46,7 @@ public final class PkgRelay {
         p.tools.add(new TaskTool());     // 长任务：派完就走，回头再问
         p.tools.add(new HandoffTool());  // 任务接力：HANDOFF.md
         p.tools.add(new GitTool());      // 共享工作区：git
+        p.sections.add(new RelaySection());
         Kernel.register(p);
 
         // 配对过电脑的话，顶栏给一个小字：电脑名字。谁想看就连上去 ping 一下。
@@ -216,6 +217,116 @@ public final class PkgRelay {
                     .setAutoCancel(true);
             nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
         } catch (Throwable ignored) {}
+    }
+
+    /**
+     * 配对：给配对码或整条配对串，存下并握手。同步，必须放后台线程。
+     * @return 给用户看的一句话
+     */
+    static String pairNow(Context c, String codeOrPair, String relay) {
+        String pair = codeOrPair == null ? "" : codeOrPair.trim();
+        if (pair.startsWith("arsnova://pair")) {
+            Prefs.get(c).edit().putString("pc_pair", pair).apply();
+        } else {
+            String code = pair.toUpperCase(java.util.Locale.US);
+            JSONObject got = fetchByCode(relay == null || relay.isEmpty() ? "https://ntfy.sh" : relay, code);
+            if (got == null) return "没取到配对码 " + code + "（可能已过期，回电脑上看新的）";
+            String r = got.optString("pair", "");
+            if (!r.startsWith("arsnova://pair")) return "这个码的内容不对：已过期或被覆盖";
+            Prefs.get(c).edit().putString("pc_pair", r).apply();
+        }
+        try {
+            JSONObject cmd = new JSONObject();
+            cmd.put("type", "ping");
+            JSONObject res = send(c, cmd, 25);
+            if (!res.optBoolean("ok")) return "存下了，但握手失败：" + res.optString("text");
+            StringBuilder sb = new StringBuilder("已接入：").append(nameOf(c));
+            org.json.JSONArray ags = res.optJSONArray("agents");
+            if (ags != null && ags.length() > 0) {
+                sb.append("\n可指挥：");
+                for (int i = 0; i < ags.length(); i++) sb.append(i > 0 ? "、" : "").append(ags.optString(i));
+            }
+            return sb.toString();
+        } catch (Throwable t) {
+            return "配对完成，但握手没通（网络或中继问题）";
+        }
+    }
+
+    /** 电脑端怎么启动（给用户抄）。 */
+    static final String PC_CMD = "node arsnova-node.mjs";
+
+    /** 设置里的「电脑协同」一节。 */
+    static final class RelaySection implements Kernel.SettingsSection {
+        public String id() { return "relay"; }
+        public String title() { return "电脑协同"; }
+        public int order() { return 14; }
+
+        public void fill(final Context c, android.widget.LinearLayout card, final Kernel.Rows r) {
+            final String name = nameOf(c);
+            final boolean paired = !pairString(c).isEmpty();
+
+            if (paired) {
+                r.row("已接入：" + name, "点这里测一下连接（可能要等几秒）", new android.view.View.OnClickListener() {
+                    @Override public void onClick(final android.view.View v) {
+                        ((SettingsActivity) c).toastPub("正在联系 " + name + "…");
+                        new Thread(new Runnable() {
+                            @Override public void run() {
+                                String msg;
+                                try {
+                                    JSONObject cmd = new JSONObject();
+                                    cmd.put("type", "ping");
+                                    JSONObject res = send(c, cmd, 25);
+                                    msg = res.optBoolean("ok") ? ("电脑在线：" + name) : ("没回应：" + res.optString("text"));
+                                } catch (Throwable t) { msg = "没通：" + t; }
+                                final String m = msg;
+                                ((android.app.Activity) c).runOnUiThread(new Runnable() {
+                                    @Override public void run() { ((SettingsActivity) c).toastPub(m); }
+                                });
+                            }
+                        }).start();
+                    }
+                });
+                r.row("解除配对", "删掉这台电脑的配对信息（电脑端不受影响）", new android.view.View.OnClickListener() {
+                    @Override public void onClick(android.view.View v) {
+                        Prefs.get(c).edit().remove("pc_pair").apply();
+                        ((android.app.Activity) c).recreate();
+                    }
+                });
+            } else {
+                java.util.List<Kernel.Field> fs = new java.util.ArrayList<>();
+                fs.add(new Kernel.Field("code", "电脑上显示的 8 位配对码", "", false));
+                r.form("输入配对码", "在电脑上跑 " + PC_CMD + "，它会把配对码打印出来",
+                        "配对", fs, new Kernel.OnFormSave() {
+                            @Override public void save(java.util.Map<String, String> v) {
+                                final String code = v.get("code") == null ? "" : v.get("code").trim();
+                                if (code.isEmpty()) return;
+                                new Thread(new Runnable() {
+                                    @Override public void run() {
+                                        final String msg = pairNow(c, code, null);
+                                        ((android.app.Activity) c).runOnUiThread(new Runnable() {
+                                            @Override public void run() {
+                                                ((SettingsActivity) c).toastPub(msg);
+                                                ((android.app.Activity) c).recreate();
+                                            }
+                                        });
+                                    }
+                                }).start();
+                            }
+                        });
+            }
+
+            r.row("电脑端怎么启动", "装了 Node.js 之后，在放脚本的目录里运行：" + PC_CMD,
+                    new android.view.View.OnClickListener() {
+                        @Override public void onClick(android.view.View v) {
+                            android.content.ClipboardManager cm = (android.content.ClipboardManager)
+                                    c.getSystemService(Context.CLIPBOARD_SERVICE);
+                            if (cm != null) {
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("arsnova", PC_CMD));
+                                ((SettingsActivity) c).toastPub("命令已复制：" + PC_CMD);
+                            }
+                        }
+                    });
+        }
     }
 
     /** 按配对码去中继上取回配对串（电脑端只挂 10 分钟）。 */
