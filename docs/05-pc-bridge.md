@@ -112,6 +112,29 @@ AES-256-GCM，AAD = `ch`。明文是一个 JSON：
 | `pc_git` | status / diff / log / commit / push / pull |
 | `pc_handoff` | 读写共享工作区的 `HANDOFF.md` |
 
+## 自检（不需要手机）
+
+```bash
+node selftest.mjs
+```
+
+它自己在随机端口起一个面板，然后依次验证：
+
+```
+✓ 面板起来了
+✓ 页面显示 8 位码
+✓ 二维码已渲染
+✓ 码能换回配对串（ch 与 key 都在）
+✓ 握手成功 — 可指挥 claude、codex
+✓ 能换一个配对码
+✓ 能生成开机自启脚本
+```
+
+这七条对应的是真实踩过的坑：码会过期、配对串里 base64 的 `+` 会被 query 吃掉、
+中继只保留最近消息、exe 可能放在只读目录。
+
+## 电脑侧
+
 ## 电脑侧
 
 单文件、零依赖：`pc-bridge/arsnova-node.mjs`。

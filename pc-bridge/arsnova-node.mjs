@@ -533,15 +533,24 @@ function autostartOn() {
 }
 
 function writeAutostartHelpers() {
-  try {
-    const dir = dirname(process.execPath)
-    const exe = process.execPath
-    writeFileSync(join(dir, "安装自启.cmd"),
-      `@echo off\r\nreg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /t REG_SZ /d "${exe}" /f\r\necho 已设置开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
-    writeFileSync(join(dir, "取消自启.cmd"),
-      `@echo off\r\nreg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /f\r\necho 已取消开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
-    return true
-  } catch (e) { log("自启脚本生成失败：" + e.message); return false }
+  // 优先放在 exe 旁边（用户一眼能看到）；放在 Program Files 之类只读位置时
+  // 退到 %APPDATA%\ArsNova，并把实际路径写在面板上。
+  const dirs = [dirname(process.execPath), join(process.env.APPDATA || '', 'ArsNova')]
+  for (const dir of dirs) {
+    try {
+      if (!existsSync(dir)) mkdirSync(dir, { recursive: true })
+      const exe = process.execPath
+      writeFileSync(join(dir, "安装自启.cmd"),
+        `@echo off\r\nreg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /t REG_SZ /d "${exe}" /f\r\necho 已设置开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
+      writeFileSync(join(dir, "取消自启.cmd"),
+        `@echo off\r\nreg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /f\r\necho 已取消开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
+      log("自启脚本已写到 " + dir)
+      return dir
+    } catch (e) {
+      log("自启脚本写不进 " + dir + "：" + e.message)
+    }
+  }
+  return ''
 }
 
 /** 把一个短链接画成二维码（内联 SVG，不依赖外部服务）。 */
@@ -629,8 +638,8 @@ async function servePanel(port = 8787) {
       return
     }
     if (req.url.startsWith('/autostart')) {
-      const ok = writeAutostartHelpers()
-      res.writeHead(ok ? 200 : 500); res.end(ok ? 'ok' : 'fail')
+      const dir = writeAutostartHelpers()
+      res.writeHead(dir ? 200 : 500); res.end(dir || 'fail')
       return
     }
     refresh()
@@ -707,7 +716,9 @@ if (argv.includes('--print') || argv.includes('--code')) {
   // 显式参数模式：照旧在终端里干活
 } else if (argv.length === 0 || argv.includes('--panel')) {
   // 双击 exe = 这里：开面板，把配对码放大给人看
-  servePanel().catch((e) => console.error('面板起不来：', e.message))
+  const pi = argv.indexOf('--port')
+  const port = pi >= 0 ? Number(argv[pi + 1]) || 8787 : 8787
+  servePanel(port).catch((e) => console.error('面板起不来：', e.message))
 } else {
   servePairingCode().catch(() => {})
 }
