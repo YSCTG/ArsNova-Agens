@@ -319,6 +319,18 @@ public final class Kernel {
     public static synchronized void register(Pkg pkg) {
         if (pkg == null || pkg.id == null || pkg.id.isEmpty()) return;
         REGISTRY.put(pkg.id, pkg);
+        // 包自带的工具必须自动登记归属。
+        // 以前只有 declare() 会写 OWNER；用 p.tools.add(...) 的包全是"未登记"。
+        // fail-closed 之后这些工具就被整体拒掉（relay 的 pc_* 就是这么消失的）。
+        for (PkgTool t : pkg.tools) {
+            try {
+                String n = t.name();
+                if (n != null && !n.isEmpty()) {
+                    OWNER.put(n, pkg.id);
+                    pkg.toolNames.add(n);
+                }
+            } catch (Throwable ignored) {}
+        }
     }
 
     public static synchronized void unregister(String pkgId) {

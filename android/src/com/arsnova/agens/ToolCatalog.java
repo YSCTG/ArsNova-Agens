@@ -38,14 +38,19 @@ public final class ToolCatalog {
     }
 
     static void fill(Agent a) {
+        final java.util.List<Kernel.PkgTool> all = Kernel.tools(a.ctx);
         // 唯一来源：能力包（内核注册）。以前这里还有一段手写的 86 个工具定义，
         // 全部与包重复、运行时被重名去重跳过——是死代码，已删除。
-        try {
-            for (Kernel.PkgTool t : Kernel.tools(a.ctx)) {
+        // 逐个工具单独 try：一个包的 schema() 出错只该丢它自己，
+        // 不该把排在它后面的所有工具一起吞掉。
+        // 之前整个循环包在一个 catch 里，结果 relay 这种排在末尾的包整体消失，
+        // 表现成"模型说某个工具不存在"，还查不出是谁的锅。
+        for (Kernel.PkgTool t : all) {
+            try {
                 a.add(t.capability(), tool(t.name(), t.description(), t.schema()));
+            } catch (Throwable e) {
+                android.util.Log.e("ARN", "工具 schema 出错，跳过：" + t.name() + " → " + e);
             }
-        } catch (Exception ignored) {
-            // 包的 schema 写错不该让整张清单空掉；缺的那条会在自检里露出来
         }
     }
 

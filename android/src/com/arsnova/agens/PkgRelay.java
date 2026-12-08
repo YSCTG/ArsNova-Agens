@@ -163,6 +163,61 @@ public final class PkgRelay {
         throw last instanceof Exception ? (Exception) last : new Exception(String.valueOf(last));
     }
 
+    /**
+     * 看护一个长任务：每 20 秒问一次，跑完发通知。
+     *
+     * 用守护线程而不是定时任务：任务通常就在这一小时内结束，
+     * 用完即走；进程被杀就自然放弃（任务本身在电脑上照跑，下次 pc_task 还能查）。
+     */
+    static void watchTask(android.content.Context app, final String taskId, final String label) {
+        final android.content.Context c = app.getApplicationContext();
+        Thread t = new Thread(new Runnable() {
+            @Override public void run() {
+                long deadline = System.currentTimeMillis() + 60L * 60_000L;   // 最多看一小时
+                while (System.currentTimeMillis() < deadline) {
+                    try { Thread.sleep(20_000); } catch (InterruptedException e) { return; }
+                    try {
+                        JSONObject cmd = new JSONObject();
+                        cmd.put("type", "task").put("taskId", taskId);
+                        JSONObject res = send(c, cmd, 25);
+                        if (!res.optBoolean("taskDone")) continue;
+                        String text = res.optString("text", "");
+                        String head = text.replace("\n", " ").trim();
+                        if (head.length() > 90) head = head.substring(0, 90) + "…";
+                        notifyDone(c, "电脑跑完了 · " + label, head);
+                        return;
+                    } catch (Throwable ignored) {
+                        // 中继抖一下就跳过这一轮，下一轮再问
+                    }
+                }
+            }
+        });
+        t.setDaemon(true);
+        t.start();
+    }
+
+    /** 直接发系统通知（不经过对话，回合结束也能响）。 */
+    static void notifyDone(android.content.Context c, String title, String body) {
+        try {
+            android.app.NotificationManager nm = (android.app.NotificationManager)
+                    c.getSystemService(android.content.Context.NOTIFICATION_SERVICE);
+            if (nm == null) return;
+            String ch = "relay";
+            int sdk = android.os.Build.VERSION.SDK_INT;
+            if (sdk >= android.os.Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(new android.app.NotificationChannel(
+                        ch, "电脑协同", android.app.NotificationManager.IMPORTANCE_DEFAULT));
+            }
+            android.app.Notification.Builder b = (sdk >= android.os.Build.VERSION_CODES.O)
+                    ? new android.app.Notification.Builder(c, ch)
+                    : new android.app.Notification.Builder(c);
+            b.setContentTitle(title).setContentText(body)
+                    .setSmallIcon(android.R.drawable.stat_notify_sync)
+                    .setAutoCancel(true);
+            nm.notify((int) (System.currentTimeMillis() % 100000), b.build());
+        } catch (Throwable ignored) {}
+    }
+
     /** 按配对码去中继上取回配对串（电脑端只挂 10 分钟）。 */
     static JSONObject fetchByCode(String relay, String code) {
         HttpURLConnection conn = null;
@@ -395,6 +450,17 @@ public final class PkgRelay {
             JSONObject res = send(ctx.app(), cmd, wait);
             String text = res.optString("text", "");
             if (!res.optBoolean("ok")) return "电脑那边没成功：\n" + text;
+            if (async) {
+                // 派完就走：挂一个看护线程，跑完发一条系统通知。
+                // 之前只有 pc_task 能查，人得自己回来问 —— 二十多分钟的任务很容易忘了看。
+                String tid = res.optString("taskId", "");
+                if (tid.isEmpty()) {
+                    // 老版本电脑端不回 taskId，从文案里捞
+                    int at = text.indexOf("任务 ");
+                    if (at >= 0) tid = text.substring(at + 3).replaceAll("[^0-9a-fA-F].*$", "");
+                }
+                if (!tid.isEmpty()) watchTask(ctx.app(), tid, agent.isEmpty() ? "命令" : agent);
+            }
             return text.isEmpty() ? "(电脑没有输出)" : text;
         }
     }

@@ -38,8 +38,7 @@ public final class PkgMcp {
             final SettingsActivity a = (SettingsActivity) c;
             java.util.List<Mcp.Server> ms = Mcp.servers(c);
             if (ms.isEmpty()) {
-                r.row("还没有 server", "支持 HTTP 传输的 MCP server", null);
-            } else {
+                } else {
                 for (final Mcp.Server s : ms) {
                     r.toggle(s.name, s.isStdio() ? ("命令：" + s.command) : s.url, s.enabled,
                             new android.widget.CompoundButton.OnCheckedChangeListener() {

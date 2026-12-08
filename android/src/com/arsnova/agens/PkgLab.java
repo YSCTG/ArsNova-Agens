@@ -274,8 +274,7 @@ public final class PkgLab {
                 if ("lab".equals(p.scope())) labs.add(p);
             }
             if (labs.isEmpty()) {
-                r.row("实验室是空的", "切到「ArsNova Mode」做完一件事，让它把流程写成插件", null);
-                return;
+                    return;
             }
             r.row("共 " + labs.size() + " 个实验室插件",
                     "只在「ArsNova Mode」里可见；提上来才会进 Agens Mode", null);
