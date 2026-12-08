@@ -79,37 +79,17 @@ public final class PkgGuard {
                 });
             }
 
-            // 资源级授权：范围和期限都在这儿，用户能看见也能一次清掉
+            // 有授权时才出现（没授权时这一节就只有三行）
             final org.json.JSONArray gs = Policy.grants(c);
-            final long now = System.currentTimeMillis();
-            StringBuilder gl = new StringBuilder();
-            if (gs.length() == 0) {
-                gl.append("没有 —— 每次都会问");
-            } else {
-                for (int i = 0; i < gs.length() && i < 4; i++) {
-                    org.json.JSONObject g = gs.optJSONObject(i);
-                    if (g == null) continue;
-                    if (gl.length() > 0) gl.append("\n");
-                    gl.append(g.optString("cap")).append(" · ")
-                      .append(g.optString("scope", "").isEmpty() ? "不限范围" : g.optString("scope"))
-                      .append(" · 还剩 ").append(Math.max(0, (g.optLong("until") - now) / 60000)).append(" 分钟");
-                }
-                if (gs.length() > 4) gl.append("\n…还有 ").append(gs.length() - 4).append(" 条");
-            }
-            r.row("已授权范围", gl.toString(), null);
             if (gs.length() > 0) {
-                r.row("清除全部授权", "回到每次都问", new View.OnClickListener() {
-                    @Override public void onClick(View v) {
-                        Policy.clearGrants(c);
-                        ((android.app.Activity) c).recreate();
-                    }
-                });
+                r.row("清除已授权范围（" + gs.length() + " 条）",
+                        "撤销后同类操作会重新询问", new View.OnClickListener() {
+                            @Override public void onClick(View v) {
+                                Policy.clearGrants(c);
+                                ((android.app.Activity) c).recreate();
+                            }
+                        });
             }
-
-            r.row("这三档怎么分",
-                    "审批 = 需授权的都问；常规 = 只有危险的问；自动 = 只有极危的问。"
-                            + "三档都拦路径越界、未登记工具 —— 那些不归模式管。",
-                    null);
         }
 
         /** 风险清单（一段带圆点的文本）。 */

@@ -138,8 +138,7 @@ public final class PkgPlugins {
             // 3) .anp 插件（已经作为内核包出现过的跳过，避免重复一行）
             List<Plugin> ds = Plugin.installed(c);
             if (ds.isEmpty() && Market.installedPlugins(c).isEmpty()) {
-                r.row("还没有 .anp 插件", "插件 = manifest.json + tools/*.json；长按可卸载", null);
-            } else {
+                } else {
                 for (final Plugin p : ds) {
                     Kernel.Pkg kp = Kernel.pkg("anp:" + p.id);
                     if (kp != null && kp.label != null) continue;
