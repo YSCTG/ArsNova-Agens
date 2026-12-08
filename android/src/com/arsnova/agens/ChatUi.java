@@ -62,6 +62,23 @@ public interface ChatUi {
         void toast(String s);
     }
 
+    /** 顶栏要的三件事：量尺寸、开抽屉、新会话 / 换 key。 */
+    interface TopBarCtx {
+        int dp(int v);
+        void openDrawer();
+        void newSession();
+        void changeKey();
+    }
+
+    /** 顶栏句柄：标题和 REV 读数行要能被宿主改。 */
+    final class TopBar {
+        public View root;
+        public android.widget.TextView title;
+        public android.widget.TextView rev;
+    }
+
+    TopBar topBar(Context c, TopBarCtx ctx);
+
     /** 工具调用的人话措辞（"正在运行命令" / "运行了命令"）。文案属于界面层。 */
     String verbOf(String tool, boolean done);
 

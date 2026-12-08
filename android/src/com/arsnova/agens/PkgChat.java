@@ -47,6 +47,84 @@ public final class PkgChat {
 
     static final class Impl implements ChatUi {
 
+    public ChatUi.TopBar topBar(Context c, ChatUi.TopBarCtx ctx) {
+        // 原来是宿主字段，搬过来就是局部变量
+        TextView headerTitle;
+        TextView headerRev;
+        LinearLayout header = new LinearLayout(c);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setGravity(Gravity.CENTER_VERTICAL);
+        header.setPadding(ctx.dp(20), ctx.dp(14), ctx.dp(20), ctx.dp(6));
+
+        TextView menuBtn = new TextView(c);
+        menuBtn.setText("☰");
+        menuBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        menuBtn.setTextColor(c.getColor(R.color.label_secondary));
+        menuBtn.setPadding(0, 0, ctx.dp(14), 0);
+        menuBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { ctx.openDrawer(); }
+        });
+        header.addView(menuBtn);
+
+        headerTitle = new TextView(c);
+        headerTitle.setText("ArsNova Agens");
+        headerTitle.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        headerTitle.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        headerTitle.setLetterSpacing(0.04f);
+        headerTitle.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        headerTitle.setLetterSpacing(0.08f);
+        headerTitle.setTextColor(c.getColor(R.color.label_primary));
+        // 档案式读数行：REV + 当前会话，等宽、次级色，贴在标题下方
+        headerRev = new TextView(c);
+        headerRev.setText("REV 0.1.0 · SESSION");
+        headerRev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        headerRev.setTypeface(android.graphics.Typeface.MONOSPACE);
+        headerRev.setLetterSpacing(0.2f);
+        headerRev.setTextColor(c.getColor(R.color.label_caption));
+        headerRev.setPadding(0, ctx.dp(1), 0, 0);
+        // 读数行必须单行：会话名长的时候不能换行把标题挤成两行
+        headerRev.setSingleLine(true);
+        headerRev.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        headerTitle.setSingleLine(true);
+        headerTitle.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        LinearLayout titleBox = new LinearLayout(c);
+        titleBox.setOrientation(LinearLayout.VERTICAL);
+        titleBox.addView(headerTitle);
+        titleBox.addView(headerRev);
+        header.addView(titleBox, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        View spacer = new View(c);
+        header.addView(spacer, new LinearLayout.LayoutParams(0, 1, 1f));
+
+        // 新会话挪到右上角：原来挤在底栏最右、字号最小，最难找
+        TextView newBtn = new TextView(c);
+        newBtn.setText("＋");
+        newBtn.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        newBtn.setTextColor(c.getColor(R.color.label_primary));
+        newBtn.setGravity(Gravity.CENTER);
+        newBtn.setPadding(ctx.dp(16), ctx.dp(2), ctx.dp(2), ctx.dp(8));
+        newBtn.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) { ctx.newSession(); }
+        });
+        header.addView(newBtn);
+
+        // 设过 key 之后没有入口改：长按表头重新打开设置
+        header.setLongClickable(true);
+        header.setOnLongClickListener(new View.OnLongClickListener() {
+            @Override public boolean onLongClick(View v) {
+                ctx.changeKey();
+                return true;
+            }
+        });
+
+        ChatUi.TopBar out = new ChatUi.TopBar();
+        out.root = header;
+        out.title = headerTitle;
+        out.rev = headerRev;
+        return out;
+    }
+
     public String verbOf(String tool, boolean done) {
         String a, b;
         if (tool == null) { a = "正在调用工具"; b = "调用了工具"; }

@@ -15,6 +15,22 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    /** 兜底顶栏：一个标题。真正的样子在 chat 包里。 */
+    public ChatUi.TopBar topBar(Context c, ChatUi.TopBarCtx ctx) {
+        LinearLayout header = new LinearLayout(c);
+        header.setOrientation(LinearLayout.HORIZONTAL);
+        header.setPadding(ctx.dp(20), ctx.dp(14), ctx.dp(20), ctx.dp(6));
+        TextView t = new TextView(c);
+        t.setText("ArsNova Agens");
+        t.setTextColor(Skin.ui(c).ink());
+        header.addView(t);
+        ChatUi.TopBar out = new ChatUi.TopBar();
+        out.root = header;
+        out.title = t;
+        out.rev = new TextView(c);
+        return out;
+    }
+
     /** 兜底措辞：不分类，统一一个说法。 */
     public String verbOf(String tool, boolean done) { return done ? "调用了工具" : "正在调用工具"; }
 
