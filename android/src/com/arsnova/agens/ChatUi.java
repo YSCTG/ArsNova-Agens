@@ -79,6 +79,26 @@ public interface ChatUi {
 
     TopBar topBar(Context c, TopBarCtx ctx);
 
+    /** 状态条要的能力：量尺寸、造小字、读电量。 */
+    interface StatusBarCtx {
+        int dp(int v);
+        android.widget.TextView flat(String label);
+        String batteryLabel();
+    }
+
+    /** 状态条句柄：宿主后续要往上写字。 */
+    final class StatusBar {
+        public View root;
+        public View ticks;
+        public android.widget.TextView ctx;
+        public android.widget.TextView hit;
+        public android.widget.TextView speed;
+        public android.widget.TextView agents;
+        public android.widget.TextView battery;
+    }
+
+    StatusBar statusBar(Context c, StatusBarCtx ctx);
+
     /** 对话流里的一条错误。 */
     View errorRow(Context c, String msg, RowCtx ctx);
 

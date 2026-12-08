@@ -1370,76 +1370,15 @@ Runtime rt = Runtime.getRuntime();
 
         // 底部状态条：桌面版是**纯文字小字 + 图标**，不是一组胶囊。
         // 齿轮固定在右侧，不跟着滚动跑掉。
-        LinearLayout barOuter = new LinearLayout(this);
-        barOuter.setOrientation(LinearLayout.HORIZONTAL);
-        barOuter.setGravity(Gravity.CENTER_VERTICAL);
-        barOuter.setPadding(dp(16), dp(2), dp(8), dp(6));
-
-        android.widget.HorizontalScrollView barScroll = new android.widget.HorizontalScrollView(this);
-        barScroll.setHorizontalScrollBarEnabled(false);
-        LinearLayout bar = new LinearLayout(this);
-        bar.setOrientation(LinearLayout.HORIZONTAL);
-        bar.setGravity(Gravity.CENTER_VERTICAL);
-
-        // 档案式刻度条：24 格，橙色段长度 = 上下文占用。
-        // 和启动动画底那排进度刻度同一语法，不是普通的文字标签。
-        ctxTicks = new LinearLayout(this);
-        ctxTicks.setOrientation(LinearLayout.HORIZONTAL);
-        ctxTicks.setGravity(Gravity.CENTER_VERTICAL);
-        for (int i = 0; i < 24; i++) {
-            View tick = new View(this);
-            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                    dp(2), dp(7));
-            tlp.rightMargin = dp(2);
-            tick.setLayoutParams(tlp);
-            tick.setBackgroundColor(0x22000000);
-            ctxTicks.addView(tick);
-        }
-        LinearLayout.LayoutParams ticksLp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        ticksLp.rightMargin = dp(10);
-        bar.addView(ctxTicks, ticksLp);
-
-        chipCtx = flat("上下文 —");
-        bar.addView(chipCtx);
-
-        chipHit = flat("缓存命中 —");
-        bar.addView(chipHit);
-
-        chipSpeed = flat("— tok/s");
-        chipSpeed.setVisibility(View.GONE);
-        bar.addView(chipSpeed);
-
-        chipAgents = flat("");
-        chipAgents.setVisibility(View.GONE);
-        bar.addView(chipAgents);
-
-        chipBattery = flat(batteryLabel());
-        bar.addView(chipBattery);
-
-        // 包贡献的状态位：谁想让顶栏出现"电脑在线 / 索引中"这类小字，
-        // 就往 Ext.STATUS 里注册一条，宿主只负责画 —— 不用改这里。
-        try {
-            for (Ext.Contribution cbi : Ext.list(Ext.STATUS)) {
-                if (cbi == null) continue;
-                final String label = cbi.label == null ? "" : cbi.label;
-                String val = cbi.subtitle == null ? "" : cbi.subtitle;
-                if (label.isEmpty() && val.isEmpty()) continue;
-                TextView st = flat(val.isEmpty() ? label : label + " " + val);
-                bar.addView(st);
-            }
-        } catch (Throwable ignored) {}
-
-        barScroll.addView(bar);
-        barOuter.addView(barScroll, new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-
-        // 工作区胶囊已去掉：内置工作区就叫「完全权限」，摆在输入区会被误认成权限开关。
-        // 切换入口在抽屉的「切换 / 新建工作区」。
-
-        // 桌面版右下角没有齿轮；设置入口在抽屉里（见 openDrawer）
-
-        root.addView(barOuter);
+        ChatUi.StatusBar sb = Skin.chat(this).statusBar(this, new ChatUi.StatusBarCtx() {
+            @Override public int dp(int v) { return MainActivity.this.dp(v); }
+            @Override public android.widget.TextView flat(String label) { return MainActivity.this.flat(label); }
+            @Override public String batteryLabel() { return MainActivity.this.batteryLabel(); }
+        });
+        ctxTicks = (LinearLayout) sb.ticks;
+        chipCtx = sb.ctx; chipHit = sb.hit; chipSpeed = sb.speed;
+        chipAgents = sb.agents; chipBattery = sb.battery;
+        root.addView(sb.root);
         return root;
     }
 

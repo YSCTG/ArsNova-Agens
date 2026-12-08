@@ -73,6 +73,90 @@ public final class PkgChat {
         return t;
     }
 
+    public ChatUi.StatusBar statusBar(Context c, ChatUi.StatusBarCtx ctx) {
+        // 原来是宿主字段，搬过来就是局部变量
+        LinearLayout ctxTicks;
+        TextView chipCtx, chipHit, chipSpeed, chipAgents, chipBattery;
+        LinearLayout barOuter = new LinearLayout(c);
+        barOuter.setOrientation(LinearLayout.HORIZONTAL);
+        barOuter.setGravity(Gravity.CENTER_VERTICAL);
+        barOuter.setPadding(ctx.dp(16), ctx.dp(2), ctx.dp(8), ctx.dp(6));
+
+        android.widget.HorizontalScrollView barScroll = new android.widget.HorizontalScrollView(c);
+        barScroll.setHorizontalScrollBarEnabled(false);
+        LinearLayout bar = new LinearLayout(c);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+
+        // 档案式刻度条：24 格，橙色段长度 = 上下文占用。
+        // 和启动动画底那排进度刻度同一语法，不是普通的文字标签。
+        ctxTicks = new LinearLayout(c);
+        ctxTicks.setOrientation(LinearLayout.HORIZONTAL);
+        ctxTicks.setGravity(Gravity.CENTER_VERTICAL);
+        for (int i = 0; i < 24; i++) {
+            View tick = new View(c);
+            LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                    ctx.dp(2), ctx.dp(7));
+            tlp.rightMargin = ctx.dp(2);
+            tick.setLayoutParams(tlp);
+            tick.setBackgroundColor(0x22000000);
+            ctxTicks.addView(tick);
+        }
+        LinearLayout.LayoutParams ticksLp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+        ticksLp.rightMargin = ctx.dp(10);
+        bar.addView(ctxTicks, ticksLp);
+
+        chipCtx = ctx.flat("上下文 —");
+        bar.addView(chipCtx);
+
+        chipHit = ctx.flat("缓存命中 —");
+        bar.addView(chipHit);
+
+        chipSpeed = ctx.flat("— tok/s");
+        chipSpeed.setVisibility(View.GONE);
+        bar.addView(chipSpeed);
+
+        chipAgents = ctx.flat("");
+        chipAgents.setVisibility(View.GONE);
+        bar.addView(chipAgents);
+
+        chipBattery = ctx.flat(ctx.batteryLabel());
+        bar.addView(chipBattery);
+
+        // 包贡献的状态位：谁想让顶栏出现"电脑在线 / 索引中"这类小字，
+        // 就往 Ext.STATUS 里注册一条，宿主只负责画 —— 不用改这里。
+        try {
+            for (Ext.Contribution cbi : Ext.list(Ext.STATUS)) {
+                if (cbi == null) continue;
+                final String label = cbi.label == null ? "" : cbi.label;
+                String val = cbi.subtitle == null ? "" : cbi.subtitle;
+                if (label.isEmpty() && val.isEmpty()) continue;
+                TextView st = ctx.flat(val.isEmpty() ? label : label + " " + val);
+                bar.addView(st);
+            }
+        } catch (Throwable ignored) {}
+
+        barScroll.addView(bar);
+        barOuter.addView(barScroll, new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+
+        // 工作区胶囊已去掉：内置工作区就叫「完全权限」，摆在输入区会被误认成权限开关。
+        // 切换入口在抽屉的「切换 / 新建工作区」。
+
+        // 桌面版右下角没有齿轮；设置入口在抽屉里（见 openDrawer）
+
+        ChatUi.StatusBar out = new ChatUi.StatusBar();
+        out.root = barOuter;
+        out.ticks = ctxTicks;
+        out.ctx = chipCtx;
+        out.hit = chipHit;
+        out.speed = chipSpeed;
+        out.agents = chipAgents;
+        out.battery = chipBattery;
+        return out;
+    }
+
     public ChatUi.TopBar topBar(Context c, ChatUi.TopBarCtx ctx) {
         // 原来是宿主字段，搬过来就是局部变量
         TextView headerTitle;

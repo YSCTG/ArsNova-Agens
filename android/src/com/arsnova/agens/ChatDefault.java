@@ -15,6 +15,20 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    public ChatUi.StatusBar statusBar(Context c, ChatUi.StatusBarCtx ctx) {
+        LinearLayout bar = new LinearLayout(c);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        ChatUi.StatusBar out = new ChatUi.StatusBar();
+        out.root = bar;
+        out.ctx = ctx.flat("上下文 —");   bar.addView(out.ctx);
+        out.hit = ctx.flat("缓存命中 —");  bar.addView(out.hit);
+        out.speed = ctx.flat("— tok/s");   bar.addView(out.speed);
+        out.agents = ctx.flat("");         bar.addView(out.agents);
+        out.battery = ctx.flat(ctx.batteryLabel()); bar.addView(out.battery);
+        out.ticks = new LinearLayout(c);
+        return out;
+    }
+
     public View errorRow(Context c, String msg, ChatUi.RowCtx ctx) {
         TextView t = new TextView(c);
         t.setText("错误 · " + msg);
