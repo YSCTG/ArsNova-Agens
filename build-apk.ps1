@@ -93,25 +93,44 @@ if ($bad.Count -gt 0) {
 }
 
 # —— 守卫二：这些宿主类的方法/构造器会被 dex 包直接调用，包私有会 IllegalAccessError ——
+#   4 空格 = 类的成员；8 空格 = 嵌套类的成员（Skin.TicksView 就是这么崩的）。
+#   8 空格只认"构造器 / 方法声明"的形状，避免把匿名类和语句行误报。
 $dexFacing = @('LlmCfg.java','Kernel.java','DossierDialog.java','SettingsActivity.java',
                'Plugin.java','Skill.java','Prefs.java','Skin.java','Market.java','Mcp.java',
                'UiPlugins.java','PluginHooks.java','EnvSetup.java','Audit.java','Tools.java')
 $bad2 = @()
+$warn2 = @()
 foreach ($f in $dexFacing) {
     $path = Join-Path "android\src\com\arsnova\agens" $f
     if (-not (Test-Path $path)) { continue }
     $ln = 0
     foreach ($line in Get-Content $path) {
         $ln++
-        # 只看 4 空格缩进的成员声明行
-        if ($line -notmatch '^\s{4}\S') { continue }
-        if ($line -match '^\s{4}(public|private|protected|\.\.\.|//|\*|/\*|@|\}|case |default)') { continue }
-        if ($line -match '^\s{4}(if|for|while|switch|return|else|try|catch|finally|new|throw)\b') { continue }
-        if ($line -notmatch '\(' ) { continue }
+        $isMember = ($line -match '^\s{4}\S')
+        $isNestedMember = ($line -match '^\s{8}\S')
+        if (-not $isMember -and -not $isNestedMember) { continue }
+        $indent = if ($isMember) { 4 } else { 8 }
+        $pad = '^\s{' + $indent + '}'
+        if ($line -match ($pad + '(public|private|protected|\.\.\.|//|\*|/\*|@|\}|case |default)')) { continue }
+        if ($line -match ($pad + '(if|for|while|switch|return|else|try|catch|finally|new|throw)\b')) { continue }
         if ($line -notmatch '\{\s*$') { continue }
-        $bad2 += ($f + ':' + $ln + '  ' + $line.Trim())
+        if ($isNestedMember) {
+            # 嵌套类里只报：以大写字母开头的构造器，或带类型的方法声明
+            $looksLikeCtor = $line -match '^\s{8}[A-Z]\w*\s*\('
+            $looksLikeMethod = $line -match '^\s{8}(void|boolean|int|long|String|View|JSONObject|File|Object)\s+\w+\s*\('
+            if (-not $looksLikeCtor -and -not $looksLikeMethod) { continue }
+        } else {
+            if ($line -notmatch '\(') { continue }
+        }
+        if ($isMember) { $bad2 += ($f + ':' + $ln + '  ' + $line.Trim()) }
+        else { $warn2 += ($f + ':' + $ln + '  ' + $line.Trim()) }
     }
 }
+if ($warn2.Count -gt 0) {
+    Write-Host '  [i] 嵌套类成员是包私有（只在包里真的用到时才致命）：' -ForegroundColor DarkYellow
+    foreach ($w in $warn2) { Write-Host ('      ' + $w) -ForegroundColor DarkGray }
+}
+
 if ($bad2.Count -gt 0) {
     Write-Host ''
     Write-Host '  [X] 这些方法/构造器是包私有，dex 包调用会 IllegalAccessError：' -ForegroundColor Red

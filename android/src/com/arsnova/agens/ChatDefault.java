@@ -15,6 +15,20 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    /** 兜底空状态：一行标题。真正的样子在 chat 包里。 */
+    public View emptyState(Context c, ChatUi.EmptyCtx ctx) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        int p2 = ctx.dp(24);
+        box.setPadding(p2, p2, p2, p2);
+        TextView tv = new TextView(c);
+        tv.setText("ArsNova Agens");
+        tv.setTextColor(Skin.ui(c).ink());
+        box.addView(tv);
+        box.setTag("empty");
+        return box;
+    }
+
     /** 兜底卡片：名字 + 大小 + 点击打开。真正的样子在 chat 包里。 */
     public View fileCard(Context c, java.io.File f, ChatUi.FileCtx ctx) {
         LinearLayout box = new LinearLayout(c);

@@ -62,6 +62,15 @@ public interface ChatUi {
         void toast(String s);
     }
 
+    /** 空状态的宿主能力：只有量尺寸和"把建议填进输入框"两件事。 */
+    interface EmptyCtx {
+        int dp(int v);
+        void fillInput(String text);
+    }
+
+    /** 首屏空状态（标题 / 刻度 / 三条建议）。 */
+    View emptyState(Context c, EmptyCtx ctx);
+
     /** 一张文件卡片。 */
     View fileCard(Context c, java.io.File f, FileCtx ctx);
 

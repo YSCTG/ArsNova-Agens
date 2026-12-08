@@ -47,6 +47,87 @@ public final class PkgChat {
 
     static final class Impl implements ChatUi {
 
+    public View emptyState(Context c, ChatUi.EmptyCtx ctx) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        box.setGravity(Gravity.CENTER_HORIZONTAL);
+        box.setPadding(ctx.dp(6), ctx.dp(72), ctx.dp(6), ctx.dp(20));
+        box.setTag("empty");
+
+        TextView w = new TextView(c);
+        w.setText("ArsNova Agens");
+        w.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
+        w.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        w.setLetterSpacing(0.08f);
+        w.setTextColor(c.getColor(R.color.label_primary));
+        w.setPadding(0, 0, 0, ctx.dp(4));
+        box.addView(w);
+
+        TextView sub = new TextView(c);
+        sub.setText("AGENT THAT WORKS ON YOUR PHONE");
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
+        sub.setLetterSpacing(0.28f);
+        sub.setTextColor(c.getColor(R.color.label_caption));
+        sub.setPadding(0, ctx.dp(4), 0, ctx.dp(22));
+        box.addView(sub);
+
+        // 一道刻度：把"测量"这个母题带进首屏
+        Skin.TicksView ticks = new Skin.TicksView(c);
+        ticks.setTotal(28);
+        ticks.setRatio(0.32f);
+        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(14));
+        tlp.bottomMargin = ctx.dp(10);
+        box.addView(ticks, tlp);
+
+        View rule = new View(c);
+        rule.setBackgroundColor(0x1A000000);
+        box.addView(rule, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ctx.dp(1))));
+
+        String[] hints = {
+                "看看当前屏幕上有什么",
+                "在工作区写个 hello.py",
+                "用 net_fetch 抓一下 example.com",
+        };
+        int hintNo = 0;
+        for (final String h : hints) {
+            hintNo++;
+            LinearLayout rowH = new LinearLayout(c);
+            rowH.setOrientation(LinearLayout.HORIZONTAL);
+            rowH.setGravity(Gravity.CENTER_VERTICAL);
+            rowH.setPadding(ctx.dp(2), ctx.dp(14), ctx.dp(2), ctx.dp(14));
+
+            TextView idx = new TextView(c);
+            idx.setText(String.format(java.util.Locale.US, "%02d", hintNo));
+            idx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+            idx.setTypeface(android.graphics.Typeface.MONOSPACE);
+            idx.setTextColor(Skin.ACCENT);
+            idx.setPadding(0, 0, ctx.dp(14), 0);
+            rowH.addView(idx);
+
+            TextView t = new TextView(c);
+            t.setText(h);
+            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
+            t.setTextColor(c.getColor(R.color.label_secondary));
+            t.setBackground(null);
+            rowH.addView(t);
+            rowH.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    ctx.fillInput(h);
+                }
+            });
+            box.addView(rowH, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+            View hz = new View(c);
+            hz.setBackgroundColor(0x14000000);
+            box.addView(hz, new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ctx.dp(1))));
+        }
+        return box;
+    }
+
     public View fileCard(Context c, final File f, ChatUi.FileCtx ctx) {
         final LinearLayout card = new LinearLayout(c);
         card.setOrientation(LinearLayout.VERTICAL);

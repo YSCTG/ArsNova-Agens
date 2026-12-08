@@ -1576,86 +1576,14 @@ Runtime rt = Runtime.getRuntime();
 
     /** 空状态：对齐桌面版的欢迎页——字标 + 一句话 + 几个可以直接点的起手式。 */
     private View buildEmptyState() {
-        LinearLayout box = new LinearLayout(this);
-        box.setOrientation(LinearLayout.VERTICAL);
-        box.setGravity(Gravity.CENTER_HORIZONTAL);
-        box.setPadding(dp(6), dp(72), dp(6), dp(20));
-        box.setTag("empty");
-
-        TextView w = new TextView(this);
-        w.setText("ArsNova Agens");
-        w.setTextSize(TypedValue.COMPLEX_UNIT_SP, 20);
-        w.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
-        w.setLetterSpacing(0.08f);
-        w.setTextColor(getColor(R.color.label_primary));
-        w.setPadding(0, 0, 0, dp(4));
-        box.addView(w);
-
-        TextView sub = new TextView(this);
-        sub.setText("AGENT THAT WORKS ON YOUR PHONE");
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
-        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
-        sub.setLetterSpacing(0.28f);
-        sub.setTextColor(getColor(R.color.label_caption));
-        sub.setPadding(0, dp(4), 0, dp(22));
-        box.addView(sub);
-
-        // 一道刻度：把"测量"这个母题带进首屏
-        Skin.TicksView ticks = new Skin.TicksView(this);
-        ticks.setTotal(28);
-        ticks.setRatio(0.32f);
-        LinearLayout.LayoutParams tlp = new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(14));
-        tlp.bottomMargin = dp(10);
-        box.addView(ticks, tlp);
-
-        View rule = new View(this);
-        rule.setBackgroundColor(0x1A000000);
-        box.addView(rule, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
-
-        String[] hints = {
-                "看看当前屏幕上有什么",
-                "在工作区写个 hello.py",
-                "用 net_fetch 抓一下 example.com",
-        };
-        int hintNo = 0;
-        for (final String h : hints) {
-            hintNo++;
-            LinearLayout rowH = new LinearLayout(this);
-            rowH.setOrientation(LinearLayout.HORIZONTAL);
-            rowH.setGravity(Gravity.CENTER_VERTICAL);
-            rowH.setPadding(dp(2), dp(14), dp(2), dp(14));
-
-            TextView idx = new TextView(this);
-            idx.setText(String.format(java.util.Locale.US, "%02d", hintNo));
-            idx.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-            idx.setTypeface(android.graphics.Typeface.MONOSPACE);
-            idx.setTextColor(Skin.ACCENT);
-            idx.setPadding(0, 0, dp(14), 0);
-            rowH.addView(idx);
-
-            TextView t = new TextView(this);
-            t.setText(h);
-            t.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13.5f);
-            t.setTextColor(getColor(R.color.label_secondary));
-            t.setBackground(null);
-            rowH.addView(t);
-            rowH.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    input.setText(h);
-                    input.setSelection(h.length());
-                    input.requestFocus();
-                }
-            });
-            box.addView(rowH, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-            View hz = new View(this);
-            hz.setBackgroundColor(0x14000000);
-            box.addView(hz, new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
-        }
-        return box;
+        return Skin.chat(this).emptyState(this, new ChatUi.EmptyCtx() {
+            @Override public int dp(int v) { return MainActivity.this.dp(v); }
+            @Override public void fillInput(String text) {
+                input.setText(text);
+                input.setSelection(text.length());
+                input.requestFocus();
+            }
+        });
     }
 
     private void hideEmptyState() {

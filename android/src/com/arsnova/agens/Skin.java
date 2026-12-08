@@ -189,18 +189,18 @@ public final class Skin {
         private int total = 24;
         private float ratio = 0f;
 
-        TicksView(Context c) {
+        public TicksView(Context c) {
             super(c);
             density = c.getResources().getDisplayMetrics().density;
             p.setStrokeWidth(Math.max(1f, 1f * density));
         }
 
-        void setRatio(float v) {
+        public void setRatio(float v) {
             ratio = Math.max(0f, Math.min(1f, v));
             invalidate();
         }
 
-        void setTotal(int n) { total = Math.max(1, n); invalidate(); }
+        public void setTotal(int n) { total = Math.max(1, n); invalidate(); }
 
         @Override protected void onDraw(Canvas canvas) {
             int w = getWidth(), h = getHeight();
@@ -223,7 +223,7 @@ public final class Skin {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
 
-        HatchView(Context c) {
+        public HatchView(Context c) {
             super(c);
             density = c.getResources().getDisplayMetrics().density;
             p.setStrokeWidth(Math.max(1f, 0.6f * density));
@@ -253,7 +253,7 @@ public final class Skin {
         private final float d;
         private float pos;
 
-        SquareSwitch(Context c) {
+        public SquareSwitch(Context c) {
             super(c);
             d = c.getResources().getDisplayMetrics().density;
             setClickable(true);
@@ -454,7 +454,7 @@ public final class Skin {
     public static final class DashView extends View {
         private final Paint p = new Paint(Paint.ANTI_ALIAS_FLAG);
         private final float density;
-        DashView(Context c) {
+        public DashView(Context c) {
             super(c);
             density = c.getResources().getDisplayMetrics().density;
             p.setColor(HAIR);
