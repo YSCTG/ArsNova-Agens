@@ -15,6 +15,9 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    /** 兜底措辞：不分类，统一一个说法。 */
+    public String verbOf(String tool, boolean done) { return done ? "调用了工具" : "正在调用工具"; }
+
     /** 兜底空状态：一行标题。真正的样子在 chat 包里。 */
     public View emptyState(Context c, ChatUi.EmptyCtx ctx) {
         LinearLayout box = new LinearLayout(c);

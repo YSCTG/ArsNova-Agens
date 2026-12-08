@@ -62,6 +62,9 @@ public interface ChatUi {
         void toast(String s);
     }
 
+    /** 工具调用的人话措辞（"正在运行命令" / "运行了命令"）。文案属于界面层。 */
+    String verbOf(String tool, boolean done);
+
     /** 空状态的宿主能力：只有量尺寸和"把建议填进输入框"两件事。 */
     interface EmptyCtx {
         int dp(int v);

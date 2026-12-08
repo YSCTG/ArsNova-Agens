@@ -47,6 +47,36 @@ public final class PkgChat {
 
     static final class Impl implements ChatUi {
 
+    public String verbOf(String tool, boolean done) {
+        String a, b;
+        if (tool == null) { a = "正在调用工具"; b = "调用了工具"; }
+        else if ("sh".equals(tool)) { a = "正在运行命令"; b = "运行命令"; }
+        else if ("python".equals(tool)) { a = "正在运行 Python"; b = "运行 Python"; }
+        else if ("fs_read".equals(tool) || "fs_list".equals(tool)
+                || "fs_glob".equals(tool) || "fs_grep".equals(tool)) { a = "正在读取"; b = "读取"; }
+        else if ("fs_edit".equals(tool)) { a = "正在编辑"; b = "编辑"; }
+        else if ("fs_write".equals(tool)) { a = "正在写入"; b = "写入"; }
+        else if ("web_search".equals(tool)) { a = "正在搜索网页"; b = "搜索了网页"; }
+        else if ("net_fetch".equals(tool)) { a = "正在抓取网页"; b = "抓取了网页"; }
+        else if ("screenshot".equals(tool)) { a = "正在读取图片"; b = "已读取图片"; }
+        else if ("ui_dump".equals(tool)) { a = "正在查看界面"; b = "查看了界面"; }
+        else if ("ui_tap".equals(tool)) { a = "正在点击"; b = "点击了"; }
+        else if ("ui_type".equals(tool)) { a = "正在输入文字"; b = "已输入文字"; }
+        else if ("subagent".equals(tool)) { a = "正在派子智能体"; b = "派出了子智能体"; }
+        else if ("loop".equals(tool)) { a = "正在循环"; b = "循环"; }
+        else if (tool.startsWith("team_")) { a = "正在调度团队"; b = "调度团队"; }
+        else if ("skill".equals(tool)) { a = "正在读技能"; b = "读取技能"; }
+        else if ("render".equals(tool)) { a = "正在渲染"; b = "渲染"; }
+        else if ("mcp".equals(tool)) { a = "正在调用 MCP"; b = "调用 MCP"; }
+        else if (tool.startsWith("app_")) { a = "正在操作应用"; b = "操作应用"; }
+        else if (tool.startsWith("clip_")) { a = "正在读写剪贴板"; b = "读写剪贴板"; }
+        else if ("notify".equals(tool)) { a = "正在发通知"; b = "发通知"; }
+        else if (tool.startsWith("dev_")) { a = "正在诊断"; b = "诊断"; }
+        else if (tool.startsWith("office_")) { a = "正在处理文档"; b = "处理文档"; }
+        else { a = "正在调用工具"; b = "调用了工具"; }
+        return done ? b : a;
+    }
+
     public View emptyState(Context c, ChatUi.EmptyCtx ctx) {
         LinearLayout box = new LinearLayout(c);
         box.setOrientation(LinearLayout.VERTICAL);

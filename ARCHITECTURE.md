@@ -286,3 +286,87 @@ price -> 未知单价 priced=false cost=-1.0 / deepseek 100万输出=$1.200
 llm alt   -> 回包「你好，来自假服务」(finish=stop)
 假服务收到: path=/v1/chat/completions model=gpt-4o-mini stream=true thinking=false auth=yes
 ```
+
+---
+
+# 边界（2026-12 更新）
+
+上面那部分讲内核怎么设计。这一节讲**现在这条线画在哪**，以及搬代码时要过哪几道关。
+
+## 宿主保留什么
+
+三样，且只有三样是有意保留的：
+
+| 保留的东西 | 为什么不能外包 |
+|---|---|
+| **Agent 循环** | 循环一旦可替换，就没有可信的执行者了 —— 包可以关掉闸门、改审计、自己调度自己 |
+| **策略与内核**（`Policy` / `Kernel` / 各 Bridge） | fail-safe 面：闸门必须先于插件存在，且插件不能扩大自己的权限 |
+| **渲染原语**（`Kernel.Rows` / `DossierDialog` / `Activity` 壳） | 包拿到的是"能画什么"，不是 Activity 实例 |
+
+`MainActivity` / `SettingsActivity` 里剩下的界面拼装**属于历史遗留，不是设计意图** —— 它们在往包里搬，只是还没搬完。
+
+## 包里有什么
+
+29 个 dex 包；94 个工具**全部**由包提供（宿主里一个工具定义都没有）。
+
+界面上已经包驱动的：气泡、输入坞、工具行措辞与样式、文件卡片、空状态、抽屉条目、
+设置各节、配色与字号、顶栏状态位（`Ext.STATUS`）。
+
+还在宿主里的界面：窗口布局本身（`buildUi`）、对话流的组装顺序与滚动、抽屉外壳。
+
+## 桥的模式
+
+包看得见宿主（父加载器），**宿主看不见包里的类**。所以每次都走同一套路：
+宿主定义接口 + 持有者，包在 `install()` 里注册实现，调用点改为经过接口。
+
+```java
+// 宿主
+public interface Impl { String write(Context c, String format, String path, String spec); }
+private static volatile Impl impl;
+public static void set(Impl i) { impl = i; }
+
+// 包
+OfficeBridge.set(new OfficeImpl());
+```
+
+门面保留原静态签名（`Office.write(...)`），这样 40+ 个调用点一行都不用改。
+
+现有的桥：`LlmBridge`、`DshBridge`、`OfficeBridge`、`ChatUi`（经 `Skin.chat`）、`Ext.status`。
+
+## 搬一块进包的清单
+
+1. **量依赖**：数出这块代码调用了宿主哪几个方法（通常 3–6 个）。超过 10 个说明还没找到接缝。
+2. **定接口**：那几个方法做成 `XxxCtx`，跟着 `Context` 一起传进去。
+3. **转换**：`this` → `c`，`dp()` → `ctx.dp()`，Activity 专属方法（`getColor`/`toast`）→ `c.` 或 `ctx.`。
+4. **补 import**：包是独立编译单元，`File` / `TypedValue` / `Typeface` 不会自动带过去。
+5. **宿主留门面**：原方法变成一行转发，签名不变。
+6. **公开被用到的成员**：包会用到的构造器/方法必须 `public`。
+7. **bump `versionCode`**（或让 dex 缓存带上内容哈希 —— 现在已经带了）。
+8. **真机验证**：编译通过不算数。
+
+## 跨加载器的教训（11 次）
+
+同一个包名不等于同一个运行时包：**不同 ClassLoader = 不同包**，`package-private` 一律 `IllegalAccessError`。
+
+踩过的：`PluginHooks.consented`、`UiPlugins.installed`、`EnvSetup.canListApps`、`LlmCfg$Provider`、
+`SettingsActivity.confirmDshPub`、`DossierDialog.onNegative`、`LlmCfg$Model.hasEffort`、
+`DossierDialog.withNeutral`、`Plugin.insideWorkspace`、`PluginHooks.sha256Of`、`Skin$TicksView.<init>`。
+
+两道守卫（`build-apk.ps1`）：
+
+- **4 空格缩进的成员没写 `public` → 构建失败**
+- **8 空格缩进（嵌套类）→ 警告**，只认"构造器 / 方法声明"的形状，避免匿名类误报
+
+另一类不是可见性、但同样致命：**dex 缓存**。早先只按 `versionCode` 缓存，
+改了接口忘了 bump → 装了新包却跑旧实现，真机上表现为 `AbstractMethodError`。
+现在缓存名带 dex 内容哈希，这一类错误从机制上消失。
+
+## 现状
+
+| | 数字 |
+|---|---|
+| 包 | 32 个文件 / 8,243 行 |
+| 宿主 | 37,504 行（`MainActivity` 5,760、`Agent` 2,111，其余为内核/运行时/设置壳） |
+| dex 包 | 29 |
+| 工具 | 94 个，100% 由包提供 |
+
