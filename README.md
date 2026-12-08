@@ -1,5 +1,9 @@
 # ArsNova Agens
 
+> **文档：[docs/README.md](docs/README.md)** —— 产品、架构、插件与工具总览、安全模型、电脑协同、构建发布、二次开发。
+
+
+
 [![Download APK](https://img.shields.io/badge/download-APK-2ea44f?style=flat-square&logo=android&logoColor=white)](https://github.com/YSCTG/ArsNova-Agens/releases/latest)
 ![Android 8+](https://img.shields.io/badge/android-8.0%2B-3ddc84?style=flat-square&logo=android&logoColor=white)
 ![arm64](https://img.shields.io/badge/arch-arm64--v8a-555?style=flat-square)

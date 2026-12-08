@@ -52,6 +52,7 @@ public final class Policy {
         put("clip.write",     Tier.APP,  Decision.AUTO,    "写剪贴板");
         put("notify",         Tier.APP,  Decision.AUTO,    "发通知");
         put("net.fetch",      Tier.APP,  Decision.AUTO,    "网络访问");
+        put("net.listen",     Tier.APP,  Decision.AUTO,    "本机监听端口（本地服务给谁连）");
         put("agent.spawn",    Tier.APP,  Decision.AUTO,    "子智能体 / 循环");
         put("mcp.call",       Tier.APP,  Decision.AUTO,    "调用 MCP server 的工具");
         put("agent.render",   Tier.APP,  Decision.AUTO,    "在对话里渲染 HTML/网页");
