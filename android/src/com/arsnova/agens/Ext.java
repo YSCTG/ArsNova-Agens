@@ -54,6 +54,8 @@ public final class Ext {
      * 只覆盖样式，不替换布局——布局仍然由 {@link ToolCard} 掌握。
      */
     public static final String TOOLSTYLE = "toolstyle";
+    /** 顶栏状态位：包可以往这里塞"电脑在线 / 索引中 / 正在同步"这类小字。 */
+    public static final String STATUS = "status";
 
     /** 宿主需要为一个贡献渲染什么。 */
     public static final class Contribution {
@@ -99,6 +101,15 @@ public final class Ext {
         for (Runnable r : listeners) {
             try { r.run(); } catch (Throwable ignored) {}
         }
+    }
+
+    /** 包往顶栏塞一条状态小字（Contribution 的构造器是包私有，跨加载器调不到）。 */
+    public static void status(String id, String pluginId, String label, String subtitle) {
+        try {
+            JSONObject d = new JSONObject();
+            d.put("label", label);
+            register(new Contribution(id, pluginId, STATUS, label, subtitle, d, null));
+        } catch (Throwable ignored) {}
     }
 
     public static void register(Contribution c) {

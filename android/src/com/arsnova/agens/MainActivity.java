@@ -1475,6 +1475,19 @@ Runtime rt = Runtime.getRuntime();
         chipBattery = flat(batteryLabel());
         bar.addView(chipBattery);
 
+        // 包贡献的状态位：谁想让顶栏出现"电脑在线 / 索引中"这类小字，
+        // 就往 Ext.STATUS 里注册一条，宿主只负责画 —— 不用改这里。
+        try {
+            for (Ext.Contribution cbi : Ext.list(Ext.STATUS)) {
+                if (cbi == null) continue;
+                final String label = cbi.label == null ? "" : cbi.label;
+                String val = cbi.subtitle == null ? "" : cbi.subtitle;
+                if (label.isEmpty() && val.isEmpty()) continue;
+                TextView st = flat(val.isEmpty() ? label : label + " " + val);
+                bar.addView(st);
+            }
+        } catch (Throwable ignored) {}
+
         barScroll.addView(bar);
         barOuter.addView(barScroll, new LinearLayout.LayoutParams(0,
                 ViewGroup.LayoutParams.WRAP_CONTENT, 1f));

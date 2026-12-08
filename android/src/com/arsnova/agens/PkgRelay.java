@@ -47,6 +47,12 @@ public final class PkgRelay {
         p.tools.add(new HandoffTool());  // 任务接力：HANDOFF.md
         p.tools.add(new GitTool());      // 共享工作区：git
         Kernel.register(p);
+
+        // 配对过电脑的话，顶栏给一个小字：电脑名字。谁想看就连上去 ping 一下。
+        String name = nameOf(Kernel.app());
+        if (!name.isEmpty()) {
+            Ext.status("relay:status", "relay", "电脑", name + " · 已配对");
+        }
     }
 
     // ---------------- 配对信息 ----------------
