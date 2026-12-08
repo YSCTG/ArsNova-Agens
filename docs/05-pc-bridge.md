@@ -16,6 +16,25 @@
 
 中继只看到频道名和密文。加密密钥在配对时通过一段文本/二维码离线传递，**从不经过中继**。
 
+## 三十秒接上（推荐的路径）
+
+**电脑**：双击 `ArsNovaBridge.exe`（单文件，不用装 Node）。
+浏览器自动弹出面板，上面是一个 8 位配对码。
+
+**手机**：设置 → 电脑协同 → 输入这 8 位 → 完成。
+
+就这样。不需要 IP、不需要 VPN、不需要端口映射、不需要开终端敲命令。
+（黑色窗口最小化即可，关掉它就停止服务。）
+
+### 没有 exe 的机器
+
+```bash
+node arsnova-node.mjs          # 面板模式
+node arsnova-node.mjs --print  # 只打印配对串
+```
+
+## 配对
+
 ## 配对
 
 电脑启动时打印一行：
@@ -55,6 +74,22 @@ AES-256-GCM，AAD = `ch`。明文是一个 JSON：
 > **踩过的坑**：Java 的 GCM `doFinal` 返回的是「密文‖tag」，直接拼成 `iv‖密文‖tag` 时
 > 对面解不开（报 `Unsupported state or unable to authenticate data`）。
 > 必须重排成 `iv‖tag‖密文`。
+
+##「和任何 Agent 协同」是什么意思
+
+电脑端有一张 **Agent 表**，用通配符自动发现装在版本号目录里的可执行文件：
+
+| id | 找什么 | 怎么起 |
+|---|---|---|
+| `claude` | `%LOCALAPPDATA%\Claude-3p\claude-code\**\claude.exe` | `claude -p "<prompt>"` |
+| `codex` | `%LOCALAPPDATA%\OpenAI\Codex\bin\**\codex.exe` | `codex exec "<prompt>"` |
+| `dsh` / `gemini` / `aider` | PATH 里找 | 各自的非交互参数 |
+
+要加一个新的 Agent，就是在表里加一行（可执行文件名 + 非交互参数的写法）。
+判断标准只有一条：**它能不能用一条命令、不进入交互界面跑完一件事**。
+能，就能被手机指挥。
+
+跑不了 Agent 也没关系：`pc_run cmd="…"` 直接在电脑上执行命令（白名单内）。
 
 ## 工具（手机侧，都在 `relay` 包里）
 

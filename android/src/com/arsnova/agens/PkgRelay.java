@@ -295,7 +295,7 @@ public final class PkgRelay {
             } else {
                 java.util.List<Kernel.Field> fs = new java.util.ArrayList<>();
                 fs.add(new Kernel.Field("code", "电脑上显示的 8 位配对码", "", false));
-                r.form("输入配对码", "在电脑上跑 " + PC_CMD + "，它会把配对码打印出来",
+                r.form("输入配对码", "电脑上双击 ArsNovaBridge.exe（不用装 Node），它会显示一个 8 位码",
                         "配对", fs, new Kernel.OnFormSave() {
                             @Override public void save(java.util.Map<String, String> v) {
                                 final String code = v.get("code") == null ? "" : v.get("code").trim();
@@ -315,14 +315,15 @@ public final class PkgRelay {
                         });
             }
 
-            r.row("电脑端怎么启动", "装了 Node.js 之后，在放脚本的目录里运行：" + PC_CMD,
+            r.row("电脑端要准备什么", "一个文件：ArsNovaBridge.exe，双击就行；也可以装 Node 后跑 " + PC_CMD,
                     new android.view.View.OnClickListener() {
                         @Override public void onClick(android.view.View v) {
                             android.content.ClipboardManager cm = (android.content.ClipboardManager)
                                     c.getSystemService(Context.CLIPBOARD_SERVICE);
                             if (cm != null) {
-                                cm.setPrimaryClip(android.content.ClipData.newPlainText("arsnova", PC_CMD));
-                                ((SettingsActivity) c).toastPub("命令已复制：" + PC_CMD);
+                                cm.setPrimaryClip(android.content.ClipData.newPlainText("arsnova",
+                                        "ArsNovaBridge.exe（双击运行）"));
+                                ((SettingsActivity) c).toastPub("已复制提示。电脑上双击 exe 即可");
                             }
                         }
                     });

@@ -10,12 +10,10 @@
 
   等手机连进来…（Ctrl+C 退出）
 
-[00:10:23] 配对码：SFRGLDHJ（10 分钟内有效，手机 App 里输这 8 位）
-[00:10:48] → sh 6d3d710f
-[00:12:43] → agent_async ea9c090f
-[00:12:47] → task 0622fff3
-[00:13:12] → task 081b70e9
-[00:16:25] → ping e614589f
-[00:16:32] → agent_async 3e339472
-[00:17:51] → task da2ca06d
-[00:17:59] → ping db017849
+[17:14:00] 配对码：2VAWYWNX（10 分钟内有效，手机 App 里输这 8 位）
+[17:14:20] → ping 2bdd0e1e
+[17:24:02] 配对码 2VAWYWNX 已过期
+[17:27:54] → ping b5e42c9e
+[17:31:37] → agent_async 3de65fba
+[17:31:43] → task f34def44
+[17:32:02] → task 8df8af51
