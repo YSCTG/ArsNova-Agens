@@ -73,6 +73,75 @@ public final class PkgChat {
         return t;
     }
 
+    public ChatUi.ThinkingBlock thinkingBlock(Context c, ChatUi.ThinkingCtx ctx) {
+        LinearLayout thinkingBlock = new LinearLayout(c);
+        thinkingBlock.setOrientation(LinearLayout.VERTICAL);
+
+        TextView head = new TextView(c);
+        // 和「执行了命令」同一层级：同样的字号、颜色和留白
+        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        head.setTextColor(c.getColor(R.color.label_secondary));
+        head.setText("▾ 正在分析请求");
+        head.setPadding(0, ctx.dp(4), 0, ctx.dp(4));
+        head.setTag("head");
+
+        View rule = new View(c);
+        rule.setBackgroundColor(0x00000000);   // 不再画分隔线（命令行也没有）
+
+        TextView body = new TextView(c);
+        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+        body.setTextColor(c.getColor(R.color.label_tertiary));
+        body.setLineSpacing(ctx.dp(4), 1f);
+        body.setPadding(ctx.dp(2), ctx.dp(8), ctx.dp(2), ctx.dp(6));
+        body.setTag("body");
+        body.setVisibility(View.GONE);
+
+        thinkingBlock.addView(head);
+        thinkingBlock.addView(rule, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(1)));
+        thinkingBlock.addView(body);
+
+        // 直接把监听挂在 head 上：用户点的就是这一行字。
+        // 之前只挂在容器上，而 body 是 setTextIsSelectable 的（会吃掉触摸），
+        // 容器经常收不到点击。
+        final TextView fHead = head;
+        final TextView fBody = body;
+        View.OnClickListener toggle = new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                boolean show = fBody.getVisibility() != View.VISIBLE;
+                fBody.setVisibility(show ? View.VISIBLE : View.GONE);
+                ctx.onToggle(show);
+                // 统一成 chevron 前缀（和「执行了命令」一致），不再挂"展开/收起"字样
+                String base = fHead.getText().toString();
+                if (base.startsWith("▾ ") || base.startsWith("▸ ")) base = base.substring(2);
+                fHead.setText((show ? "▾ " : "▸ ") + base);
+                android.util.Log.i("ARN", "think toggle show=" + show
+                        + " bodyLen=" + fBody.getText().length());
+                if (show) {
+                    // 关键：展开的原文在这一块里，不能滚到底（滚到底就把它挤出屏幕，
+                    // 看起来就像"点了没反应"）。让 body 自己请求进入可视区。
+                    fBody.post(new Runnable() {
+                        @Override public void run() {
+                            fBody.requestRectangleOnScreen(new android.graphics.Rect(
+                                    0, 0, Math.max(1, fBody.getWidth()),
+                                    Math.max(1, fBody.getHeight())), true);
+                        }
+                    });
+                }
+            }
+        };
+        head.setOnClickListener(toggle);
+        thinkingBlock.setOnClickListener(toggle);
+
+        
+
+        ChatUi.ThinkingBlock out = new ChatUi.ThinkingBlock();
+        out.view = thinkingBlock;
+        out.head = head;
+        out.body = body;
+        return out;
+    }
+
     public ChatUi.StatusBar statusBar(Context c, ChatUi.StatusBarCtx ctx) {
         // 原来是宿主字段，搬过来就是局部变量
         LinearLayout ctxTicks;

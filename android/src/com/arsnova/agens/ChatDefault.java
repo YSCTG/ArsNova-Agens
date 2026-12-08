@@ -15,6 +15,20 @@ import android.widget.TextView;
  */
 public class ChatDefault implements ChatUi {
 
+    public ChatUi.ThinkingBlock thinkingBlock(Context c, ChatUi.ThinkingCtx ctx) {
+        LinearLayout box = new LinearLayout(c);
+        box.setOrientation(LinearLayout.VERTICAL);
+        TextView head = new TextView(c);
+        head.setText("▾ 正在分析请求");
+        TextView body = new TextView(c);
+        body.setVisibility(View.GONE);
+        box.addView(head);
+        box.addView(body);
+        ChatUi.ThinkingBlock out = new ChatUi.ThinkingBlock();
+        out.view = box; out.head = head; out.body = body;
+        return out;
+    }
+
     public ChatUi.StatusBar statusBar(Context c, ChatUi.StatusBarCtx ctx) {
         LinearLayout bar = new LinearLayout(c);
         bar.setOrientation(LinearLayout.HORIZONTAL);

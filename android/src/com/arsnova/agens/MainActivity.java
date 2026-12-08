@@ -1916,67 +1916,15 @@ Runtime rt = Runtime.getRuntime();
      * 流式期间**不刷正文**（折叠着刷是纯浪费），只在收口时一次性写进去；
      * 原文在缓冲里保留，展开时直接显示。超过 2 万字只留尾部。
      */
+    private ChatUi.ThinkingBlock thinkingHandle;
+
     private void ensureThinkingBlock() {
         if (thinkingBlock != null) return;
-        thinkingBlock = new LinearLayout(this);
-        thinkingBlock.setOrientation(LinearLayout.VERTICAL);
-
-        TextView head = new TextView(this);
-        // 和「执行了命令」同一层级：同样的字号、颜色和留白
-        head.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        head.setTextColor(getColor(R.color.label_secondary));
-        head.setText("▾ 正在分析请求");
-        head.setPadding(0, dp(4), 0, dp(4));
-        head.setTag("head");
-
-        View rule = new View(this);
-        rule.setBackgroundColor(0x00000000);   // 不再画分隔线（命令行也没有）
-
-        TextView body = new TextView(this);
-        body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
-        body.setTextColor(getColor(R.color.label_tertiary));
-        body.setLineSpacing(dp(4), 1f);
-        body.setPadding(dp(2), dp(8), dp(2), dp(6));
-        body.setTag("body");
-        body.setVisibility(View.GONE);
-
-        thinkingBlock.addView(head);
-        thinkingBlock.addView(rule, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(1)));
-        thinkingBlock.addView(body);
-
-        // 直接把监听挂在 head 上：用户点的就是这一行字。
-        // 之前只挂在容器上，而 body 是 setTextIsSelectable 的（会吃掉触摸），
-        // 容器经常收不到点击。
-        final TextView fHead = head;
-        final TextView fBody = body;
-        View.OnClickListener toggle = new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                boolean show = fBody.getVisibility() != View.VISIBLE;
-                fBody.setVisibility(show ? View.VISIBLE : View.GONE);
-                thinkingOpen = show;
-                // 统一成 chevron 前缀（和「执行了命令」一致），不再挂"展开/收起"字样
-                String base = fHead.getText().toString();
-                if (base.startsWith("▾ ") || base.startsWith("▸ ")) base = base.substring(2);
-                fHead.setText((show ? "▾ " : "▸ ") + base);
-                android.util.Log.i("ARN", "think toggle show=" + show
-                        + " bodyLen=" + fBody.getText().length());
-                if (show) {
-                    // 关键：展开的原文在这一块里，不能滚到底（滚到底就把它挤出屏幕，
-                    // 看起来就像"点了没反应"）。让 body 自己请求进入可视区。
-                    fBody.post(new Runnable() {
-                        @Override public void run() {
-                            fBody.requestRectangleOnScreen(new android.graphics.Rect(
-                                    0, 0, Math.max(1, fBody.getWidth()),
-                                    Math.max(1, fBody.getHeight())), true);
-                        }
-                    });
-                }
-            }
-        };
-        head.setOnClickListener(toggle);
-        thinkingBlock.setOnClickListener(toggle);
-
+        thinkingHandle = Skin.chat(this).thinkingBlock(this, new ChatUi.ThinkingCtx() {
+            @Override public int dp(int v) { return MainActivity.this.dp(v); }
+            @Override public void onToggle(boolean open) { MainActivity.this.thinkingOpen = open; }
+        });
+        thinkingBlock = (LinearLayout) thinkingHandle.view;
         addView(thinkingBlock);
         thinkingOpen = false;
         thinkingStart = System.currentTimeMillis();
@@ -2006,8 +1954,8 @@ Runtime rt = Runtime.getRuntime();
 
     private void finishThinking() {
         if (thinkingBlock == null) return;
-        TextView head = (TextView) thinkingBlock.findViewWithTag("head");
-        TextView body = (TextView) thinkingBlock.findViewWithTag("body");
+        TextView head = thinkingHandle == null ? null : thinkingHandle.head;
+        TextView body = thinkingHandle == null ? null : thinkingHandle.body;
         ui.removeCallbacks(thinkTick);
         double secs = thinkingStart == 0 ? 0 : (System.currentTimeMillis() - thinkingStart) / 1000.0;
         String all = thinkingBuf.toString();
@@ -2029,6 +1977,7 @@ Runtime rt = Runtime.getRuntime();
             head.setText(sb.toString());
         }
         thinkingBlock = null;
+        thinkingHandle = null;
         thinkingOpen = false;
         thinkingChars = 0;
         thinkingBuf.setLength(0);

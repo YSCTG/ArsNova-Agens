@@ -79,6 +79,20 @@ public interface ChatUi {
 
     TopBar topBar(Context c, TopBarCtx ctx);
 
+    /** 思考块：可展开/收起，宿主只决定什么时候建、什么时候收口。 */
+    interface ThinkingCtx {
+        int dp(int v);
+        void onToggle(boolean open);
+    }
+
+    final class ThinkingBlock {
+        public View view;
+        public android.widget.TextView head;
+        public android.widget.TextView body;
+    }
+
+    ThinkingBlock thinkingBlock(Context c, ThinkingCtx ctx);
+
     /** 状态条要的能力：量尺寸、造小字、读电量。 */
     interface StatusBarCtx {
         int dp(int v);
