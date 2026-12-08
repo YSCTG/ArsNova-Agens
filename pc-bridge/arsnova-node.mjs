@@ -522,6 +522,28 @@ async function handle(raw) {
  * 终端对普通人就是黑魔法：一行行日志滚过去，配对码夹在中间。
  * 所以默认开一个本地网页，把配对码放大、把"下一步"写成一句话。
  */
+/**
+ * 开机自启：生成两个一次性的 cmd，放在 exe 旁边，双击即可。
+ *
+ * 为什么不在程序里直接写注册表：未签名程序在部分机器上会被受控文件夹访问
+ * 或令牌限制挡住（实测 EPERM / 拒绝访问）。用户自己双击的 cmd 拥有完整权限。
+ */
+function autostartOn() {
+  try { return existsSync(join(dirname(process.execPath), "已开启自启.cmd")) } catch { return false }
+}
+
+function writeAutostartHelpers() {
+  try {
+    const dir = dirname(process.execPath)
+    const exe = process.execPath
+    writeFileSync(join(dir, "安装自启.cmd"),
+      `@echo off\r\nreg add "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /t REG_SZ /d "${exe}" /f\r\necho 已设置开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
+    writeFileSync(join(dir, "取消自启.cmd"),
+      `@echo off\r\nreg delete "HKCU\\Software\\Microsoft\\Windows\\CurrentVersion\\Run" /v ArsNovaBridge /f\r\necho 已取消开机自启，按任意键关闭。\r\npause\r\n`, "utf8")
+    return true
+  } catch (e) { log("自启脚本生成失败：" + e.message); return false }
+}
+
 /** 把一个短链接画成二维码（内联 SVG，不依赖外部服务）。 */
 function qrSvg(text) {
   try {
@@ -577,13 +599,20 @@ async function servePanel(port = 8787) {
     <div class="row"><span class="hint">这台电脑</span><span class="v">${conf.name}</span></div>
     <div class="row"><span class="hint">可指挥的 Agent</span><span class="v">${(availableAgents().map(a => a.id).join('、') || '未发现')}</span></div>
     <div class="row"><span class="hint">中继</span><span class="v">${RELAY.replace(/^https?:\/\//, '')}</span></div>
+    <div class="row"><span class="hint">开机自启</span><span class="v">双击 exe 旁的「安装自启.cmd」</span></div>
   </div>
   <button onclick="fetch('/new').then(()=>location.reload())">换一个配对码</button>
+  <button onclick="fetch('/autostart').then(()=>location.reload())">生成开机自启脚本</button>
   <div style="margin-top:40px" class="k">这个网页关掉没关系；关掉那个黑色窗口才会停止服务</div>
 </div>`
 
   http.createServer(async (req, res) => {
     if (req.url === '/new') { res.writeHead(200); res.end('ok'); return }
+    if (req.url.startsWith('/autostart')) {
+      const ok = writeAutostartHelpers()
+      res.writeHead(ok ? 200 : 500); res.end(ok ? 'ok' : 'fail')
+      return
+    }
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end(page)
   }).listen(port, '127.0.0.1')
