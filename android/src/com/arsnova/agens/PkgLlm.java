@@ -1,6 +1,13 @@
 package com.arsnova.agens;
 
 import android.content.Context;
+import android.app.Activity;
+import android.widget.LinearLayout;
+import android.widget.TextView;
+import android.widget.EditText;
+import android.view.View;
+import android.view.ViewGroup;
+import android.util.TypedValue;
 
 /**
  * 服务包：模型接入。
@@ -161,5 +168,244 @@ public final class PkgLlm {
         if (impl != null) p.services.add(new Kernel.Service("llm", impl));
         p.sections.add(new ModelSection());
         Kernel.register(p);
+        // 首启配 key 那一屏由这里提供
+        SetupBridge.set(new SetupUi() {
+            @Override public void showKeyScreen(Activity a, SetupUi.Ctx ctx) { new KeyScreen().showKeyScreen(a, ctx); }
+        });
+    }
+
+    /** 首启配 key 的一屏。 */
+    static final class KeyScreen {
+    public void showKeyScreen(android.app.Activity a, com.arsnova.agens.SetupUi.Ctx ctx) {
+        ctx.onOpen();
+        android.util.Log.i("ARNSTART", "askKey 打开对话框");
+        final android.app.Dialog d = new android.app.Dialog(a,
+                android.R.style.Theme_DeviceDefault_NoActionBar);
+        android.view.Window w = d.getWindow();
+        if (w != null) w.setBackgroundDrawableResource(android.R.color.transparent);
+
+        LinearLayout page = new LinearLayout(a);
+        page.setOrientation(LinearLayout.VERTICAL);
+        page.setBackgroundColor(0xFFF4F3F1);
+        page.setPadding(ctx.dp(34), ctx.dp(60), ctx.dp(34), ctx.dp(28));
+
+        TextView brand = new TextView(a);
+        brand.setText("ARSNOVA\nEVERYTHING IS A PLUGIN\nAGENS");
+        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
+        brand.setTextColor(0xFF1B1B1C);
+        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
+        brand.setLineSpacing(ctx.dp(2), 1f);
+        page.addView(brand);
+
+        TextView rev = new TextView(a);
+        rev.setText("REV 0.1.0 · IDENTITY");
+        rev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
+        rev.setTypeface(android.graphics.Typeface.MONOSPACE);
+        rev.setLetterSpacing(0.16f);
+        rev.setTextColor(0xFF9A9A9E);
+        rev.setPadding(0, ctx.dp(12), 0, 0);
+        page.addView(rev);
+
+        View bar = new View(a);
+        bar.setBackgroundColor(0xFFE46F24);
+        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(ctx.dp(54), ctx.dp(2));
+        barLp.topMargin = ctx.dp(7);
+        bar.setLayoutParams(barLp);
+        page.addView(bar);
+
+        TextView title = new TextView(a);
+        title.setText("身份资料确认");
+        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
+        title.setLetterSpacing(0.12f);
+        title.setTextColor(0xFF1B1B1C);
+        title.setPadding(0, ctx.dp(16), 0, ctx.dp(4));
+        page.addView(title);
+
+        TextView sub = new TextView(a);
+        sub.setText("IDENTITY VERIFICATION · API KEY");
+        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
+        sub.setLetterSpacing(0.3f);
+        sub.setTextColor(0xFF5C5C60);
+        page.addView(sub);
+
+        // —— 先选厂家：选了就等于定了地址和默认模型，不用再填 URL ——
+        final String[] picked = { LlmCfg.providerId(a) };
+        LinearLayout chips = new LinearLayout(a);
+        chips.setOrientation(LinearLayout.VERTICAL);
+        chips.setPadding(0, ctx.dp(14), 0, 0);
+        final java.util.List<TextView> chipViews = new java.util.ArrayList<>();
+        final java.util.List<String> chipIds = new java.util.ArrayList<>();
+        final Runnable[] paint = new Runnable[1];
+        paint[0] = new Runnable() {
+            @Override public void run() {
+                for (int i = 0; i < chipViews.size(); i++) {
+                    TextView c = chipViews.get(i);
+                    boolean on = chipIds.get(i).equals(picked[0]);
+                    android.graphics.drawable.GradientDrawable bg =
+                            new android.graphics.drawable.GradientDrawable();
+                    bg.setColor(on ? 0xFFE46F24 : 0x00000000);
+                    bg.setStroke(ctx.dp(1), on ? 0xFFE46F24 : 0x33000000);
+                    c.setBackground(bg);
+                    c.setTextColor(on ? 0xFFFFFFFF : 0xFF1B1B1C);
+                }
+            }
+        };
+        LinearLayout chipRow = null;
+        for (final LlmCfg.Provider prov : LlmCfg.ALL) {
+            TextView chip = new TextView(a);
+            chip.setText(prov.label);
+            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
+            chip.setGravity(android.view.Gravity.CENTER);
+            chip.setPadding(ctx.dp(10), ctx.dp(7), ctx.dp(10), ctx.dp(7));
+            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            lp.rightMargin = ctx.dp(6);
+            lp.bottomMargin = ctx.dp(6);
+            chip.setLayoutParams(lp);
+            chip.setOnClickListener(new View.OnClickListener() {
+                @Override public void onClick(View v) {
+                    picked[0] = prov.id;
+                    paint[0].run();
+                }
+            });
+            chipViews.add(chip);
+            chipIds.add(prov.id);
+            if (chipViews.size() % 3 == 1) {
+                chipRow = new LinearLayout(a);
+                chipRow.setOrientation(LinearLayout.HORIZONTAL);
+                chips.addView(chipRow);
+            }
+            if (chipRow != null) chipRow.addView(chip);
+        }
+        paint[0].run();
+        page.addView(chips);
+
+        final EditText input = new EditText(a);
+        input.setHint("sk-...");
+        input.setText(Secret.get(Prefs.get(a)));
+        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
+                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
+        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
+        input.setTypeface(android.graphics.Typeface.MONOSPACE);
+        input.setTextColor(0xFF1B1B1C);
+        input.setHintTextColor(0xFFAAAAAE);
+        input.setBackgroundColor(0x00000000);
+        input.setPadding(0, ctx.dp(18), 0, ctx.dp(12));
+        input.addTextChangedListener(new android.text.TextWatcher() {
+            @Override public void beforeTextChanged(CharSequence s0, int st, int c, int a3) {}
+            @Override public void onTextChanged(CharSequence s0, int st, int b3, int c) {}
+            @Override public void afterTextChanged(android.text.Editable e) {
+                LlmCfg.Provider guess = LlmCfg.detectByFormat(e == null ? "" : e.toString());
+                if (guess != null && !guess.id.equals(picked[0])) {
+                    picked[0] = guess.id;
+                    paint[0].run();
+                }
+            }
+        });
+        page.addView(input);
+        View line = new View(a);
+        line.setBackgroundColor(0x33000000);
+        page.addView(line, new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, ctx.dp(1))));
+
+        TextView note = new TextView(a);
+        note.setText("先选厂家（地址和默认模型跟着换），再粘 key。\n存进 Android Keystore 加密存储，只在本机。");
+        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        note.setTextColor(0xFF9A9A9E);
+        note.setPadding(0, ctx.dp(12), 0, 0);
+        page.addView(note);
+
+        View gap = new View(a);
+        gap.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ctx.dp(34)));
+        page.addView(gap);
+
+        LinearLayout foot = new LinearLayout(a);
+        foot.setOrientation(LinearLayout.HORIZONTAL);
+        foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
+        foot.setPadding(0, ctx.dp(6), 0, 0);
+        foot.setLayoutParams(new LinearLayout.LayoutParams(
+                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
+
+        View filler = new View(a);
+        filler.setLayoutParams(new LinearLayout.LayoutParams(0,
+                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+        foot.addView(filler);
+
+        TextView skip = new TextView(a);
+        skip.setText("稍后  LATER");
+        skip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
+        skip.setTypeface(android.graphics.Typeface.MONOSPACE);
+        skip.setLetterSpacing(0.16f);
+        skip.setTextColor(0xFF9A9A9E);
+        skip.setPadding(0, ctx.dp(10), ctx.dp(18), ctx.dp(10));
+        skip.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                Prefs.get(a).edit()
+                        .putBoolean("startup_key_asked", true).apply();
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
+                ctx.onClose();
+                d.dismiss();
+                ctx.onResumeSplash();
+                if (ctx.animationDone()) ctx.onDone();
+            }
+        });
+        foot.addView(skip);
+
+        TextView ok = new TextView(a);
+        ok.setText("确认身份  CONFIRM");
+        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
+        ok.setTypeface(android.graphics.Typeface.MONOSPACE);
+        ok.setLetterSpacing(0.16f);
+        ok.setTextColor(0xFF1B1B1C);
+        ok.setPadding(ctx.dp(18), ctx.dp(10), ctx.dp(18), ctx.dp(10));
+        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
+        gd.setColor(0x00000000);
+        gd.setStroke(ctx.dp(1), 0xFF1B1B1C);
+        ok.setBackground(gd);
+        ok.setOnClickListener(new View.OnClickListener() {
+            @Override public void onClick(View v) {
+                String k = input.getText().toString().trim();
+                if (k.isEmpty()) {
+                    android.widget.Toast.makeText(a, "先粘一个 key",
+                            android.widget.Toast.LENGTH_SHORT).show();
+                    return;
+                }
+                LlmCfg.use(a, LlmCfg.byId(picked[0]));
+                LlmCfg.applyPrice(a);
+                Secret.put(Prefs.get(a), k);
+                Prefs.get(a).edit()
+                        .putBoolean("startup_key_asked", true).apply();
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
+                android.util.Log.i("ARNSTART", "askKey 关闭（用户保存了 key）");
+                ctx.onClose();
+                d.dismiss();
+                ctx.onResumeSplash();
+                if (ctx.animationDone()) ctx.onDone();
+            }
+        });
+        foot.addView(ok);
+
+        page.addView(foot);
+
+        TextView powered = new TextView(a);
+        powered.setText("POWERED BY DEEPSEEK");
+        powered.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
+        powered.setTypeface(android.graphics.Typeface.MONOSPACE);
+        powered.setLetterSpacing(0.16f);
+        powered.setTextColor(0xFFA9A9AD);
+        powered.setSingleLine(true);
+        powered.setPadding(0, ctx.dp(26), 0, 0);
+        page.addView(powered);
+
+        android.widget.ScrollView sv = new android.widget.ScrollView(a);
+        sv.setBackgroundColor(0xFFF4F3F1);
+        sv.addView(page);
+        d.setContentView(sv);
+        d.setCancelable(false);
+        d.show();
+        android.util.Log.i("ARNSTART", "askKey show() 之后");
+    }
     }
 }

@@ -83,6 +83,13 @@ public class StartupActivity extends Activity {
         try { setRequestedOrientation(android.content.pm.ActivityInfo.SCREEN_ORIENTATION_PORTRAIT); }
         catch (Throwable ignored) {}
 
+        // 调试入口：--ez showkey true 强制显示配 key 那一屏（不删 key，只为验收界面）
+        if (getIntent() != null && getIntent().getBooleanExtra("showkey", false)) {
+            android.util.Log.i("ARNSTART", "调试：强制显示配 key 屏");
+            askKey();
+            return;
+        }
+
         // 全屏沉浸：启动动画本身就该占满整块屏
         // 状态栏透明 + 内容延伸：第一幕纯黑就整屏黑，后面的纸色幕就整屏纸。
         // 之前写死纸色，黑幕那一幕顶部会留一条白。
@@ -506,235 +513,30 @@ public class StartupActivity extends Activity {
     /** 填 API Key。用 App 自己的对话框样式，保持和主界面一致。 */
     /** 填 API Key —— 档案板样式：暖白底、等宽英文副标、细线输入框、橙边确认。 */
     private void askKey() {
-        keyDialogOpen = true;
-        android.util.Log.i("ARNSTART", "askKey 打开对话框");
-        final android.app.Dialog d = new android.app.Dialog(this,
-                android.R.style.Theme_DeviceDefault_NoActionBar);
-        android.view.Window w = d.getWindow();
-        if (w != null) w.setBackgroundDrawableResource(android.R.color.transparent);
-
-        LinearLayout page = new LinearLayout(this);
-        page.setOrientation(LinearLayout.VERTICAL);
-        page.setBackgroundColor(0xFFF4F3F1);
-        page.setPadding(dp(34), dp(60), dp(34), dp(28));
-
-        TextView brand = new TextView(this);
-        brand.setText("ARSNOVA\nEVERYTHING IS A PLUGIN\nAGENS");
-        brand.setTextSize(TypedValue.COMPLEX_UNIT_SP, 13);
-        brand.setTextColor(0xFF1B1B1C);
-        brand.setTypeface(android.graphics.Typeface.DEFAULT_BOLD);
-        brand.setLineSpacing(dp(2), 1f);
-        page.addView(brand);
-
-        TextView rev = new TextView(this);
-        rev.setText("REV 0.1.0 · IDENTITY");
-        rev.setTextSize(TypedValue.COMPLEX_UNIT_SP, 8.5f);
-        rev.setTypeface(android.graphics.Typeface.MONOSPACE);
-        rev.setLetterSpacing(0.16f);
-        rev.setTextColor(0xFF9A9A9E);
-        rev.setPadding(0, dp(12), 0, 0);
-        page.addView(rev);
-
-        View bar = new View(this);
-        bar.setBackgroundColor(0xFFE46F24);
-        LinearLayout.LayoutParams barLp = new LinearLayout.LayoutParams(dp(54), dp(2));
-        barLp.topMargin = dp(7);
-        bar.setLayoutParams(barLp);
-        page.addView(bar);
-
-        TextView title = new TextView(this);
-        title.setText("身份资料确认");
-        title.setTextSize(TypedValue.COMPLEX_UNIT_SP, 24);
-        title.setLetterSpacing(0.12f);
-        title.setTextColor(0xFF1B1B1C);
-        title.setPadding(0, dp(16), 0, dp(4));
-        page.addView(title);
-
-        TextView sub = new TextView(this);
-        sub.setText("IDENTITY VERIFICATION · API KEY");
-        sub.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        sub.setTypeface(android.graphics.Typeface.MONOSPACE);
-        sub.setLetterSpacing(0.3f);
-        sub.setTextColor(0xFF5C5C60);
-        page.addView(sub);
-
-        // —— 先选厂家：选了就等于定了地址和默认模型，不用再填 URL ——
-        final String[] picked = { LlmCfg.providerId(this) };
-        LinearLayout chips = new LinearLayout(this);
-        chips.setOrientation(LinearLayout.VERTICAL);
-        chips.setPadding(0, dp(14), 0, 0);
-        final java.util.List<TextView> chipViews = new java.util.ArrayList<>();
-        final java.util.List<String> chipIds = new java.util.ArrayList<>();
-        final Runnable[] paint = new Runnable[1];
-        paint[0] = new Runnable() {
-            @Override public void run() {
-                for (int i = 0; i < chipViews.size(); i++) {
-                    TextView c = chipViews.get(i);
-                    boolean on = chipIds.get(i).equals(picked[0]);
-                    android.graphics.drawable.GradientDrawable bg =
-                            new android.graphics.drawable.GradientDrawable();
-                    bg.setColor(on ? 0xFFE46F24 : 0x00000000);
-                    bg.setStroke(dp(1), on ? 0xFFE46F24 : 0x33000000);
-                    c.setBackground(bg);
-                    c.setTextColor(on ? 0xFFFFFFFF : 0xFF1B1B1C);
-                }
+        // 首启屏跑在 MainActivity 之前，包还没装载 —— 先装一次，
+        // 否则桥是空的，配 key 的界面根本出不来（真·首次安装就会踩到）。
+        if (SetupBridge.get() == null) {
+            try {
+                Kernel.attach(this);
+                Pkgs.installAll();
+                Pkgs.loadDex(this);
+            } catch (Throwable t) {
+                android.util.Log.e("ARNSTART", "装包失败：" + t);
             }
-        };
-        LinearLayout chipRow = null;
-        for (final LlmCfg.Provider prov : LlmCfg.ALL) {
-            TextView chip = new TextView(this);
-            chip.setText(prov.label);
-            chip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 11);
-            chip.setGravity(android.view.Gravity.CENTER);
-            chip.setPadding(dp(10), dp(7), dp(10), dp(7));
-            LinearLayout.LayoutParams lp = new LinearLayout.LayoutParams(
-                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-            lp.rightMargin = dp(6);
-            lp.bottomMargin = dp(6);
-            chip.setLayoutParams(lp);
-            chip.setOnClickListener(new View.OnClickListener() {
-                @Override public void onClick(View v) {
-                    picked[0] = prov.id;
-                    paint[0].run();
-                }
-            });
-            chipViews.add(chip);
-            chipIds.add(prov.id);
-            if (chipViews.size() % 3 == 1) {
-                chipRow = new LinearLayout(this);
-                chipRow.setOrientation(LinearLayout.HORIZONTAL);
-                chips.addView(chipRow);
-            }
-            if (chipRow != null) chipRow.addView(chip);
         }
-        paint[0].run();
-        page.addView(chips);
-
-        final EditText input = new EditText(this);
-        input.setHint("sk-...");
-        input.setText(Secret.get(Prefs.get(this)));
-        input.setInputType(android.text.InputType.TYPE_CLASS_TEXT
-                | android.text.InputType.TYPE_TEXT_VARIATION_PASSWORD);
-        input.setTextSize(TypedValue.COMPLEX_UNIT_SP, 16);
-        input.setTypeface(android.graphics.Typeface.MONOSPACE);
-        input.setTextColor(0xFF1B1B1C);
-        input.setHintTextColor(0xFFAAAAAE);
-        input.setBackgroundColor(0x00000000);
-        input.setPadding(0, dp(18), 0, dp(12));
-        input.addTextChangedListener(new android.text.TextWatcher() {
-            @Override public void beforeTextChanged(CharSequence s0, int st, int c, int a3) {}
-            @Override public void onTextChanged(CharSequence s0, int st, int b3, int c) {}
-            @Override public void afterTextChanged(android.text.Editable e) {
-                LlmCfg.Provider guess = LlmCfg.detectByFormat(e == null ? "" : e.toString());
-                if (guess != null && !guess.id.equals(picked[0])) {
-                    picked[0] = guess.id;
-                    paint[0].run();
-                }
-            }
+        SetupUi impl = SetupBridge.get();
+        if (impl == null) {
+            android.util.Log.e("ARNSTART", "llm 包没装载，配 key 界面不可用");
+            return;
+        }
+        impl.showKeyScreen(this, new SetupUi.Ctx() {
+            @Override public int dp(int v) { return StartupActivity.this.dp(v); }
+            @Override public boolean animationDone() { return animationDone; }
+            @Override public void onOpen() { keyDialogOpen = true; }
+            @Override public void onClose() { keyDialogOpen = false; }
+            @Override public void onDone() { enterMain(); }
+            @Override public void onResumeSplash() { resumeSplash(); }
         });
-        page.addView(input);
-        View line = new View(this);
-        line.setBackgroundColor(0x33000000);
-        page.addView(line, new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, Math.max(1, dp(1))));
-
-        TextView note = new TextView(this);
-        note.setText("先选厂家（地址和默认模型跟着换），再粘 key。\n存进 Android Keystore 加密存储，只在本机。");
-        note.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        note.setTextColor(0xFF9A9A9E);
-        note.setPadding(0, dp(12), 0, 0);
-        page.addView(note);
-
-        View gap = new View(this);
-        gap.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, dp(34)));
-        page.addView(gap);
-
-        LinearLayout foot = new LinearLayout(this);
-        foot.setOrientation(LinearLayout.HORIZONTAL);
-        foot.setGravity(android.view.Gravity.CENTER_VERTICAL);
-        foot.setPadding(0, dp(6), 0, 0);
-        foot.setLayoutParams(new LinearLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.WRAP_CONTENT));
-
-        View filler = new View(this);
-        filler.setLayoutParams(new LinearLayout.LayoutParams(0,
-                ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
-        foot.addView(filler);
-
-        TextView skip = new TextView(this);
-        skip.setText("稍后  LATER");
-        skip.setTextSize(TypedValue.COMPLEX_UNIT_SP, 9.5f);
-        skip.setTypeface(android.graphics.Typeface.MONOSPACE);
-        skip.setLetterSpacing(0.16f);
-        skip.setTextColor(0xFF9A9A9E);
-        skip.setPadding(0, dp(10), dp(18), dp(10));
-        skip.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                Prefs.get(StartupActivity.this).edit()
-                        .putBoolean("startup_key_asked", true).apply();
-                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
-                keyDialogOpen = false;
-                d.dismiss();
-                resumeSplash();
-                if (animationDone) enterMain();
-            }
-        });
-        foot.addView(skip);
-
-        TextView ok = new TextView(this);
-        ok.setText("确认身份  CONFIRM");
-        ok.setTextSize(TypedValue.COMPLEX_UNIT_SP, 10.5f);
-        ok.setTypeface(android.graphics.Typeface.MONOSPACE);
-        ok.setLetterSpacing(0.16f);
-        ok.setTextColor(0xFF1B1B1C);
-        ok.setPadding(dp(18), dp(10), dp(18), dp(10));
-        android.graphics.drawable.GradientDrawable gd = new android.graphics.drawable.GradientDrawable();
-        gd.setColor(0x00000000);
-        gd.setStroke(dp(1), 0xFF1B1B1C);
-        ok.setBackground(gd);
-        ok.setOnClickListener(new View.OnClickListener() {
-            @Override public void onClick(View v) {
-                String k = input.getText().toString().trim();
-                if (k.isEmpty()) {
-                    android.widget.Toast.makeText(StartupActivity.this, "先粘一个 key",
-                            android.widget.Toast.LENGTH_SHORT).show();
-                    return;
-                }
-                LlmCfg.use(StartupActivity.this, LlmCfg.byId(picked[0]));
-                LlmCfg.applyPrice(StartupActivity.this);
-                Secret.put(Prefs.get(StartupActivity.this), k);
-                Prefs.get(StartupActivity.this).edit()
-                        .putBoolean("startup_key_asked", true).apply();
-                android.util.Log.i("ARNSTART", "askKey 关闭（用户点了跳过）");
-                android.util.Log.i("ARNSTART", "askKey 关闭（用户保存了 key）");
-                keyDialogOpen = false;
-                d.dismiss();
-                resumeSplash();
-                if (animationDone) enterMain();
-            }
-        });
-        foot.addView(ok);
-
-        page.addView(foot);
-
-        TextView powered = new TextView(this);
-        powered.setText("POWERED BY DEEPSEEK");
-        powered.setTextSize(TypedValue.COMPLEX_UNIT_SP, 7.5f);
-        powered.setTypeface(android.graphics.Typeface.MONOSPACE);
-        powered.setLetterSpacing(0.16f);
-        powered.setTextColor(0xFFA9A9AD);
-        powered.setSingleLine(true);
-        powered.setPadding(0, dp(26), 0, 0);
-        page.addView(powered);
-
-        android.widget.ScrollView sv = new android.widget.ScrollView(this);
-        sv.setBackgroundColor(0xFFF4F3F1);
-        sv.addView(page);
-        d.setContentView(sv);
-        d.setCancelable(false);
-        d.show();
-        android.util.Log.i("ARNSTART", "askKey show() 之后");
     }
 
     /** 进主界面；只进一次（动画可能多次触发 onDone）。 */
