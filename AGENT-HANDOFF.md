@@ -1,0 +1,335 @@
+# AGENT-HANDOFF · ArsNova Agens
+
+> 给**接手工作的 agent** 看的。目标：读完这一页就能开工，不用翻历史。
+> 人类可读版在 `docs/08-handoff.md`（讲设计取舍），这份只讲**怎么动手**。
+
+---
+
+## 0 · 三十秒判断
+
+这是一个 **Android 原生 Agent 运行时**（不是聊天壳）：真 shell、真文件、真界面操作、
+108 个工具、29 个独立 dex 能力包、可选的一台远程电脑。
+
+代码全在一个仓库里，**没有 Gradle**，构建是手搓 PowerShell 链。
+
+```bash
+git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
+```
+
+**接手前先做这一件事**：跑一次构建，确认你环境能出 APK（约 5–8 分钟）。
+
+---
+
+## 1 · 环境事实（照抄即可）
+
+| 项 | 值 |
+|---|---|
+| 工作区 | `C:\Users\1\Documents\deepseek-harness\default-workspace\dshs` |
+| 工具链 | `...\dsh-mobile\toolchain\android-sdk` · `jdk-17.0.21.1+2` |
+| 环境变量 | 先 `. .\tools\env.ps1`（设置 `ANDROID_*`，并把 `TMP` 指到 `build\tmp`） |
+| adb | `. .\tools\env.ps1` 后用 `$ADB`；实机序列号 `3BPUT24426007972` |
+| 构建 | `.\build-apk.ps1` → `ArsNovaAgens.apk`（约 190 MB） |
+| 版本 | `versionName 101.99` / `versionCode 385` |
+| Python（做 docx 等） | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
+| 分支 / 远端 | `master` · `https://github.com/YSCTG/ArsNova-Agens.git` |
+
+**为什么 `TMP` 要改**：沙箱拒写 `%TEMP%`，adb 守护进程和模拟器都要写那里，不改就起不来。
+
+---
+
+## 2 · 三条命令开始干活
+
+```powershell
+. .\tools\env.ps1                                  # 1. 环境
+.\build-apk.ps1                                    # 2. 构建（末尾打印 sha256）
+adb -s 3BPUT24426007972 install -r ArsNovaAgens.apk # 3. 安装（永远用 -r）
+```
+
+**不要用 `adb uninstall`** —— 会清掉用户的会话、key 和授权记录。永远 `install -r`。
+
+装完自检：
+
+```powershell
+adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
+adb -s 3BPUT24426007972 shell "pidof com.arsnova.agens || echo 挂了"
+```
+
+电脑端（可选，但改协同相关必须跑）：
+
+```bash
+cd pc-bridge
+node selftest.mjs      # 7 项，不需要手机，必须全绿
+```
+
+---
+
+## 3 · 仓库地图
+
+```
+android/src/com/arsnova/agens/   155 个类 / 46,422 行
+  ├─ MainActivity.java   5,615  窗口 + 对话驱动
+  ├─ Agent.java          2,112  循环、工具调度、压缩
+  ├─ SettingsActivity    1,553  设置外壳（各节来自包）
+  ├─ Kernel.java               注册表、工具分发、allowed 闸门
+  ├─ Policy.java               23 个能力、三档决策、资源级授权
+  ├─ PkgDex.java               dex 加载 + 内容哈希缓存
+  └─ Pkg*.java         32 个    能力包入口
+android/AndroidManifest.xml      版本位之一
+assets/pkgdex/*.dex          29 个包（构建产物）
+assets/tools.zip             65 MB 终端/Node 工具链（需自行组装）
+build-apk.ps1                构建脚本（dex 拆分表在这里）
+pc-bridge/arsnova-node.mjs   电脑端（28 KB，单文件）
+pc-bridge/selftest.mjs       配对链自检
+pc-bridge/test-client.mjs    模拟手机：node test-client.mjs "<配对串>" ping
+docs/                        八篇技术文档
+```
+
+**包内 / 宿主分界**：`14,182 行` 在包里（`Pkg*` + `Extra` 里声明的引擎类），
+`32,240 行` 在宿主。宿主里**没有工具定义**。
+
+---
+
+## 4 · 会让改动静默失效的不变量
+
+违反这些不会报错，只会"某个功能莫名其妙不工作"。
+
+### 4.1 能力必须先在 `Policy` 注册
+
+```java
+// Policy.java 的表里必须有一行
+put("your.cap", Tier.APP, Decision.AUTO, "说明");
+```
+
+没注册 = 未知能力 = `DENY` = 工具**调不起来也不报错**。踩过两次（`ui.inspect`、`net.listen`）。
+
+### 4.2 包的工具体必须能被 `Kernel.register` 看见
+
+`register(pkg)` 会自动把 `pkg.tools` 里的工具写进 `OWNER`。
+**如果工具不在 `pkg.tools` 里**（例如自己 new 出来直接分发），`owner` 就是 `null`，
+fail-closed 会把它拒掉。日志特征：
+
+```
+能力包已关，工具不注册：pc_ping（包 null）
+```
+
+### 4.3 跨加载器只能 `public`
+
+每个包一个独立 `DexClassLoader`，**包看不见包**。`package-private` 一律
+`IllegalAccessError` —— 已踩 11 次。
+
+构建期守卫：4 空格缩进的成员必须 `public`（否则**构建失败**）；8 空格（嵌套类成员）**只警告**
+—— 所以新增嵌套类并打算给包用时，**自己先把构造器写 `public`**。
+
+### 4.4 工具的 `schema()` 不能抛异常
+
+`ToolCatalog.fill` 是逐条 `try`。抛异常只丢它自己，但那条工具**对模型不可见**。
+改 schema 后跑一次真机，看工具清单数有没有掉。
+
+### 4.5 改了包就 bump `versionCode`
+
+dex 缓存名是 `<包>-<versionCode>-<内容哈希前8位>.dex`，理论上能自愈，
+但版本号不 bump 时升级路径不可靠。**改了接口的包，版本号一起改。**
+
+---
+
+## 5 · 改动流程与验收标准
+
+### 加一个工具
+
+```java
+// 某个 Pkg*.java 里
+static final class MyTool extends Kernel.PkgTool {
+    public String name()        { return "my_tool"; }
+    public String capability()  { return "fs.read"; }   // 必须在 Policy 表里
+    public String description() { return "一句话说清它干什么"; }
+    public JSONObject schema() throws Exception { return ToolCatalog.schema(...); }
+    public String call(JSONObject a, Kernel.Ctx ctx) throws Exception { ... }
+}
+// install() 里：
+p.tools.add(new MyTool());
+```
+
+**验收**：构建通过 → 装 → 真机让模型调一次 → 日志里没有 `能力包已关` / `未声明的能力名`。
+
+### 加一个包
+
+1. 写 `PkgXxx.java`，`Kernel.Pkg` + `Kernel.register`
+2. `Pkgs.java` 的 `dexPkgs` 表加一行
+3. `build-apk.ps1` 的 `$optPkgs` 加一行（`Name` / `Dex` / 可选 `Extra`）
+4. 构建 → 日志确认 `dex trace: 装载成功 xxx`
+
+### 搬一块界面进包
+
+判据：**它是在"渲染一个视图"，还是在"驱动一个 Activity"** —— 前者能搬，后者搬不动。
+
+九步（详见 `docs/07-contributing.md`）：量依赖（>10 个别搬）→ 定 `XxxCtx` 接口 →
+`this`→`c` → **宿主字段改方法内局部变量**（漏了会报"找不到符号"）→ 补 import →
+被用到的成员改 `public` → 宿主留一行转发的门面 → bump 版本 → 真机验证。
+
+### 改协议 / 加消息类型
+
+三处同步：`PkgRelay.java`（手机侧）、`pc-bridge/arsnova-node.mjs`（电脑侧）、
+`pc-bridge/test-client.mjs`（假手机）。线格式 `base64(iv‖tag‖ct)`，AAD = 频道名。
+
+**验收**：`node selftest.mjs` 全绿 + 真机派一次任务。
+
+---
+
+## 6 · 验证手册（别只看编译通过）
+
+| 改动 | 怎么证明有效 |
+|---|---|
+| 任何 APK 改动 | `.\build-apk.ps1` 出 OK → `install -r` → 启动 → `pidof` 有进程 |
+| 界面 | 截图（`adb exec-out screencap -p > x.png`）对照旧图 |
+| 工具注册 | `adb logcat -d \| grep -E "工具清单候选\|能力包已关\|未声明的能力名"` |
+| dex 装载 | `adb shell "grep -a 'dex trace' /sdcard/Download/pdftest.log \| tail -30"` |
+| 配对链 | `cd pc-bridge && node selftest.mjs`（7 项） |
+| 发布产物 | 从 release 下载回来重算 SHA-256 比对 |
+
+**报告时把"已验证 / 未验证"分开写**，这是这个项目的习惯。
+
+---
+
+## 7 · 症状 → 原因 → 修法
+
+| 症状 | 真实原因 | 修法 |
+|---|---|---|
+| 模型说"没有 X 这个工具" | `OWNER` 里没有它（包没登记）/ 或 `fill` 早期被一个异常吞掉后面全部 | 看日志 `（包 null）`；`register` 已自动登记；`fill` 已逐条 try |
+| 工具永远调不起来且无报错 | 能力名没在 `Policy` 注册 | 补一行 `put(...)` |
+| `AbstractMethodError: ChatUi.xxx` | 旧 dex 被复用 | 内容哈希缓存已修；仍要 bump 版本 |
+| `IllegalAccessError` | 跨加载器调包私有成员 | 改 `public`；注意 8 空格守卫只警告 |
+| 首启黑屏 | 包还没装载就渲染界面 | 先 `Kernel.attach` + `installAll` + `loadDex` |
+| 大量"找不到符号" | 搬代码时引用了宿主**字段** | 改成方法内局部变量 |
+| "变量可能已分配" | `final` 变量在 try/catch 双赋值 | 用 `final String[] out = new String[1]` |
+| `ClassCastException` 当 Activity 用 | `c` 是 Context 不是 Activity | `((Activity) c).recreate()` |
+| 配对后电脑收不到请求 | 整条配对串里 base64 的 `+` 在 query 变空格 | 二维码用短链 `?code=XXXXXXXX` |
+| 中继 429 | 轮询太快 | 用 SSE 长连接 |
+| Windows `fetch failed` | 解析到 IPv6 但走不通 | `dns.setDefaultResultOrder('ipv4first')` |
+| 同一条命令执行多次 | 长轮询窗口重叠 | 按消息 `id` 去重 |
+| 开机自启 `EPERM` / `拒绝访问` | 受控文件夹访问 / 令牌限制 | 生成 `.cmd` 让用户双击（用户进程有完整权限） |
+| `adb devices` 空，但 Windows 有 ADB Interface | 手机侧 adbd 未应答 / HDB 协议 | 见 §8；不是代码问题 |
+| MTP 复制 190 MB 崩 `0xC0000374` | PowerShell COM 堆损坏 | 让用户资源管理器里拖 |
+| 自检 `EADDRINUSE` | 固定端口撞残留进程 | 已改 `--port 0` + 从日志读实际端口 |
+
+---
+
+## 8 · 设备与 adb（这块最容易浪费时间）
+
+实机 `3BPUT24426007972`（华为 ADA-AL10U）**经常掉线**。开工前先：
+
+```powershell
+adb devices -l
+```
+
+判读：
+
+| 现象 | 含义 |
+|---|---|
+| `... device` | 正常，继续 |
+| `... offline` | 残留条目，`adb kill-server; adb start-server` |
+| 列表为空，但 `Get-PnpDevice` 有 `VID_12D1&PID_107E&MI_02` | **手机侧 adbd 没应答**，不是你代码的问题 |
+| 没有 `MI_02` 接口 | 手机「USB 调试」关着，让用户去开发者选项打开并接受授权 |
+
+已知无效的折腾（别重复）：换两个版本的 adb（37.0.3 / 34.0.5）、
+杀 Phone Link、重启 adb server、改 TMP —— 都试过，都没能救回来。
+
+**`adb shell input tap` 要小心**：盲点会落到系统控制中心或桌面。
+点之前用 `dumpsys activity activities | grep mResumedActivity` 确认前台是自己。
+另外 `input text` 不能带中文和 `;`/`&`。
+
+---
+
+## 9 · 当前状态快照
+
+### 已验证（有证据）
+
+- 构建链出 APK、签名、`install -r` 升级、启动
+- 29 个包装载（日志 `dex trace: 装载成功`）
+- 工具注册与清单（108 个；含 a11y 未连接时 8 个被策略拦下的预期行为）
+- 设置各节（模式/权限/电脑协同/模型服务/插件/环境）
+- 配对链：出码 → 中继换配对串 → 握手 `pong`（`selftest.mjs` 7/7）
+- 长任务完成通知（`dumpsys notification` 里能查到 title/text）
+
+### 未验证（不要当成已完成）
+
+- **手机端扫码深链**：`arsnova://pair?code=...` 的清单注册、`handlePairLink`、
+  `pairNow` 都在产物里（可从 APK 的 manifest/dex 验证），但**没在真机上点过一次**
+- 无线调试、模拟器验证：都被环境挡住（见 §8、§10）
+
+### 已知结构性缺口（不是 bug，是取舍）
+
+- 审计链是**未加钥**的 SHA-256，能看出被动过但可被重算
+- DEX 插件与宿主**同进程同权限** —— 所以"装插件"按"执行别人的代码"处理
+- 原生库**只有 arm64-v8a** → 任何 x86_64 环境（含模拟器）装不上
+- 工具链下载没有哈希校验（APK 有）
+
+---
+
+## 10 · 禁区
+
+1. **不要 `adb uninstall`** —— 会丢用户数据
+2. **不要清 API key / 删 `pc_pair`**，除非用户明确要求
+3. 不要 `git reset --hard` / `git checkout --` / force push / amend / rebase
+4. 改文件前先读（尤其 `MainActivity`、`Agent`、`PkgRelay`）
+5. 不要往宿主加工具（违反"一切皆插件"）
+6. 模拟器：本机 VBS 开着与 WHPX 冲突，AVD 又只有 x86_64 镜像 —— 别在这上面耗
+7. push 失败时先直接 `git push`，还不行再 `git -c http.proxy=http://127.0.0.1:7890 push`
+
+---
+
+## 11 · 常用命令全表
+
+```powershell
+# 环境
+. .\tools\env.ps1
+
+# 构建 / 安装 / 启动
+.\build-apk.ps1
+adb -s 3BPUT24426007972 install -r ArsNovaAgens.apk
+adb -s 3BPUT24426007972 shell am force-stop com.arsnova.agens
+adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
+
+# 调试入口
+adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.StartupActivity --ez showkey true
+adb -s 3BPUT24426007972 shell am start -a android.intent.action.VIEW -d 'arsnova://pair?relay=https%3A%2F%2Fntfy.sh&code=XXXXXXXX'
+
+# 日志与现场
+adb -s 3BPUT24426007972 logcat -d | Select-String 'ARN'
+adb -s 3BPUT24426007972 shell screencap -p /sdcard/s.png
+
+# 电脑端
+cd pc-bridge; node arsnova-node.mjs            # 面板（浏览器自动打开）
+cd pc-bridge; node arsnova-node.mjs --print    # 只打印配对串
+cd pc-bridge; node selftest.mjs                # 7 项自检
+cd pc-bridge; node test-client.mjs "<配对串>" ping
+```
+
+**版本号四处一起改**：`AndroidManifest.xml`（versionName + versionCode）、
+`update.json`、`AbTools.java`（工具链地址里的版本）。
+
+---
+
+## 12 · 术语
+
+| 词 | 含义 |
+|---|---|
+| 包 / Package | 一个独立 dex，声明自己的工具、设置节、提示词片段 |
+| 桥 / Bridge | 宿主接口 + 静态持有者，包在 `install()` 注册实现（现有 7 个） |
+| 能力 / capability | 工具声明的权限单位，决定档位与默认决策 |
+| 档位 / Tier | `APP` / `A11Y` / `ADB` |
+| 范围 / scope | 资源级授权的对象（目录、主机），8 小时 TTL |
+| 工作区 | 手机上一个目录，被当作 Agent 的全权区域 |
+| HANDOFF.md | 手机与电脑共享工作区里的交接文件 |
+
+---
+
+## 13 · 深一点的材料
+
+| 想了解 | 看 |
+|---|---|
+| 为什么这样分层、哪些搬不动 | `docs/08-handoff.md` |
+| 能力表与权限模型 | `docs/04-security.md` |
+| 电脑协同协议细节 | `docs/05-pc-bridge.md` |
+| 构建、发布、校验 | `docs/06-build.md` |
+| 搬代码的九步清单 | `docs/07-contributing.md` |
+| 包与工具全表（脚本生成） | `docs/packages.md` |

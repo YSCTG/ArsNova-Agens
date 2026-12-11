@@ -1,6 +1,8 @@
 # ArsNova Agens
 
 > **文档：[docs/README.md](docs/README.md)** —— 产品、架构、插件与工具总览、安全模型、电脑协同、构建发布、二次开发。
+>
+> **接手的 agent 从这里开始：[AGENT-HANDOFF.md](AGENT-HANDOFF.md)** —— 环境事实、三条命令、硬不变量、症状速查表、当前状态。
 
 
 

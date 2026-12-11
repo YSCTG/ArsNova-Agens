@@ -13,8 +13,8 @@
 import { spawn } from 'node:child_process'
 import { setTimeout as sleep } from 'node:timers/promises'
 
-const PORT = 8788 + Math.floor(Math.random() * 20)
-const BASE = `http://127.0.0.1:${PORT}`
+// 端口交给系统分配（0），从面板日志里读实际端口 —— 固定端口会撞上残留进程
+let BASE = ''
 let pass = 0
 let fail = 0
 
@@ -30,7 +30,7 @@ function bad(name, why) {
 async function main() {
   console.log('ArsNova Bridge 自检\n')
 
-  const child = spawn(process.execPath, ['arsnova-node.mjs', '--panel', '--port', String(PORT)], {
+  const child = spawn(process.execPath, ['arsnova-node.mjs', '--panel', '--port', '0'], {
     stdio: ['ignore', 'pipe', 'pipe'],
     env: { ...process.env },
   })
@@ -39,7 +39,14 @@ async function main() {
   child.stderr.on('data', (d) => { out += d })
 
   try {
-    // 等面板起来
+    // 从日志里读出系统分配的端口
+    for (let i = 0; i < 60 && !BASE; i++) {
+      await sleep(200)
+      const m = out.match(/面板：http:\/\/127\.0\.0\.1:(\d+)\//)
+      if (m) BASE = `http://127.0.0.1:${m[1]}`
+    }
+    if (!BASE) throw new Error('面板没起来（没拿到端口）：' + out.slice(-300))
+
     let page = ''
     for (let i = 0; i < 40; i++) {
       await sleep(250)
@@ -48,7 +55,7 @@ async function main() {
         if (r.ok) { page = await r.text(); break }
       } catch {}
     }
-    if (!page) throw new Error('面板没起来：' + out.slice(-300))
+    if (!page) throw new Error('面板起来了但页面打不开：' + out.slice(-300))
     ok('面板起来了', `${BASE}/`)
 
     // 1) 页面上有码

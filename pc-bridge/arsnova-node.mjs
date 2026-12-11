@@ -629,7 +629,7 @@ async function servePanel(port = 8787) {
   <div style="margin-top:40px" class="k">这个网页关掉没关系；关掉那个黑色窗口才会停止服务</div>
 </div>`
 
-  http.createServer(async (req, res) => {
+  let srv = http.createServer(async (req, res) => {
     if (req.url === '/new') {
       code = ''
       refresh()
@@ -645,9 +645,13 @@ async function servePanel(port = 8787) {
     refresh()
     res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
     res.end(renderPage())
-  }).listen(port, '127.0.0.1')
+  })
+  srv = srv.listen(port, '127.0.0.1', () => {
+    // port=0 时由系统分配，日志里要打实际端口（自检靠它拿地址）
+    const actual = srv.address().port
+    log(`面板：http://127.0.0.1:${actual}/  配对码 ${code}`)
+  })
 
-  log(`面板：http://127.0.0.1:${port}/  配对码 ${code}`)
   try {
     const { exec } = await import('node:child_process')
     exec(`start "" http://127.0.0.1:${port}/`)
@@ -717,7 +721,8 @@ if (argv.includes('--print') || argv.includes('--code')) {
 } else if (argv.length === 0 || argv.includes('--panel')) {
   // 双击 exe = 这里：开面板，把配对码放大给人看
   const pi = argv.indexOf('--port')
-  const port = pi >= 0 ? Number(argv[pi + 1]) || 8787 : 8787
+  const pn = pi >= 0 ? Number(argv[pi + 1]) : 8787
+  const port = Number.isFinite(pn) ? pn : 8787   // 0 = 让系统分配
   servePanel(port).catch((e) => console.error('面板起不来：', e.message))
 } else {
   servePairingCode().catch(() => {})
