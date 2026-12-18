@@ -14,10 +14,10 @@
 └───────────────┬─────────────────────────────────────────────┘
                 │  桥（只有接口）
 ┌───────────────▼─────────────────────────────────────────────┐
-│  能力包 (29 个独立 dex，各自 DexClassLoader)                  │
+│  能力包 (28 个独立 dex，各自 DexClassLoader)                  │
 │                                                              │
 │  PkgShell PkgFs PkgWeb PkgApp PkgUi PkgOffice PkgMedia …     │
-│  PkgAgent PkgTeam PkgGoal PkgSchedule PkgRelay PkgGuard …    │
+│  PkgAgent PkgTeam PkgGoal PkgSchedule PkgGuard …             │
 │  PkgChat  PkgAppearance  PkgLlm  PkgImport  PkgPlugins …     │
 │                                                              │
 │  每个包：声明 id / 名称 / 工具 / 设置节 / 依赖 / 配置 schema   │

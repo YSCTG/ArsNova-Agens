@@ -8,7 +8,9 @@
  *   · 读写文件、git
  *
  * 怎么跨网络：两端都只做**出站**连接，消息经一个公共中继（默认 ntfy.sh）转手。
- * 中继只看到密文 —— 加密密钥在配对时通过二维码/一段文本离线传递，从不经过中继。
+ * 中继只看到密文 —— 但配对码路径例外：面板 / --code 会把整条配对串（含密钥）明文发到
+ * `arsnova-pair-<码>` 主题供手机取回（已知缺口，见 docs/05-pc-bridge.md「安全边界」）。
+ * 想完全不经过中继：用 --print 打印整条配对串，手工粘进手机。
  *
  * 用法：
  *   node arsnova-node.mjs            # 首次会打印配对串，之后照常运行
@@ -325,12 +327,17 @@ function writeHandoff(cwd, content) {
  * 白名单按命令头匹配。默认只放"干活不破坏"的：
  * git / npm / node / python / 构建工具 / 只读系统命令。
  * 破坏性的（rm、del、format、shutdown、reg、curl 上传凭据…）一律拒绝。
+ *
+ * 注意：白名单不是对抗恶意代码的安全边界 —— node / python / npm / npx 这类解释器
+ * 放行本身就等于允许执行任意代码。它防的是"手滑 + 提示注入诱导出的破坏性单条命令"；
+ * 命令不再交给 shell 解释（shell:false + argv 数组），所以 && | ; > < $() 反引号都用不了。
+ * 真正的信任边界是配对密钥：拿到配对串 = 能指挥这台电脑。
  */
 const ALLOW = [
   'git', 'npm', 'npx', 'pnpm', 'yarn', 'node', 'python', 'python3', 'pip', 'uv',
   'tsc', 'vitest', 'jest', 'pytest', 'cargo', 'go', 'dotnet', 'mvn', 'gradle', 'java', 'javac',
   'ls', 'dir', 'cat', 'type', 'head', 'tail', 'wc', 'find', 'grep', 'rg', 'sed', 'awk',
-  'echo', 'pwd', 'cd', 'mkdir', 'cp', 'copy', 'mv', 'move', 'touch', 'stat', 'tree',
+  'echo', 'pwd', 'mkdir', 'cp', 'copy', 'mv', 'move', 'touch', 'stat', 'tree',
   'where', 'which', 'whoami', 'date', 'uname', 'tasklist', 'get-process',
   'code', 'notepad',
 ]
@@ -342,22 +349,97 @@ const DENY = [
   'taskkill', 'kill', 'pkill', 'stop-process',
 ]
 
-function checkCommand(cmd) {
-  const first = String(cmd || '').trim().split(/\s+/)[0] || ''
-  const base = first.replace(/\.exe$/i, '').replace(/^.*[\\/]/, '').toLowerCase()
+/**
+ * 把一条命令拆成 argv（支持单/双引号；双引号里 \" \\ 转义）。
+ * 裸的 shell 元字符直接拒绝：命令不再交给 shell 解释，所以组合/重定向/展开语法全不支持
+ * （以前 shell:true 时 `git status && del ...`、`echo x | curl ...` 能绕过白名单）。
+ */
+function parseCommand(cmd) {
+  const s = String(cmd ?? '')
+  if (/[\r\n]/.test(s)) return { error: '拒绝：命令里不能有换行（一次只跑一条命令）' }
+  const argv = []
+  let cur = ''
+  let quote = 0   // 0=裸 1=单引号 2=双引号
+  let has = false
+  const bad = '&|;<>`$()'
+  for (let i = 0; i < s.length; i++) {
+    const ch = s[i]
+    if (quote === 1) {
+      if (ch === "'") quote = 0
+      else cur += ch
+      continue
+    }
+    if (quote === 2) {
+      if (ch === '"') { quote = 0; continue }
+      if (ch === '\\' && (s[i + 1] === '"' || s[i + 1] === '\\')) { cur += s[++i]; continue }
+      cur += ch
+      continue
+    }
+    if (ch === ' ' || ch === '\t') {
+      if (has) { argv.push(cur); cur = ''; has = false }
+      continue
+    }
+    if (ch === "'") { quote = 1; has = true; continue }
+    if (ch === '"') { quote = 2; has = true; continue }
+    if (bad.includes(ch)) {
+      return { error: `拒绝：命令里有 shell 符号「${ch}」——只支持单条命令（不支持 && | ; > < $() 反引号）` }
+    }
+    cur += ch
+    has = true
+  }
+  if (quote !== 0) return { error: '拒绝：引号没有闭合' }
+  if (has) argv.push(cur)
+  if (!argv.length || !argv[0]) return { error: '空命令' }
+  return { argv }
+}
+
+/** 命令头（去路径、去 .exe/.cmd/.bat、小写）查黑/白名单。 */
+function checkProgram(prog) {
+  const base = String(prog || '').replace(/^.*[\\/]/, '').replace(/\.(exe|cmd|bat)$/i, '').toLowerCase()
   if (!base) return '空命令'
   if (DENY.includes(base)) return `拒绝：${base} 在黑名单里`
-  const dashes = String(cmd)
-  if (/--no-preserve-root|>\s*\/dev\/sd|(?<![\w-])-rf\s+\//.test(dashes)) return '拒绝：看起来像危险参数'
   if (!ALLOW.includes(base)) return `拒绝：${base} 不在白名单（要加就改脚本里的 ALLOW）`
   return null
+}
+
+/** 危险参数的黑名单正则（对拆好的 argv 拼回去再查一遍）。 */
+function dangerousArgs(argv) {
+  const whole = argv.join(' ')
+  return /--no-preserve-root|>\s*\/dev\/sd|(?<![\w-])-rf\s+\//.test(whole)
+    ? '拒绝：看起来像危险参数' : null
+}
+
+/** 在 PATH 里找可执行文件；Windows 优先 .exe，找不到再看 .cmd/.bat（npm/npx 是 .cmd 包装器）。 */
+function findExe(prog) {
+  const win = process.platform === 'win32'
+  if (prog.includes('/') || prog.includes('\\') || (win && /^[A-Za-z]:/.test(prog))) {
+    try { return existsSync(prog) && statSync(prog).isFile() ? prog : null } catch { return null }
+  }
+  // Windows 上不要裸名：nodejs 安装目录里有个无扩展名的 npm（Unix shell 脚本），
+  // 真正的可执行包装器是 npm.cmd。顺序：.exe → .com → .cmd → .bat。
+  const exts = win ? ['.exe', '.com', '.cmd', '.bat'] : ['']
+  const dirs = (process.env.PATH || '').split(win ? ';' : ':')
+  for (const d of dirs) {
+    if (!d) continue
+    for (const ext of exts) {
+      const p = join(d, prog + ext)
+      try { if (existsSync(p) && statSync(p).isFile()) return p } catch {}
+    }
+  }
+  return null
+}
+
+/** .cmd/.bat 的参数只允许安全字符（cmd.exe 的转义规则太坑，含可疑字符直接拒绝）。 */
+function cmdSafeArg(a) {
+  return !/["%\r\n!^&|<>()]/.test(a)
 }
 
 // ---------------------------------------------------------------- 执行
 
 const running = new Map() // taskId → {child, out, startedAt, meta}
 
-function runShell(cmd, cwd, timeoutMs) {
+/** 以 argv 数组直接执行（不经过 shell）。 */
+function runArgv(argv, cwd, timeoutMs) {
   return new Promise((done) => {
     // Windows 上 cwd 不存在时，Node 报的是 "spawn cmd.exe ENOENT"，
     // 看起来像 shell 坏了。先自己检查，给人一句人话。
@@ -368,7 +450,25 @@ function runShell(cmd, cwd, timeoutMs) {
     } catch {
       return done({ code: -1, out: `目录不存在：${cwd}` })
     }
-    const child = spawn(cmd, { cwd, shell: true, windowsHide: true })
+    const exe = findExe(argv[0])
+    if (!exe) {
+      return done({ code: -1, out: `找不到命令：${argv[0]}（当前 PATH 里没有；Windows 上 cmd 内建命令如 dir/type/copy 不支持）` })
+    }
+    let child
+    if (process.platform === 'win32' && /\.(cmd|bat)$/i.test(exe)) {
+      // .cmd 只能经 cmd.exe 跑：所有参数必须过白字集，再逐个加双引号，整条命令用 /s /c 的引号规则包起来
+      if (!argv.slice(1).every(cmdSafeArg)) {
+        return done({ code: -1, out: '拒绝：.cmd 包装器命令的参数里含 cmd.exe 特殊字符（" % ! ^ & | < > ( )）' })
+      }
+      const line = `"${exe}"` + argv.slice(1).map((a) => ' "' + a + '"').join('')
+      const comspec = process.env.ComSpec || 'cmd.exe'
+      // windowsVerbatimArguments：cmd.exe 不认 Node 默认给引号加的 \" 转义，必须原样传命令行
+      child = spawn(comspec, ['/d', '/s', '/c', `"${line}"`], {
+        cwd, windowsHide: true, windowsVerbatimArguments: true, stdio: ['ignore', 'pipe', 'pipe'],
+      })
+    } else {
+      child = spawn(exe, argv.slice(1), { cwd, windowsHide: true, stdio: ['ignore', 'pipe', 'pipe'] })
+    }
     let out = ''
     const cap = 200_000
     const push = (b) => { if (out.length < cap) out += b.toString('utf8') }
@@ -423,9 +523,13 @@ async function handle(raw) {
     }
 
     if (type === 'sh') {
-      const bad = checkCommand(req.cmd)
-      if (bad) return reply(false, bad)
-      const r = await runShell(req.cmd, req.cwd ? resolve(cleanPath(req.cwd)) : homedir(), req.timeoutMs)
+      const p = parseCommand(req.cmd)
+      if (p.error) return reply(false, p.error)
+      const badProg = checkProgram(p.argv[0])
+      if (badProg) return reply(false, badProg)
+      const badArg = dangerousArgs(p.argv)
+      if (badArg) return reply(false, badArg)
+      const r = await runArgv(p.argv, req.cwd ? resolve(cleanPath(req.cwd)) : homedir(), req.timeoutMs)
       return reply(r.code === 0, r.out || '(无输出)', { code: r.code })
     }
 
@@ -501,11 +605,26 @@ async function handle(raw) {
 
     if (type === 'git') {
       const cwd = req.cwd ? resolve(cleanPath(req.cwd)) : homedir()
-      const sub = { status: 'status --short --branch', diff: 'diff --stat', log: 'log --oneline -15' }[req.op]
-      const cmd = req.op === 'commit' ? `git add -A && git commit -m ${JSON.stringify(req.message || 'update')}`
-        : req.op === 'push' ? 'git push' : req.op === 'pull' ? 'git pull --rebase' : `git ${sub}`
-      const r = await runShell(cmd, cwd, 120_000)
-      return reply(r.code === 0, r.out || '(无输出)', { code: r.code })
+      // 全部走 argv 数组（不经 shell）：commit message 原样作为参数传给 git，
+      // 以前 `git commit -m ${JSON.stringify(msg)}` 交给 shell：引号里的 & / $(...) 能注入任意命令。
+      const steps = req.op === 'commit'
+        ? [['add', '-A'], ['commit', '-m', String(req.message || 'update')]]
+        : req.op === 'push' ? [['push']]
+        : req.op === 'pull' ? [['pull', '--rebase']]
+        : req.op === 'status' ? [['status', '--short', '--branch']]
+        : req.op === 'diff' ? [['diff', '--stat']]
+        : req.op === 'log' ? [['log', '--oneline', '-15']]
+        : null
+      if (!steps) return reply(false, 'op 只支持 status / diff / log / commit / push / pull')
+      let out = ''
+      let code = 0
+      for (const a of steps) {
+        const r = await runArgv(['git', ...a], cwd, 120_000)
+        out += r.out || ''
+        code = r.code
+        if (code !== 0) break
+      }
+      return reply(code === 0, out || '(无输出)', { code })
     }
 
     return reply(false, `不认识的 type：${type}`)
@@ -581,14 +700,18 @@ async function servePanel(port = 8787) {
   const TTL = 10 * 60_000
   let code = ''
   let expires = 0
+  let timer = null
+  const token = randomBytes(16).toString('hex')   // 面板改状态用的本次启动随机令牌
 
   function refresh() {
     if (code && Date.now() < expires) return
     code = newCode()
     expires = Date.now() + TTL
-    publish(`arsnova-pair-${code}`, pairString()).catch(() => {})
-    setTimeout(() => {
-      publish(`arsnova-pair-${code}`, 'arsnova-pair-expired').catch(() => {})
+    const mine = code   // 定时器闭包用这一次的码；以前读可变 code，换码后旧定时器会把新码提前作废
+    publish(`arsnova-pair-${mine}`, pairString()).catch(() => {})
+    if (timer) clearTimeout(timer)
+    timer = setTimeout(() => {
+      publish(`arsnova-pair-${mine}`, 'arsnova-pair-expired').catch(() => {})
     }, TTL)
     log(`配对码 ${code}（10 分钟内有效）`)
   }
@@ -624,26 +747,47 @@ async function servePanel(port = 8787) {
     <div class="row"><span class="hint">中继</span><span class="v">${RELAY.replace(/^https?:\/\//, '')}</span></div>
     <div class="row"><span class="hint">开机自启</span><span class="v">双击 exe 旁的「安装自启.cmd」</span></div>
   </div>
-  <button onclick="fetch('/new').then(()=>location.reload())">换一个配对码</button>
-  <button onclick="fetch('/autostart').then(()=>location.reload())">生成开机自启脚本</button>
+  <button onclick="act('/new')">换一个配对码</button>
+  <button onclick="act('/autostart')">生成开机自启脚本</button>
+  <script>
+    // 改状态只认 POST + 本次启动的随机令牌（别的网页读不到这个页面）
+    function act(p){ fetch(p,{method:'POST',headers:{'X-ArsNova-Token':'${token}'}}).then(()=>location.reload()) }
+  </script>
   <div style="margin-top:40px" class="k">这个网页关掉没关系；关掉那个黑色窗口才会停止服务</div>
 </div>`
 
   let srv = http.createServer(async (req, res) => {
-    if (req.url === '/new') {
-      code = ''
-      refresh()
-      res.writeHead(200)
-      res.end('ok')
-      return
-    }
-    if (req.url.startsWith('/autostart')) {
+    // 本地面板只服务自己：Host 必须是回环地址（防 DNS rebinding —— 攻击者域名重绑定到
+    // 127.0.0.1 时，浏览器送的 Host 仍是攻击者域名）；带 Origin 时也必须是回环。
+    const actualPort = srv && srv.address() ? srv.address().port : port
+    const host = String(req.headers.host || '')
+    const origin = req.headers.origin
+    const self1 = `127.0.0.1:${actualPort}`, self2 = `localhost:${actualPort}`
+    const bad = (host !== self1 && host !== self2)
+      || (origin && origin !== `http://${self1}` && origin !== `http://${self2}`)
+    const plain = { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'text/plain; charset=utf-8' }
+    if (bad) { res.writeHead(403, plain); res.end('forbidden'); return }
+    let path = ''
+    try { path = new URL(req.url, 'http://127.0.0.1').pathname } catch {}
+    if (path === '/new' || path === '/autostart') {
+      // 改状态只认 POST + 本次启动的随机令牌：<img src> 之类的 CSRF 拿不到令牌
+      if (req.method !== 'POST' || req.headers['x-arsnova-token'] !== token) {
+        res.writeHead(403, plain); res.end('forbidden'); return
+      }
+      if (path === '/new') {
+        code = ''
+        refresh()
+        res.writeHead(200, { 'Cache-Control': 'no-store' }); res.end('ok')
+        return
+      }
       const dir = writeAutostartHelpers()
-      res.writeHead(dir ? 200 : 500); res.end(dir || 'fail')
+      res.writeHead(dir ? 200 : 500, { 'Cache-Control': 'no-store', 'Content-Type': 'text/plain; charset=utf-8' })
+      res.end(dir || 'fail')
       return
     }
+    if (req.method !== 'GET' && req.method !== 'HEAD') { res.writeHead(405, plain); res.end('method not allowed'); return }
     refresh()
-    res.writeHead(200, { 'Content-Type': 'text/html; charset=utf-8' })
+    res.writeHead(200, { 'Cache-Control': 'no-store', 'X-Content-Type-Options': 'nosniff', 'Content-Type': 'text/html; charset=utf-8' })
     res.end(renderPage())
   })
   srv = srv.listen(port, '127.0.0.1', () => {

@@ -97,7 +97,8 @@ if ($bad.Count -gt 0) {
 #   8 空格只认"构造器 / 方法声明"的形状，避免把匿名类和语句行误报。
 $dexFacing = @('LlmCfg.java','Kernel.java','DossierDialog.java','SettingsActivity.java',
                'Plugin.java','Skill.java','Prefs.java','Skin.java','Market.java','Mcp.java',
-               'UiPlugins.java','PluginHooks.java','EnvSetup.java','Audit.java','Tools.java')
+               'UiPlugins.java','PluginHooks.java','EnvSetup.java','Audit.java','Tools.java',
+               'Todo.java','Ext.java')
 $bad2 = @()
 $warn2 = @()
 foreach ($f in $dexFacing) {
@@ -210,7 +211,7 @@ $optPkgs = @(
     @{ Name = "PkgSkills";   Dex = "skills" },
     @{ Name = "PkgLoop";     Dex = "loop" },
     @{ Name = "PkgImport";   Dex = "import" },
-    @{ Name = "PkgRelay";   Dex = "relay" },
+    # PkgRelay（relay.dex，电脑协同）已移出默认发行版 → extras/pc-bridge/
     @{ Name = "PkgGuard";   Dex = "guard" },
     @{ Name = "PkgMode";     Dex = "modesel" },
     @{ Name = "PkgPlugins";  Dex = "plugins" },

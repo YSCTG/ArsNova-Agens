@@ -186,6 +186,8 @@ public class MainActivity extends Activity implements Agent.Listener {
     };
 
     private String model;
+    /** Agent 配置签名（model|base_url|effort|mode）：变了就让池里的旧 Agent 作废。 */
+    private String agentCfgSig;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
@@ -194,9 +196,6 @@ public class MainActivity extends Activity implements Agent.Listener {
         // 有些网络/模拟器只有 IPv6 出网会直接连不上；所有 HTTP 都走 Java 栈，这里统一压到 IPv4。
         try { System.setProperty("java.net.preferIPv4Stack", "true"); } catch (Exception ignored) {}
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // 扫二维码进来的 arsnova://pair?... 不在这里处理：
-        // 它要调 relay 包里的 pairNow，而包要到 onCreate 后段（Pkgs.loadDex）才装好，
-        // 早调只有 ClassNotFound。见下面 loadDex 之后的 handlePairLink(getIntent())。
 
         // 自动化/测试入口：am start … --es action update → 启动即检查更新
         try {
@@ -1070,8 +1069,6 @@ Runtime rt = Runtime.getRuntime();
             Pkgs.installAll();
             Pkgs.loadDex(this);
         } catch (Throwable ignored) {}
-        // 深链配对必须排在 loadDex 之后：pairNow 住在 relay.dex 里。
-        try { handlePairLink(getIntent()); } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
             String scr = getIntent() == null ? null : getIntent().getStringExtra("screen");
@@ -2563,7 +2560,8 @@ Runtime rt = Runtime.getRuntime();
         new Thread(new Runnable() {
             @Override public void run() {
                 // 无障碍服务可能比 Agent 晚连上：连上了就重建一份带 ui_* 的清单
-                if (agent != null && !agent.hasA11y() && UiAgentService.isReady()) agent = null;
+                // （只置空 agent 不够：ensureAgent 会从池子里把同一个旧实例拿回来）
+                if (agent != null && !agent.hasA11y() && UiAgentService.isReady()) dropCurrentAgentNow();
                 // Agent 构造会联网发现 MCP 工具，必须在后台线程
                 final Agent a = ensureAgent();
                 // 构造 Agent 可能要几秒（联网发现 MCP、解压工具链）。
@@ -2856,9 +2854,37 @@ Runtime rt = Runtime.getRuntime();
         return null;
     }
 
+    /**
+     * 配置变了（key / 服务商 / 模型 / 接口地址 / root / 推理档 / 无障碍）：把池子里**空闲的**
+     * Agent 作废，下次 ensureAgent 按新配置重建。
+     * 只把字段 agent 置 null 不够 —— ensureAgent 会立刻从 agentPool 把同一个旧实例取回来，
+     * 于是换完 key 还在用旧 key、切完 root/推理档/模型都不生效（审计 H2）。
+     * 正在跑的会话先不动：让它用旧配置跑完这一轮，收尾时它自己会从池里移除。
+     */
+    private void resetAgents() {
+        synchronized (agentPool) {
+            java.util.Iterator<java.util.Map.Entry<String, Agent>> it = agentPool.entrySet().iterator();
+            while (it.hasNext()) {
+                java.util.Map.Entry<String, Agent> e = it.next();
+                if (runningSessions.contains(e.getKey())) continue;
+                it.remove();
+            }
+        }
+        if (session == null || !runningSessions.contains(session.id)) agent = null;
+    }
+
+    /** 当前会话的 Agent 强制作废（即使它登记了 runningSessions —— 发送前要重建带 ui_* 的那种场景）。 */
+    private void dropCurrentAgentNow() {
+        if (session != null) synchronized (agentPool) { agentPool.remove(session.id); }
+        agent = null;
+    }
+
     private Agent ensureAgent() {
         if (agent == null && session != null) agent = agentPool.get(session.id);
         if (agent == null) {
+            // 模型每次新建都读当前配置：设置页/配 key 改了之后不用重启 Activity 就生效
+            String nowModel = LlmCfg.model(MainActivity.this);
+            if (nowModel != null && !nowModel.isEmpty()) model = nowModel;
             agent = new Agent(MainActivity.this,
                     apiKey(),
                     model,
@@ -3172,7 +3198,7 @@ Runtime rt = Runtime.getRuntime();
                         else if (which == 1) { toast("无障碍开关在系统设置里，这里只切 root"); }
                         else { setRoot(true); toast("已尝试启用 root / ADB 通道"); }
                         if (chipTier != null) chipTier.setText(tierLabel() + " ▾");
-                        agent = null;
+                        resetAgents();
                     }
                 };
         final DossierDialog[] tref = new DossierDialog[1];
@@ -3261,7 +3287,7 @@ Runtime rt = Runtime.getRuntime();
                 quickRow(ecard, effortLabelOf(id), null, id.equals(cur), new View.OnClickListener() {
                     @Override public void onClick(View v) {
                         prefs.edit().putString("reasoning_effort", id).apply();
-                        agent = null;
+                        resetAgents();
                         refreshMeta();
                     }
                 }, closer);
@@ -3280,6 +3306,18 @@ Runtime rt = Runtime.getRuntime();
     }
 
     private void refreshMeta() {
+        // 设置页里改了模型 / 服务商 / 接口地址 / 推理档 / 模式后回来：池里的旧 Agent 作废
+        try {
+            String sig = prefs.getString("model", "") + "|" + prefs.getString("base_url", "")
+                    + "|" + prefs.getString("reasoning_effort", "") + "|" + prefs.getString("mode", "");
+            if (agentCfgSig == null) agentCfgSig = sig;
+            else if (!agentCfgSig.equals(sig)) {
+                agentCfgSig = sig;
+                mode = Mode.byId(prefs.getString("mode", "cordis"));
+                model = LlmCfg.model(this);
+                resetAgents();
+            }
+        } catch (Throwable ignored) {}
         boolean a11y = UiAgentService.isReady();
         // 顶栏位置窄，只留最要紧的两段：模型短名 + 推理等级（点开是完整设置）
         // 胶囊只显示推理档：模型跟 key+URL 绑定，不需要在这里露出来
@@ -5016,6 +5054,7 @@ Runtime rt = Runtime.getRuntime();
                 if ("custom".equals(p.id)) {
                     prefs.edit().putString("base_url", etBase.getText().toString().trim()).apply();
                 }
+                resetAgents();   // 换了 key / 服务商：池里的旧 Agent 必须作废
                 refreshMeta();
                 toast("已保存：" + p.label + " · " + LlmCfg.model(MainActivity.this));
             }
@@ -5543,7 +5582,6 @@ Runtime rt = Runtime.getRuntime();
     protected void onNewIntent(android.content.Intent intent) {
         super.onNewIntent(intent);
         setIntent(intent);
-        try { handlePairLink(intent); } catch (Throwable ignored) {}
         String p = acceptExternalPrompt(intent);
         if (p != null && !p.trim().isEmpty()) {
             input.setText(p.trim());
@@ -5576,42 +5614,6 @@ Runtime rt = Runtime.getRuntime();
                 "/sdcard/Download/pdftest.log", true)) {
             fo.write((line + "\n").getBytes("UTF-8"));
         } catch (Throwable ignored) {}
-    }
-
-    /**
-     * 扫二维码进来的配对链接：arsnova://pair?relay=…&ch=…&key=…&name=…
-     * 走这条路径时用户什么都不用输。
-     */
-    private void handlePairLink(android.content.Intent it) {
-        if (it == null || it.getData() == null) return;
-        android.net.Uri u = it.getData();
-        if (!"arsnova".equals(u.getScheme()) || !"pair".equals(u.getHost())) return;
-        // 二维码里放的是短链：arsnova://pair?relay=…&code=XXXXXXXX（避免 base64 里的 + 被当空格）
-        final String code = u.getQueryParameter("code");
-        final String relay = u.getQueryParameter("relay");
-        final String pair = (code != null && !code.trim().isEmpty()) ? code.trim() : u.toString();
-        toast("正在配对电脑…");
-        new Thread(new Runnable() {
-            @Override public void run() {
-                // 不能 Class.forName：PkgRelay 在 assets/pkgdex/relay.dex 里，由子 DexClassLoader
-                // 装载，宿主的加载器看不见它 —— 原来那版深链只弹
-                // "配对失败：com.arsnova.agens.PkgRelay"，配对从来没成功过。
-                // PkgDex.call 按类名回调已装载的包静态方法；包没装载返回 null。
-                Object r;
-                try {
-                    r = PkgDex.call("com.arsnova.agens.PkgRelay", "pairNow",
-                            MainActivity.this, pair, relay);
-                } catch (Throwable t) {
-                    r = "配对失败：" + t.getMessage();
-                }
-                final String out = (r == null)
-                        ? "配对失败：电脑协同包没装载（设置 → 电脑协同 里确认它是开着的）"
-                        : String.valueOf(r);
-                runOnUiThread(new Runnable() {
-                    @Override public void run() { toast(out); }
-                });
-            }
-        }).start();
     }
 
     protected void onResume() {

@@ -67,7 +67,8 @@ public final class Ext {
         public final JSONObject data;      // 原始声明（action 等）
         public final Action action;        // 代码来源的动作（声明式来源为 null）
 
-        Contribution(String id, String pluginId, String point,
+        // public：dev.dex 里的 Tests 会 new Ext.Contribution(...)
+        public Contribution(String id, String pluginId, String point,
                      String label, String subtitle, JSONObject data, Action action) {
             this.id = id;
             this.pluginId = pluginId;

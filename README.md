@@ -208,10 +208,10 @@ android/src/com/arsnova/agens/
 The host is a shell. Behaviour lives in packages.
 
 ```
-android/src/com/arsnova/agens/Pkg*.java   26 packages, each its own dex
+android/src/com/arsnova/agens/Pkg*.java   28 packages, each its own dex
   PkgShell   shell + background jobs      PkgWeb     search, fetch, render
   PkgFs      read/write/glob/grep         PkgOffice  docx/xlsx/pptx/pdf
-  PkgAgent   sub-agents                   PkgRelay   phone ↔ PC bridge
+  PkgAgent   sub-agents                   PkgGuard   policy modes
   ...
 ```
 
@@ -277,13 +277,11 @@ asked, not what is enforced.
 Background jobs go through the same gate as foreground commands: `job_start` used to skip
 the dangerous-command check, and that hole is closed.
 
-### The PC bridge
+### PC bridge (moved out of the default build)
 
-`pc-bridge/arsnova-node.mjs` is a single file your computer runs. It connects **outbound**
-to a public relay, so neither side needs a public IP, a VPN, or a port forward. The phone
-talks to it through the same relay, end-to-end encrypted (AES-256-GCM, key exchanged in the
-pairing string). Tools: `pc_ping`, `pc_run` (shell or any agent), `pc_task`, `pc_files`,
-`pc_handoff`, `pc_git`, `pc_setup`.
+The optional phone ↔ PC bridge (`relay` package + `pc-bridge/`) was moved out of the default
+distribution on 2026-12-18 — the main line is the phone-only native runtime. Sources, protocol
+docs and self-test live in [`extras/pc-bridge/`](extras/pc-bridge/README.md).
 
 ### Known limitations
 
@@ -460,10 +458,10 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 宿主只是一层壳。行为住在包里。
 
 ```
-android/src/com/arsnova/agens/Pkg*.java   26 个包，各自一个 dex
+android/src/com/arsnova/agens/Pkg*.java   28 个包，各自一个 dex
   PkgShell   终端与后台任务      PkgWeb     搜索、抓取、渲染
   PkgFs      读写、glob、grep     PkgOffice  文档四件套
-  PkgAgent   子智能体             PkgRelay   手机 ↔ 电脑协同
+  PkgAgent   子智能体             PkgGuard   权限模式
 ```
 
 每个包编成独立 dex、用自己的 `DexClassLoader` 加载，宿主只通过桥和它们说话。包自己声明
@@ -519,14 +517,10 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 
 后台任务和前台命令走同一套闸门：`job_start` 以前绕过了危险命令检查，这个洞已经堵上。
 
-### 电脑协同
+### 电脑协同（已移出默认发行版）
 
-`pc-bridge/arsnova-node.mjs` 是电脑上跑的单文件。它**主动出站**连一个公共中继，所以两边都
-不需要公网 IP、不需要 VPN、不需要端口映射。手机经同一个中继和它说话，端到端加密
-（AES-256-GCM，密钥在配对串里传递）。
-
-工具：`pc_ping`、`pc_run`（跑命令，或指挥电脑上的任意 Agent）、`pc_task`（长任务回头取结果）、
-`pc_files`、`pc_handoff`（HANDOFF.md 任务接力）、`pc_git`、`pc_setup`。
+可选的手机 ↔ 电脑协同（`relay` 能力包 + `pc-bridge/`）已于 2026-12-18 移出默认发行版——
+主线收窄为"只有手机"的原生运行时。源码、协议文档与自检在 [`extras/pc-bridge/`](extras/pc-bridge/README.md)。
 
 ### 已知限制
 

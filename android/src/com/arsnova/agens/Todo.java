@@ -27,7 +27,8 @@ public final class Todo {
         public String text;
         public String status;   // pending | doing | done
 
-        Item(String text, String status) {
+        // public：PkgCore 的 todo 工具在 core.dex 里，跨加载器调用包私有构造器会 IllegalAccessError
+        public Item(String text, String status) {
             this.text = text;
             this.status = status;
         }

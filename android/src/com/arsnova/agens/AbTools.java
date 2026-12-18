@@ -129,6 +129,7 @@ public final class AbTools {
             while (en.hasMoreElements()) {
                 java.util.zip.ZipEntry e = en.nextElement();
                 if (e.isDirectory()) continue;
+                if (!Zipx.safe(dir, e.getName())) continue;   // Zip Slip：条目名带 ../ 或绝对路径的丢弃
                 File f = new File(dir, e.getName());
                 File parent = f.getParentFile();
                 if (parent != null && !parent.isDirectory()) parent.mkdirs();
@@ -190,6 +191,7 @@ public final class AbTools {
         while (en.hasMoreElements()) {
             java.util.zip.ZipEntry e = en.nextElement();
             if (e.isDirectory()) continue;
+            if (!Zipx.safe(dir, e.getName())) continue;   // Zip Slip：条目名带 ../ 或绝对路径的丢弃
             File f = new File(dir, e.getName());
             File parent = f.getParentFile();
             if (parent != null && !parent.isDirectory()) parent.mkdirs();

@@ -1282,7 +1282,8 @@ public class SettingsActivity extends Activity {
     }
 
     // —— 给包用的小入口（PkgEnv 之类的 section 需要） ——
-    void helpA11y() { a11yHelp(); }
+    // 必须 public：env.dex / plugins.dex 里的设置节会跨加载器调用
+    public void helpA11y() { a11yHelp(); }
     // —— 给 PkgPlugins 用的入口（搬设置页插件节时要用） ——
     public int reloadPluginsPub() { return Plugin.reload(SettingsActivity.this); }
     public void openPluginConfigPub(org.json.JSONObject np) { openPluginConfig(np); }
@@ -1421,7 +1422,7 @@ public class SettingsActivity extends Activity {
     public void toastPub(String s) { toast(s); }
     public void showDiagPub() { showDiag(); }
     public void adbDialogPub() { adbDialog(); }
-    void rebuildUi() { recreate(); }
+    public void rebuildUi() { recreate(); }   // 包里的设置节跨加载器调用，必须 public
 
     /** 按契约把一个包小节渲染出来（宿主只做这一件事）。 */
     private void renderPkgSection(final Kernel.SettingsSection sec) {

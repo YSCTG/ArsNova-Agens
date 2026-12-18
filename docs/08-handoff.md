@@ -10,7 +10,7 @@
 
 **跑在 Android 手机上的 Agent 运行时**：真终端、真文件、真界面操作、可插拔的能力包、外加一台可选的远程电脑。
 
-不是聊天套壳。对话是控制台，真正干活的是 108 个工具调用。
+不是聊天套壳。对话是控制台，真正干活的是 101 个工具调用。
 
 ---
 
@@ -23,7 +23,7 @@
 | 层 | 职责 | 体量 |
 |---|---|---|
 | 宿主 | 窗口、Agent 循环、策略闸门、包加载器、运行时（Python/Node/Shell/WebOffice） | 32,240 行 / 120 个类 |
-| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 14,182 行 / 35 个类 / 29 个 dex |
+| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 约 13.5k 行 / 34 个类 / 28 个 dex |
 
 宿主里**没有任何工具定义**。`kernel, policy, loop, loader, bridges` 故意留在宿主 —— 如果循环本身是可替换的包，一个包就能关掉闸门、改审计、自己调度自己，那就没有可信的执行者了。
 
@@ -47,7 +47,7 @@
 
 ```
 ├─ classes.dex / classes2.dex        宿主
-├─ assets/pkgdex/<name>.dex          29 个能力包
+├─ assets/pkgdex/<name>.dex          28 个能力包
 └─ lib/arm64-v8a/*.so                17 个原生库（Python / LibreOffice / NSS / Node 相关）
 ```
 
@@ -77,7 +77,7 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 | `OfficeBridge` | `office` | 文档引擎（4,170 行在包里） |
 | `SelfCheckBridge` | `dev` | 端上自检（1,892 行） |
 | `SetupBridge` | `llm` | 首启配 key 那一屏 |
-| `RemoteCtxBridge` | `relay` | 远程上下文 |
+| `RemoteCtxBridge` | 宿主（托管包 IPC） | 远程上下文（goal/schedule 跑在 `:plugin` 进程） |
 | `ChatUi` / `Skin.ui` | `chat` / `appearance` | 界面渲染 |
 
 **门面技巧**：`Office.java` 只有 15 行，保留原静态签名、内部转发给桥。
@@ -107,7 +107,7 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 
 ## 六、工具与能力模型
 
-**108 个工具 / 23 个能力 / 3 个档位。**
+**101 个工具 / 23 个能力 / 3 个档位。**（2026-12-18 起 `relay` 的 7 个工具移出默认发行版）
 
 | 档位 | 含义 |
 |---|---|
@@ -118,12 +118,12 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 按能力分组的工具数：
 
 ```
-fs.read 22 · agent.spawn 21 · fs.write 17 · net.fetch 17 · shell 9
+fs.read 22 · agent.spawn 21 · fs.write 17 · net.fetch 10 · shell 9
 ui.inspect 4 · code.install 4 · ui.act 4 · app.launch 3 · mcp.call 2
 app.list · notify · net.listen · screen.capture · agent.render（各 1）
 ```
 
-各包工具数：`agent 13`、`shell 10`、`team 10`、`app 9`、`fs 9`、`web 8`、`relay 7`、
+各包工具数：`agent 13`、`shell 10`、`team 10`、`app 9`、`fs 9`、`web 8`、
 `media 6`、`ui 5`、`dev 5`、`import 5`、`author 4`、`core 3`、`goal 3`、`schedule 3`、`lab 2`。
 
 **不变量**：工具声明的能力必须已在 `Policy` 表里注册。
@@ -174,72 +174,17 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 
 ---
 
-## 八、电脑协同协议
+## 八、电脑协同（已移出默认发行版）
 
-### 拓扑
+2026-12-18 起，`relay` 能力包（`PkgRelay.java`）、电脑端 `pc-bridge/` 与协议文档
+整体移到仓库的 [`extras/pc-bridge/`](../extras/pc-bridge/README.md)，不再打进 APK：
 
-```
-手机 ──出站──▶ 中继(ntfy.sh) ◀──出站── 电脑 ArsNovaBridge.exe
-      密文                        密文
-```
+- `Pkgs.dexPkgs` 与 `build-apk.ps1` 的 `$optPkgs` 已去掉 relay
+- `AndroidManifest.xml` 的 `arsnova://pair` 深链 intent-filter 已删
+- `MainActivity.handlePairLink` 已删
 
-两端都只做出站连接，不需要公网 IP、端口映射、VPN。中继只看到频道名与密文。
-
-### 配对
-
-电脑面板显示 **8 位码 + 二维码**，二维码内容是短链：
-
-```
-arsnova://pair?relay=https%3A%2F%2Fntfy.sh&code=XXXXXXXX
-```
-
-**为什么只放码不放整条配对串**：整串里 base64 的 `+` 在 query 里会被解成空格，密钥直接坏掉
-（实测：`am start -d` 传进去后电脑收不到 ping）。
-
-配对码经中继主题 `arsnova-pair-<code>` 传递，**10 分钟 TTL**，页面每次打开重新检查过期。
-
-### 线格式
-
-```
-base64( iv(12) ‖ tag(16) ‖ ciphertext )
-```
-
-AES-256-GCM，AAD = 频道名，明文是 JSON。
-
-> Java 的 GCM `doFinal` 返回「密文‖tag」；直接拼成 `iv‖密文‖tag` 对面解不开。
-> 必须重排成 `iv‖tag‖密文`。
-
-### 长任务语义
-
-```
-pc_run(wait=0) ──▶ 电脑立刻回 taskId，转后台跑
-pc_task(id)    ──▶ 状态 + 输出
-```
-
-中继单条消息约 4KB，而一次 Agent 任务可能跑二十分钟 —— 同步等待会把"跑得久"变成"超时失败"。
-派单后手机侧挂一个守护线程每 20 秒问一次，跑完发系统通知（最多看一小时）。
-
-### 可靠性处理
-
-- 订阅用 SSE 长连接（早先 400ms 轮询会被 429 限流）
-- 按消息 id 去重（长轮询窗口重叠会重复执行同一条命令）
-- 发送 5 次指数退避重试
-- `dns.setDefaultResultOrder('ipv4first')` —— 某些网络解析出 IPv6 但走不通，
-  Node 会整体超时，而 curl/PowerShell 一切正常
-
-### 电脑端
-
-单文件 89.7 MB（`Node SEA` + esbuild 打包），**不需要装 Node**。双击 → 浏览器弹面板。
-
-Agent 表驱动，通配符自动发现装在版本号目录里的可执行文件：
-
-| id | 找什么 | 起法 |
-|---|---|---|
-| `claude` | `Claude-3p\claude-code\**\claude.exe` | `-p "<prompt>"` |
-| `codex` | `OpenAI\Codex\bin\**\codex.exe` | `exec "<prompt>"` |
-| `dsh` / `gemini` / `aider` | PATH | 各自非交互参数 |
-
-判据只有一条：**能不能用一条命令、不进入交互界面跑完一件事**。
+背景：主线收窄为"手机本机的原生 Agent 运行时"；且总检查里协同占了 1 个 Critical
+（配对串含密钥明文经公共 ntfy 主题）+ 3 个 High。恢复方法见 `extras/pc-bridge/README.md`。
 
 ---
 
@@ -306,9 +251,9 @@ App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
 | 包内 | 14,182 行 / 35 个类 |
 | 宿主 | 32,240 行 / 120 个类 |
 | 最大文件 | `MainActivity` 5,615 / `Agent` 2,112 / `OfficeImpl` 1,610 / `SettingsActivity` 1,553 |
-| 工具 | 108 |
+| 工具 | 101 |
 | 能力 | 23 |
-| 包 dex | 29 |
+| 包 dex | 28 |
 | APK | 189.7 MB，17 个 `.so`，ABI 仅 `arm64-v8a` |
 | 版本 | versionName `101.99` / versionCode `385` |
 | 构建 | 5–8 分钟 |
@@ -374,10 +319,8 @@ App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
 | `PkgImport.java` | 1,231 | 生态兼容（Cordis/npm/`.anp`） |
 | `PkgChat.java` | 910 | 对话渲染（chat.dex） |
 | `Tests.java` / `SelfCheck.java` | 906 / 859 | 端上自检（dev.dex） |
-| `pc-bridge/arsnova-node.mjs` | — | 电脑端（面板、中继、Agent 表、任务队列） |
-| `pc-bridge/selftest.mjs` | — | 配对链自检，不需要手机 |
 
-包内实现分布在 29 个 `Pkg*.java` 与 `Extra` 里声明的引擎类中。
+包内实现分布在 28 个在用的 `Pkg*.java`（`PkgRelay` 已移到 `extras/pc-bridge/`）与 `Extra` 里声明的引擎类中。
 
 ---
 

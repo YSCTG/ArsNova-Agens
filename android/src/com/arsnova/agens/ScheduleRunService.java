@@ -48,6 +48,18 @@ public class ScheduleRunService extends Service {
         String key = Secret.get(p);
         if (key == null || key.isEmpty()) { finish("没有 API key，跳过", task.name); return; }
 
+        // 冷启动（进程被系统回收后由闹钟拉起）：Kernel 还没 attach、29 个 dex 能力包一个都没装，
+        // 这时 new Agent 只会有 0 个工具，store 也是 null（会话不落盘）。
+        // 热进程里 Kernel.app() 非空，跳过这次初始化，避免重复 DexClassLoader 装载。
+        if (Kernel.app() == null) {
+            try {
+                Pkgs.installAll();
+                Pkgs.loadDex(getApplicationContext());
+            } catch (Throwable t) {
+                android.util.Log.e("ARN", "定时任务运行时初始化失败：" + t);
+            }
+        }
+
         String model = p.getString("model", "deepseek-flash");
         String baseUrl = p.getString("base_url", "https://api.deepseek.com");
         Mode mode = Mode.byId(p.getString("mode", "cordis"));

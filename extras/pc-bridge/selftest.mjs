@@ -11,7 +11,22 @@
  * 退出码 0 = 全过。
  */
 import { spawn } from 'node:child_process'
+import http from 'node:http'
 import { setTimeout as sleep } from 'node:timers/promises'
+
+/** 用 node:http 发一个能自定义 Host 头的 GET（测 DNS rebinding 防护用）。 */
+function rawGet(path, headers) {
+  return new Promise((resolve, reject) => {
+    const u = new URL(BASE)
+    const r = http.request({ hostname: u.hostname, port: u.port, path, method: 'GET', headers }, (res) => {
+      let b = ''
+      res.on('data', (d) => { b += d })
+      res.on('end', () => resolve({ status: res.statusCode, body: b }))
+    })
+    r.on('error', reject)
+    r.end()
+  })
+}
 
 // 端口交给系统分配（0），从面板日志里读实际端口 —— 固定端口会撞上残留进程
 let BASE = ''
@@ -99,16 +114,27 @@ async function main() {
       else bad('握手成功', JSON.stringify(r).slice(0, 120))
     }
 
-    // 5) 换码：/new 之后应该是一个不同的码
-    await fetch(BASE + '/new')
+    // 4.5) 面板防护：伪造 Host（DNS rebinding）与无令牌 GET /new 都应被拒
+    const tm = page.match(/X-ArsNova-Token':'([0-9a-f]+)'/)
+    if (!tm) throw new Error('页面上没有操作令牌')
+    const T = tm[1]
+    const evil = await rawGet('/', { Host: 'evil.example' })
+    if (evil.status === 403) ok('伪造 Host 被拒（防 DNS rebinding）')
+    else bad('伪造 Host 被拒', 'HTTP ' + evil.status)
+    const noAuth = await fetch(BASE + '/new')
+    if (noAuth.status === 403) ok('GET /new 无令牌被拒（防 CSRF）')
+    else bad('GET /new 无令牌被拒', 'HTTP ' + noAuth.status)
+
+    // 5) 换码：POST /new（带令牌）之后应该是一个不同的码
+    await fetch(BASE + '/new', { method: 'POST', headers: { 'X-ArsNova-Token': T } })
     const page2 = await (await fetch(BASE + '/')).text()
     const m2 = page2.match(/id="code">([A-Z0-9]{8})</)
     if (!m2) bad('能换一个配对码', '/new 之后没有码')
     else if (m2[1] === code) bad('能换一个配对码', '换完还是原来的码')
     else ok('能换一个配对码', `${code} → ${m2[1]}`)
 
-    // 6) 自启脚本能生成
-    const ar = await fetch(BASE + '/autostart')
+    // 6) 自启脚本能生成（POST + 令牌）
+    const ar = await fetch(BASE + '/autostart', { method: 'POST', headers: { 'X-ArsNova-Token': T } })
     if (ar.ok) ok('能生成开机自启脚本')
     else bad('能生成开机自启脚本', 'HTTP ' + ar.status)
 

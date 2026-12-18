@@ -91,7 +91,7 @@ public final class Pkgs {
                 {"appearance", "PkgAppearance"},
                 {"chat", "PkgChat"}, {"llm", "PkgLlm"},
                 {"import", "PkgImport"},
-                {"relay", "PkgRelay"},
+                // relay（电脑协同）2026-12-18 移出默认发行版：源码/文档在 extras/pc-bridge/
                 {"guard", "PkgGuard"}
         };
         for (Object[] it : dexPkgs) {

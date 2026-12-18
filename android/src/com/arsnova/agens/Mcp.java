@@ -38,7 +38,8 @@ public final class Mcp {
 
         public boolean isStdio() { return command != null && !command.trim().isEmpty(); }
 
-        Server(String name, String url, boolean enabled) {
+        // public：dev.dex 里的 SelfCheck 会 new Mcp.Server(...)
+        public Server(String name, String url, boolean enabled) {
             this.name = name; this.url = url; this.enabled = enabled;
         }
     }

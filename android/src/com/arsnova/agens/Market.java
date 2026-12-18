@@ -141,17 +141,42 @@ public final class Market {
         return new File(pluginDir(c), id + ".json").isFile();
     }
 
-    /** 插件声明的 MCP 脚本落盘路径。 */
+    /**
+     * 清单里的 id / 脚本文件名能不能安全地拼进路径：
+     * 只允许 [A-Za-z0-9._-]，不许以 '.' 开头或结尾（因此 "." / ".." 一律不行），不许路径分隔符。
+     */
+    public static boolean safeName(String s) {
+        if (s == null) return false;
+        String t = s.trim();
+        if (t.isEmpty() || t.length() > 64) return false;
+        if (t.startsWith(".") || t.endsWith(".")) return false;
+        for (int i = 0; i < t.length(); i++) {
+            char ch = t.charAt(i);
+            boolean ok = (ch >= 'a' && ch <= 'z') || (ch >= 'A' && ch <= 'Z')
+                    || (ch >= '0' && ch <= '9') || ch == '_' || ch == '-' || ch == '.';
+            if (!ok) return false;
+        }
+        return true;
+    }
+
+    /** 插件声明的 MCP 脚本落盘路径；id/file 不合法或落点越界时返回 null。 */
     public static java.io.File mcpScript(Context c, String pluginId, String file) {
+        if (!safeName(pluginId)) return null;
+        String fn = (file == null || file.trim().isEmpty()) ? "server.py" : file.trim();
+        if (!safeName(fn)) return null;
         java.io.File dir = new java.io.File(new java.io.File(c.getFilesDir(), "plugins"), "mcp_" + pluginId);
         if (!dir.isDirectory()) dir.mkdirs();
-        return new java.io.File(dir, file == null || file.isEmpty() ? "server.py" : file);
+        java.io.File out = new java.io.File(dir, fn);
+        try {
+            if (!out.getCanonicalPath().startsWith(dir.getCanonicalPath() + java.io.File.separator)) return null;
+        } catch (Throwable t) { return null; }
+        return out;
     }
 
     public static void install(Context c, JSONObject plugin) {
         try {
             String id = plugin.optString("id", "");
-            if (id.isEmpty()) return;
+            if (!safeName(id)) return;   // id 直接拼进文件路径：拒绝 ../ 与分隔符
             // 插件若声明了 MCP 服务，把它的脚本落盘，并把真实路径写进清单，
             // 这样运行期（Mcp.all）只认一条绝对路径，不用再猜。
             // 钩子脚本落盘（与导入路径保持一致）
@@ -163,6 +188,7 @@ public final class Market {
                     org.json.JSONObject h = hooks.optJSONObject(hi);
                     if (h == null || h.optString("code", "").isEmpty()) continue;
                     java.io.File hf = mcpScript(c, id + "_hook" + hi, h.optString("file", "hook" + hi + ".py"));
+                    if (hf == null) continue;
                     java.io.FileOutputStream ho = new java.io.FileOutputStream(hf);
                     ho.write(h.optString("code", "").getBytes("UTF-8"));
                     ho.close();
@@ -175,6 +201,7 @@ public final class Market {
                 org.json.JSONObject mcp = cap == null ? plugin.optJSONObject("mcp") : cap.optJSONObject("mcp");
                 if (mcp != null && mcp.optString("code", "").length() > 0) {
                     java.io.File f = mcpScript(c, id, mcp.optString("file", "server.py"));
+                    if (f == null) throw new IllegalArgumentException("非法脚本文件名");
                     java.io.FileOutputStream mo = new java.io.FileOutputStream(f);
                     mo.write(mcp.optString("code", "").getBytes("UTF-8"));
                     mo.close();

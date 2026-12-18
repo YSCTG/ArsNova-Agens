@@ -185,6 +185,11 @@ public final class DesktopImport {
                 String name = m.optString("name", "plugin");
                 m.put("id", "imp_" + name.replaceAll("[^A-Za-z0-9]+", "_").toLowerCase());
             }
+            if (!Market.safeName(m.optString("id", ""))) {
+                // 清单里的 id 可能是脏值/恶意值（含 ../ 或分隔符）：重写成安全的导入 id
+                String name = m.optString("name", "plugin");
+                m.put("id", "imp_" + name.replaceAll("[^A-Za-z0-9]+", "_").toLowerCase());
+            }
             if (m.optJSONArray("tools") == null) m.put("tools", new JSONArray());
             if (m.optJSONArray("skills") == null) m.put("skills", new JSONArray());
             if (m.optString("source").isEmpty()) m.put("source", src);
@@ -208,6 +213,7 @@ public final class DesktopImport {
     public static void install(Context c, JSONObject manifest) {
         try {
             String id0 = manifest.optString("id", "");
+            if (!Market.safeName(id0)) return;   // id 要拼进文件路径：拒绝 ../ 与分隔符
             // 插件声明了 MCP 服务：把脚本落盘，并把绝对路径写回清单（运行期只认路径）
             // 钩子脚本同样落盘
             try {
@@ -219,6 +225,7 @@ public final class DesktopImport {
                     if (h == null || h.optString("code", "").isEmpty()) continue;
                     String fn = h.optString("file", "hook" + hi + ".py");
                     java.io.File hf = Market.mcpScript(c, id0 + "_hook" + hi, fn);
+                    if (hf == null) continue;   // 非法文件名：不落盘
                     java.io.FileOutputStream ho = new java.io.FileOutputStream(hf);
                     ho.write(h.optString("code", "").getBytes("UTF-8"));
                     ho.close();
@@ -232,6 +239,7 @@ public final class DesktopImport {
                         : cap.optJSONObject("mcp");
                 if (mcp != null && mcp.optString("code", "").length() > 0 && !id0.isEmpty()) {
                     java.io.File f = Market.mcpScript(c, id0, mcp.optString("file", "server.py"));
+                    if (f == null) throw new IllegalArgumentException("非法脚本文件名");
                     java.io.FileOutputStream mo = new java.io.FileOutputStream(f);
                     mo.write(mcp.optString("code", "").getBytes("UTF-8"));
                     mo.close();
@@ -240,7 +248,7 @@ public final class DesktopImport {
             } catch (Throwable ignored) {}
 
             String id = manifest.optString("id", "");
-            if (id.isEmpty()) return;
+            if (!Market.safeName(id)) return;
             File dir = new File(c.getFilesDir(), "plugins");
             if (!dir.isDirectory()) dir.mkdirs();
             // 导入路径也要算指纹，否则状态面板里看不到"装的是哪一份"

@@ -522,8 +522,12 @@ public final class PkgImport {
     public static void unzip(File zip, File out) throws Exception {
         ZipFile zf = new ZipFile(zip);
         java.util.Enumeration<? extends ZipEntry> en = zf.entries();
+        long total = 0;
+        final long cap = 512L * 1024 * 1024;   // 解压上限：防压缩炸弹把手机撑爆
         while (en.hasMoreElements()) {
             ZipEntry e = en.nextElement();
+            // 导入的 zip 不可信：条目名带 ../ 或绝对路径（Zip Slip）一律丢弃
+            if (!Zipx.safe(out, e.getName())) continue;
             File dst = new File(out, e.getName());
             if (e.isDirectory()) { //noinspection ResultOfMethodCallIgnored
                 dst.mkdirs();
@@ -535,7 +539,14 @@ public final class PkgImport {
             FileOutputStream fo = new FileOutputStream(dst);
             byte[] b = new byte[8192];
             int n;
-            while ((n = in.read(b)) > 0) fo.write(b, 0, n);
+            while ((n = in.read(b)) > 0) {
+                total += n;
+                if (total > cap) {
+                    fo.close(); in.close(); zf.close();
+                    throw new java.io.IOException("压缩包解压后超过 512MB，已中止");
+                }
+                fo.write(b, 0, n);
+            }
             fo.close();
             in.close();
         }
@@ -559,6 +570,31 @@ public final class PkgImport {
         File d = new File(c.getFilesDir(), "dsh");
         if (!d.isDirectory() && !d.mkdirs()) return d;
         return d;
+    }
+
+    /** 插件 id 能不能安全地当目录名用：拒绝 . / ..、路径分隔符、盘符、控制字符。 */
+    public static boolean safeId(String id) {
+        if (id == null) return false;
+        String s = id.trim();
+        if (s.isEmpty() || s.length() > 64) return false;
+        if (s.equals(".") || s.equals("..")) return false;
+        if (s.charAt(0) == '.' || s.charAt(s.length() - 1) == '.') return false;
+        for (int i = 0; i < s.length(); i++) {
+            char ch = s.charAt(i);
+            if (ch < 32 || ch == '/' || ch == '\\' || ch == ':') return false;
+        }
+        return true;
+    }
+
+    /** child 是否真的落在 parent 目录之内（规范化后比较）。 */
+    static boolean inside(File parent, File child) {
+        try {
+            String p = parent.getCanonicalPath();
+            String k = child.getCanonicalPath();
+            return k.startsWith(p + File.separator);
+        } catch (Throwable t) {
+            return false;
+        }
     }
 
     static File[] dshInstalledDirs(Context c) {
@@ -658,7 +694,11 @@ public final class PkgImport {
             if (!src.exists()) return "错误：找不到 " + src.getAbsolutePath();
             // 复制到临时目录再跑：真实插件要往它旁边补 node_modules，
             // 不能往用户自己的目录里塞东西
-            File tmp = new File(ctx.app().getFilesDir(), "probe/" + slug(src.getName()));
+            String ps = slug(src.getName());
+            if (!safeId(ps)) return "错误：插件目录名不能当 id 用：" + src.getName();
+            File probeRoot = new File(ctx.app().getFilesDir(), "probe");
+            File tmp = new File(probeRoot, ps);
+            if (!inside(probeRoot, tmp)) return "错误：非法插件目录名：" + src.getName();
             try {
                 wipe(tmp);
                 copyTree(src, tmp);
@@ -675,6 +715,7 @@ public final class PkgImport {
 
     /** 读 manifest 里登记的 postinstall 命令（没有就空串）。 */
     static String dshPostinstallOf(Context c, String id) {
+        if (!safeId(id)) return "";
         try {
             JSONObject m = new JSONObject(read(new File(dshHome(c), id + "/dsh.json")));
             return m.optString("postinstall", "");
@@ -690,6 +731,7 @@ public final class PkgImport {
      * 插件的 node_modules/.bin，cwd 设成插件目录。输出写回 manifest。
      */
     static String dshRunPostinstall(Context c, String id) {
+        if (!safeId(id)) return "错误：非法插件 id：" + id;
         File home = dshHome(c);
         File manifest = new File(home, id + "/dsh.json");
         File plugin = new File(home, id + "/plugin");
@@ -726,7 +768,12 @@ public final class PkgImport {
 
     /** 卸一个已装的 Cordis 插件（工具与设置页共用）。 */
     public static String dshRemove(Context c, String id) {
-        File dir = new File(dshHome(c), id);
+        // id 直接拼进目录、随后递归删除：必须是合法的单个目录名，
+        // 否则 id=".." 会把整个 files/ 清空（路径穿越 + 递归删除）。
+        if (!safeId(id)) return "错误：非法插件 id：" + id;
+        File home = dshHome(c);
+        File dir = new File(home, id);
+        if (!inside(home, dir)) return "错误：非法插件 id：" + id;
         if (!dir.isDirectory()) return "错误：没有这个插件：" + id;
         wipe(dir);
         Kernel.unregister("dsh:" + id);
@@ -969,7 +1016,10 @@ public final class PkgImport {
     /** 装一个 Cordis 插件：复制、列工具、登记成包（默认关闭）。 */
     public static String dshInstallPlugin(Context c, File src) {
             String id = slug(src.getName());
+            // slug 允许 '.'，所以路径 ".." 会得到 id=".."，dst 就变成 files/ 并先被 wipe —— 必须拒绝
+            if (!safeId(id)) return "错误：插件目录名不能当 id 用：" + src.getName();
             File dst = new File(dshHome(c), id);
+            if (!inside(dshHome(c), dst)) return "错误：非法插件 id：" + id;
             try {
                 wipe(dst);
                 File plugin = new File(dst, "plugin");

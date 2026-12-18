@@ -8,7 +8,7 @@
 ## 0 · 三十秒判断
 
 这是一个 **Android 原生 Agent 运行时**（不是聊天壳）：真 shell、真文件、真界面操作、
-108 个工具、29 个独立 dex 能力包、可选的一台远程电脑。
+101 个工具、28 个独立 dex 能力包。（电脑协同已移出默认发行版 → `extras/pc-bridge/`）
 
 代码全在一个仓库里，**没有 Gradle**，构建是手搓 PowerShell 链。
 
@@ -54,11 +54,11 @@ adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
 adb -s 3BPUT24426007972 shell "pidof com.arsnova.agens || echo 挂了"
 ```
 
-电脑端（可选，但改协同相关必须跑）：
+电脑协同（2026-12-18 起移出默认发行版，不进 APK；源码/文档在 `extras/pc-bridge/`）：
 
 ```bash
-cd pc-bridge
-node selftest.mjs      # 7 项，不需要手机，必须全绿
+cd extras/pc-bridge
+node selftest.mjs      # 9 项，不需要手机，必须全绿
 ```
 
 ---
@@ -73,14 +73,12 @@ android/src/com/arsnova/agens/   155 个类 / 46,422 行（口径见下）
   ├─ Kernel.java               注册表、工具分发、allowed 闸门
   ├─ Policy.java               24 条能力注册（23 个语义，ui.read/ui.inspect 同义）
   ├─ PkgDex.java               dex 加载 + 内容哈希缓存
-  └─ Pkg*.java         32 个    29 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
+  └─ Pkg*.java         31 个    28 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
 android/AndroidManifest.xml      版本位之一
-assets/pkgdex/*.dex          29 个包（构建产物）
+assets/pkgdex/*.dex          28 个包（构建产物）
 assets/tools.zip             65 MB 终端/Node 工具链（需自行组装）
 build-apk.ps1                构建脚本（dex 拆分表在这里）
-pc-bridge/arsnova-node.mjs   电脑端（28 KB，单文件）
-pc-bridge/selftest.mjs       配对链自检
-pc-bridge/test-client.mjs    模拟手机：node test-client.mjs "<配对串>" ping
+extras/pc-bridge/            电脑协同（已移出默认发行版）：电脑端 + PkgRelay.java + 协议文档
 docs/                        编号 01–08 八篇（03 = packages.md）；另有方案/验证类文档
 ```
 
@@ -181,12 +179,11 @@ p.tools.add(new MyTool());
 `this`→`c` → **宿主字段改方法内局部变量**（漏了会报"找不到符号"）→ 补 import →
 被用到的成员改 `public` → 宿主留一行转发的门面 → bump 版本 → 真机验证。
 
-### 改协议 / 加消息类型
+### 改电脑协同协议（已移出默认发行版）
 
-三处同步：`PkgRelay.java`（手机侧）、`pc-bridge/arsnova-node.mjs`（电脑侧）、
-`pc-bridge/test-client.mjs`（假手机）。线格式 `base64(iv‖tag‖ct)`，AAD = 频道名。
-
-**验收**：`node selftest.mjs` 全绿 + 真机派一次任务。
+`relay` 包 / `arsnova://pair` 深链 / `MainActivity.handlePairLink` 已从默认构建删除（2026-12-18）。
+电脑端源码、`PkgRelay.java` 与协议文档在 `extras/pc-bridge/`
+（自检：`cd extras/pc-bridge && node selftest.mjs`，9 项）。恢复方法见 `extras/pc-bridge/README.md`。
 
 ### 发版（顺序是钉死的）
 
@@ -214,7 +211,7 @@ git add update.json SHA256SUMS; git commit; git push
 | 界面 | 截图（`adb exec-out screencap -p > x.png`）对照旧图 |
 | 工具注册 | `adb logcat -d \| grep -E "工具清单候选\|能力包已关\|未声明的能力名"` |
 | dex 装载 | `adb shell "grep -a 'dex trace' /sdcard/Download/pdftest.log \| tail -30"` |
-| 配对链 | `cd pc-bridge && node selftest.mjs`（7 项） |
+| 电脑协同（extras） | `cd extras/pc-bridge && node selftest.mjs`（9 项） |
 | 发布产物 | `.\tools\release.ps1 -Verify -Download`（把包从 release 下回来重算，和清单比对） |
 
 **报告时把"已验证 / 未验证"分开写**，这是这个项目的习惯。
@@ -233,17 +230,10 @@ git add update.json SHA256SUMS; git commit; git push
 | 大量"找不到符号" | 搬代码时引用了宿主**字段** | 改成方法内局部变量 |
 | "变量可能已分配" | `final` 变量在 try/catch 双赋值 | 用 `final String[] out = new String[1]` |
 | `ClassCastException` 当 Activity 用 | `c` 是 Context 不是 Activity | `((Activity) c).recreate()` |
-| 配对后电脑收不到请求 | 整条配对串里 base64 的 `+` 在 query 变空格 | 二维码用短链 `?code=XXXXXXXX` |
-| 中继 429 | 轮询太快 | 用 SSE 长连接 |
-| Windows `fetch failed` | 解析到 IPv6 但走不通 | `dns.setDefaultResultOrder('ipv4first')` |
-| 同一条命令执行多次 | 长轮询窗口重叠 | 按消息 `id` 去重 |
-| 开机自启 `EPERM` / `拒绝访问` | 受控文件夹访问 / 令牌限制 | 生成 `.cmd` 让用户双击（用户进程有完整权限） |
 | `adb devices` 空，但 Windows 有 ADB Interface | 手机侧 adbd 未应答 / HDB 协议 | 见 §8；不是代码问题 |
 | MTP 复制 190 MB 崩 `0xC0000374` | PowerShell COM 堆损坏 | 让用户资源管理器里拖 |
-| 自检 `EADDRINUSE` | 固定端口撞残留进程 | 已改 `--port 0` + 从日志读实际端口 |
 | 点"检查更新"，下完 190 MB 说**校验失败** | `update.json` 描述的包和 `apk` 地址上的不是同一个（本地构建把哈希换了，地址还指着旧 release） | `.\tools\release.ps1 -Verify` 看是版本还是哈希对不上；别再手改清单，用 `release.ps1 -Tag …` |
 | 同一份源码两次构建 `sha256` 不同、大小相同 | zip 条目带构建时间戳，属正常 | 哈希取"真正上传的那个文件"；`release.ps1` 已按线上 digest 回写 |
-| 扫码深链只弹「配对失败：com.arsnova.agens.PkgRelay」 | 宿主 `Class.forName` 找不到独立 dex 里的包类（子加载器对父不可见） | 走 `PkgDex.call("com.arsnova.agens.PkgRelay","pairNow",…)`；冷启动那次要排在 `Pkgs.loadDex` 之后 |
 
 ---
 
@@ -278,10 +268,10 @@ adb devices -l
 ### 已验证（有证据）
 
 - 构建链出 APK、签名、`install -r` 升级、启动
-- 29 个包装载（日志 `dex trace: 装载成功`）
-- 工具注册与清单（注册 108 个；a11y 未连接时其中 8 个被策略拦下 → 模型可见 100）
-- 设置各节（模式/权限/电脑协同/模型服务/插件/环境）
-- 配对链：出码 → 中继换配对串 → 握手 `pong`（`selftest.mjs` 7/7）
+- 28 个包装载（日志 `dex trace: 装载成功`；2026-12-18 前为 29，含 relay）
+- 工具注册与清单（历史真机数据：注册 108 个；a11y 未连接时可见 100。2026-12-18 移出 relay 的 7 个 → 静态口径 101 / 93，**未真机复验**）
+- 设置各节（模式/权限/模型服务/插件/环境；电脑协同节随 relay 移出）
+- 配对链（已移出默认发行版）：出码 → 中继换配对串 → 握手 `pong`（`extras/pc-bridge/selftest.mjs` 9/9，2026-12-18）
 - 长任务完成通知（`dumpsys notification` 里能查到 title/text）
 - **发布链一致性**（2026-12-12 接手时补）：`update.json` / `SHA256SUMS` 与线上
   `v101.96` 资产的 `size` + `digest` 逐项一致（`tools\release.ps1 -Verify` 通过，
@@ -300,12 +290,7 @@ adb devices -l
 
 ### 未验证（不要当成已完成）
 
-- **手机端扫码深链**：2026-12-12 查出**最后一段是断的**（不是"没点过"）——
-  `MainActivity.handlePairLink` 用宿主 ClassLoader `Class.forName("…PkgRelay")`，
-  而 PkgRelay 在 `relay.dex` 里、由子 DexClassLoader 装载，宿主看不见 → 必抛
-  `ClassNotFoundException` → 只弹"配对失败：com.arsnova.agens.PkgRelay"。
-  已改成 `PkgDex.call(...)`，并把冷启动那次调用挪到 `Pkgs.loadDex` 之后。
-  **只在真机点一次才算验证通过**（命令见 §11）。
+- （历史）手机端扫码深链：随 `relay` 包 / `arsnova://pair` 深链在 2026-12-18 移出默认发行版而删除，不再需要真机验证。
 - 无线调试、模拟器验证：都被环境挡住（见 §8、§10）
 - 2026-12-12 这次的构建**没有装到真机**（`adb devices` 为空，见 §8）——
   只证明了"能出包并签名"，没证明"装上去能跑"
@@ -322,9 +307,9 @@ adb devices -l
 ## 10 · 禁区
 
 1. **不要 `adb uninstall`** —— 会丢用户数据
-2. **不要清 API key / 删 `pc_pair`**，除非用户明确要求
+2. **不要清 API key**，除非用户明确要求
 3. 不要 `git reset --hard` / `git checkout --` / force push / amend / rebase
-4. 改文件前先读（尤其 `MainActivity`、`Agent`、`PkgRelay`）
+4. 改文件前先读（尤其 `MainActivity`、`Agent`、`Kernel`）
 5. 不要往宿主加工具（违反"一切皆插件"）
 6. 模拟器：本机 VBS 开着与 WHPX 冲突，AVD 又只有 x86_64 镜像 —— 别在这上面耗
 7. push 失败时先直接 `git push`，还不行再 `git -c http.proxy=http://127.0.0.1:7890 push`
@@ -345,17 +330,14 @@ adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
 
 # 调试入口
 adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.StartupActivity --ez showkey true
-adb -s 3BPUT24426007972 shell am start -a android.intent.action.VIEW -d 'arsnova://pair?relay=https%3A%2F%2Fntfy.sh&code=XXXXXXXX'
 
 # 日志与现场
 adb -s 3BPUT24426007972 logcat -d | Select-String 'ARN'
 adb -s 3BPUT24426007972 shell screencap -p /sdcard/s.png
 
-# 电脑端
-cd pc-bridge; node arsnova-node.mjs            # 面板（浏览器自动打开）
-cd pc-bridge; node arsnova-node.mjs --print    # 只打印配对串
-cd pc-bridge; node selftest.mjs                # 7 项自检
-cd pc-bridge; node test-client.mjs "<配对串>" ping
+# 电脑端（已移出默认发行版，可选）
+cd extras/pc-bridge; node arsnova-node.mjs     # 面板（浏览器自动打开）
+cd extras/pc-bridge; node selftest.mjs         # 9 项自检
 
 # 发版与发布核对
 .\tools\release.ps1 -Verify                    # 清单 vs 线上 digest（秒级）
@@ -389,7 +371,7 @@ cd pc-bridge; node test-client.mjs "<配对串>" ping
 |---|---|
 | 为什么这样分层、哪些搬不动 | `docs/08-handoff.md` |
 | 能力表与权限模型 | `docs/04-security.md` |
-| 电脑协同协议细节 | `docs/05-pc-bridge.md` |
+| 电脑协同（已移出） | `extras/pc-bridge/README.md` · `extras/pc-bridge/docs/05-pc-bridge.md` |
 | 构建、发布、校验 | `docs/06-build.md` |
 | 搬代码的九步清单 | `docs/07-contributing.md` |
 | 包与工具全表（脚本生成） | `docs/packages.md` |

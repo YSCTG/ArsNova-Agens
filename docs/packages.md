@@ -2,7 +2,7 @@
 
 > 这张表从源码生成（`Pkg*.java` 里的 `Kernel.Pkg` 与 `PkgTool` 声明），不是手写的。
 
-共 **29 个包**、**108 个工具**、**23 个能力**。
+共 **28 个包**、**101 个工具**、**23 个能力**（2026-12-18 起 `relay` / `PkgRelay` 的 7 个工具已移出默认发行版 → `extras/pc-bridge/`）。
 
 
 ## 包
@@ -29,7 +29,6 @@
 | `media` | 图像与视频 | `PkgMedia.dex` | 6 | 0 |
 | `modesel` | 模式与软件源 | `PkgMode.dex` | 0 | 2 |
 | `pluginsui` | 插件管理界面 | `PkgPlugins.dex` | 0 | 1 |
-| `relay` | 电脑协同 | `PkgRelay.dex` | 7 | 0 |
 | `schedule` | 定时任务 | `PkgSchedule.dex` | 3 | 0 |
 | `shell` | 命令行与运行时 | `PkgShell.dex` | 10 | 0 |
 | `skills` | 技能 | `PkgSkills.dex` | 0 | 0 |
@@ -109,13 +108,6 @@
 | `office_restyle` | `fs.write` | PkgOffice |
 | `office_template` | `fs.write` | PkgOffice |
 | `office_write` | `fs.write` | PkgOffice |
-| `pc_files` | `net.fetch` | PkgRelay |
-| `pc_git` | `net.fetch` | PkgRelay |
-| `pc_handoff` | `net.fetch` | PkgRelay |
-| `pc_ping` | `net.fetch` | PkgRelay |
-| `pc_run` | `net.fetch` | PkgRelay |
-| `pc_setup` | `net.fetch` | PkgRelay |
-| `pc_task` | `net.fetch` | PkgRelay |
 | `schedule_add` | `agent.spawn` | PkgSchedule |
 | `schedule_list` | `agent.spawn` | PkgSchedule |
 | `schedule_remove` | `agent.spawn` | PkgSchedule |
