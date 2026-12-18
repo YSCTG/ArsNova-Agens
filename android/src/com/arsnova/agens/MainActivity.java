@@ -194,8 +194,9 @@ public class MainActivity extends Activity implements Agent.Listener {
         // 有些网络/模拟器只有 IPv6 出网会直接连不上；所有 HTTP 都走 Java 栈，这里统一压到 IPv4。
         try { System.setProperty("java.net.preferIPv4Stack", "true"); } catch (Exception ignored) {}
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
-        // 扫二维码进来的：arsnova://pair?...  → 直接配对，不用手输码
-        try { handlePairLink(getIntent()); } catch (Throwable ignored) {}
+        // 扫二维码进来的 arsnova://pair?... 不在这里处理：
+        // 它要调 relay 包里的 pairNow，而包要到 onCreate 后段（Pkgs.loadDex）才装好，
+        // 早调只有 ClassNotFound。见下面 loadDex 之后的 handlePairLink(getIntent())。
 
         // 自动化/测试入口：am start … --es action update → 启动即检查更新
         try {
@@ -1069,6 +1070,8 @@ Runtime rt = Runtime.getRuntime();
             Pkgs.installAll();
             Pkgs.loadDex(this);
         } catch (Throwable ignored) {}
+        // 深链配对必须排在 loadDex 之后：pairNow 住在 relay.dex 里。
+        try { handlePairLink(getIntent()); } catch (Throwable ignored) {}
         // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
         try {
             String scr = getIntent() == null ? null : getIntent().getStringExtra("screen");
@@ -5573,17 +5576,22 @@ Runtime rt = Runtime.getRuntime();
         toast("正在配对电脑…");
         new Thread(new Runnable() {
             @Override public void run() {
-                final String[] out = new String[1];
+                // 不能 Class.forName：PkgRelay 在 assets/pkgdex/relay.dex 里，由子 DexClassLoader
+                // 装载，宿主的加载器看不见它 —— 原来那版深链只弹
+                // "配对失败：com.arsnova.agens.PkgRelay"，配对从来没成功过。
+                // PkgDex.call 按类名回调已装载的包静态方法；包没装载返回 null。
+                Object r;
                 try {
-                    Class<?> k = Class.forName("com.arsnova.agens.PkgRelay", false, getClassLoader());
-                    java.lang.reflect.Method m = k.getMethod("pairNow",
-                            android.content.Context.class, String.class, String.class);
-                    out[0] = String.valueOf(m.invoke(null, MainActivity.this, pair, relay));
+                    r = PkgDex.call("com.arsnova.agens.PkgRelay", "pairNow",
+                            MainActivity.this, pair, relay);
                 } catch (Throwable t) {
-                    out[0] = "配对失败：" + t.getMessage();
+                    r = "配对失败：" + t.getMessage();
                 }
+                final String out = (r == null)
+                        ? "配对失败：电脑协同包没装载（设置 → 电脑协同 里确认它是开着的）"
+                        : String.valueOf(r);
                 runOnUiThread(new Runnable() {
-                    @Override public void run() { toast(out[0]); }
+                    @Override public void run() { toast(out); }
                 });
             }
         }).start();

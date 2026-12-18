@@ -49,12 +49,16 @@ aapt2 compile  →  aapt2 link  →  javac  →  d8  →  zipalign  →  apksign
 
 ## 产物校验
 
-构建脚本自动做两件事：
+**构建不碰发布元数据。** `build-apk.ps1` 只做两件事：在末尾打印 APK 的 SHA-256，把
+`SHA256SUMS` 写到 `build\apk\`；仓库里的 `update.json` / `SHA256SUMS` 是**已发布事实**，
+只有 `tools/release.ps1` 能改。
 
-1. 算 APK 的 SHA-256，写进 `update.json` 的 `sha256`
-2. 生成 `SHA256SUMS`
+> 2026-12-08 的教训：旧逻辑"构建即写 update.json"。发布 v101.96 之后本地又构建了一次
+> （101.99），清单里的 sha256 被换成了这个没发布的包，而 apk 地址还指着 v101.96。
+> 于是每个用户点"检查更新"都是：下 190 MB → 哈希不符 → 删包拒装。
 
-App 侧的更新器：下载后校验、**缓存复用时也校验**；不匹配删包拒装；
+App 侧的更新器（`Updater.java`）：清单从 master 的 `update.json` 取（jsDelivr / raw /
+两个代理，取版本最高的那份），下载后校验、**缓存复用时也校验**；不匹配删包拒装；
 清单里没有哈希时默认不装（可在设置里允许无校验更新）。
 
 > 为什么必须这么严：APK 从镜像或代理下载，任何一跳都能换成另一个包；
@@ -62,11 +66,26 @@ App 侧的更新器：下载后校验、**缓存复用时也校验**；不匹配
 
 ## 发布
 
+顺序是钉死的：**先上传，再拿线上摘要回写**。中间对不上就停手，不许写清单。
+
 ```powershell
-gh release create v101.99 ArsNovaAgens.apk SHA256SUMS -t "ArsNova Agens 101.99" -F notes.md
+.\build-apk.ps1                                      # 出包，记下末尾的 sha256
+.\tools\release.ps1 -Tag v101.99 -Notes notes.md     # 上传 APK + SHA256SUMS → 核线上摘要 → 回写清单
+git add update.json SHA256SUMS
+git commit -m "构建产物：更新 update.json 与 SHA256SUMS（101.99）"
+git push
+.\tools\release.ps1 -Verify -Download               # 从 release 下回来重算，和清单比对
 ```
 
-发完核对一次：把 APK 从 release 下回来算哈希，和 `SHA256SUMS` 比对。
+`release.ps1` 的两条自查：
+
+| 命令 | 查什么 | 什么时候跑 |
+|---|---|---|
+| `-Verify` | 清单的 version / size / sha256 与 GitHub 上的 `digest` 是否一致（秒级，走 API） | 每次 push 完清单之后 |
+| `-Verify -Download` | 把 190 MB 的包下回来真算一遍 | 发版收尾，要"最硬的证据"时 |
+
+不一致时脚本以退出码 1 结束，并指出是"版本对不上"还是"哈希对不上"。
+发版脚本自己也会在回写前比一次本地文件与线上 `digest`，不同就不写。
 
 ## 本地调试
 

@@ -66,14 +66,14 @@ node selftest.mjs      # 7 项，不需要手机，必须全绿
 ## 3 · 仓库地图
 
 ```
-android/src/com/arsnova/agens/   155 个类 / 46,422 行
+android/src/com/arsnova/agens/   155 个类 / 46,422 行（口径见下）
   ├─ MainActivity.java   5,615  窗口 + 对话驱动
   ├─ Agent.java          2,112  循环、工具调度、压缩
   ├─ SettingsActivity    1,553  设置外壳（各节来自包）
   ├─ Kernel.java               注册表、工具分发、allowed 闸门
-  ├─ Policy.java               23 个能力、三档决策、资源级授权
+  ├─ Policy.java               24 条能力注册（23 个语义，ui.read/ui.inspect 同义）
   ├─ PkgDex.java               dex 加载 + 内容哈希缓存
-  └─ Pkg*.java         32 个    能力包入口
+  └─ Pkg*.java         32 个    29 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
 android/AndroidManifest.xml      版本位之一
 assets/pkgdex/*.dex          29 个包（构建产物）
 assets/tools.zip             65 MB 终端/Node 工具链（需自行组装）
@@ -81,11 +81,14 @@ build-apk.ps1                构建脚本（dex 拆分表在这里）
 pc-bridge/arsnova-node.mjs   电脑端（28 KB，单文件）
 pc-bridge/selftest.mjs       配对链自检
 pc-bridge/test-client.mjs    模拟手机：node test-client.mjs "<配对串>" ping
-docs/                        八篇技术文档
+docs/                        编号 01–08 八篇（03 = packages.md）；另有方案/验证类文档
 ```
 
 **包内 / 宿主分界**：`14,182 行` 在包里（`Pkg*` + `Extra` 里声明的引擎类），
 `32,240 行` 在宿主。宿主里**没有工具定义**。
+
+**行数口径**：这三个数都是逐文件 `-split "\n"` 累计（**每个文件末尾的空行也算一行**）。
+按 `Get-Content` 数行则是 46,267 / 14,147 / 32,120。引用时别混口径，差的就是「文件数」那么多。
 
 ---
 
@@ -173,6 +176,22 @@ p.tools.add(new MyTool());
 
 **验收**：`node selftest.mjs` 全绿 + 真机派一次任务。
 
+### 发版（顺序是钉死的）
+
+```powershell
+.\build-apk.ps1                                     # 出包，记末尾 sha256
+.\tools\release.ps1 -Tag v101.99 -Notes notes.md    # 上传 → 核线上 digest → 回写 update.json
+git add update.json SHA256SUMS; git commit; git push
+.\tools\release.ps1 -Verify -Download               # 下回来重算，和清单比对
+```
+
+**`build-apk.ps1` 不再改 `update.json`**（2026-12-08 就是这里出的事：本地构建把清单里的
+哈希换成了没发布的包，地址还指着旧 release → 所有人更新时下完 190 MB 都"校验失败"）。
+清单只能由 `release.ps1` 在**上传并核对线上摘要之后**写。
+
+**同一份源码两次构建的 sha 不一样**（zip 条目带时间戳，包体大小可以完全相同）。
+所以哈希必须取自"真正上传的那个文件"，不能隔一次构建再去算。
+
 ---
 
 ## 6 · 验证手册（别只看编译通过）
@@ -184,7 +203,7 @@ p.tools.add(new MyTool());
 | 工具注册 | `adb logcat -d \| grep -E "工具清单候选\|能力包已关\|未声明的能力名"` |
 | dex 装载 | `adb shell "grep -a 'dex trace' /sdcard/Download/pdftest.log \| tail -30"` |
 | 配对链 | `cd pc-bridge && node selftest.mjs`（7 项） |
-| 发布产物 | 从 release 下载回来重算 SHA-256 比对 |
+| 发布产物 | `.\tools\release.ps1 -Verify -Download`（把包从 release 下回来重算，和清单比对） |
 
 **报告时把"已验证 / 未验证"分开写**，这是这个项目的习惯。
 
@@ -210,6 +229,9 @@ p.tools.add(new MyTool());
 | `adb devices` 空，但 Windows 有 ADB Interface | 手机侧 adbd 未应答 / HDB 协议 | 见 §8；不是代码问题 |
 | MTP 复制 190 MB 崩 `0xC0000374` | PowerShell COM 堆损坏 | 让用户资源管理器里拖 |
 | 自检 `EADDRINUSE` | 固定端口撞残留进程 | 已改 `--port 0` + 从日志读实际端口 |
+| 点"检查更新"，下完 190 MB 说**校验失败** | `update.json` 描述的包和 `apk` 地址上的不是同一个（本地构建把哈希换了，地址还指着旧 release） | `.\tools\release.ps1 -Verify` 看是版本还是哈希对不上；别再手改清单，用 `release.ps1 -Tag …` |
+| 同一份源码两次构建 `sha256` 不同、大小相同 | zip 条目带构建时间戳，属正常 | 哈希取"真正上传的那个文件"；`release.ps1` 已按线上 digest 回写 |
+| 扫码深链只弹「配对失败：com.arsnova.agens.PkgRelay」 | 宿主 `Class.forName` 找不到独立 dex 里的包类（子加载器对父不可见） | 走 `PkgDex.call("com.arsnova.agens.PkgRelay","pairNow",…)`；冷启动那次要排在 `Pkgs.loadDex` 之后 |
 
 ---
 
@@ -245,16 +267,36 @@ adb devices -l
 
 - 构建链出 APK、签名、`install -r` 升级、启动
 - 29 个包装载（日志 `dex trace: 装载成功`）
-- 工具注册与清单（108 个；含 a11y 未连接时 8 个被策略拦下的预期行为）
+- 工具注册与清单（注册 108 个；a11y 未连接时其中 8 个被策略拦下 → 模型可见 100）
 - 设置各节（模式/权限/电脑协同/模型服务/插件/环境）
 - 配对链：出码 → 中继换配对串 → 握手 `pong`（`selftest.mjs` 7/7）
 - 长任务完成通知（`dumpsys notification` 里能查到 title/text）
+- **发布链一致性**（2026-12-12 接手时补）：`update.json` / `SHA256SUMS` 与线上
+  `v101.96` 资产的 `size` + `digest` 逐项一致（`tools\release.ps1 -Verify` 通过，
+  反例也验过：喂旧清单会红、退出码 1）；`build-apk.ps1` 构建前后 `update.json` 哈希不变
+
+### 当前的版本事实（别搞混）
+
+| | 值 |
+|---|---|
+| 线上最新 release | `v101.96`（versionCode 384） |
+| 仓库源码 | `versionName 101.99` / `versionCode 385`，**未发布** |
+| `update.json` 应当描述 | 线上那一个包 = 101.96（`785e4543…` / 198,901,808） |
+
+发 101.99 之前，清单保持 101.96 是对的：用户在 101.96 上点"检查更新"会得到"已是最新"，
+而不是"下完 190 MB 然后拒装"。
 
 ### 未验证（不要当成已完成）
 
-- **手机端扫码深链**：`arsnova://pair?code=...` 的清单注册、`handlePairLink`、
-  `pairNow` 都在产物里（可从 APK 的 manifest/dex 验证），但**没在真机上点过一次**
+- **手机端扫码深链**：2026-12-12 查出**最后一段是断的**（不是"没点过"）——
+  `MainActivity.handlePairLink` 用宿主 ClassLoader `Class.forName("…PkgRelay")`，
+  而 PkgRelay 在 `relay.dex` 里、由子 DexClassLoader 装载，宿主看不见 → 必抛
+  `ClassNotFoundException` → 只弹"配对失败：com.arsnova.agens.PkgRelay"。
+  已改成 `PkgDex.call(...)`，并把冷启动那次调用挪到 `Pkgs.loadDex` 之后。
+  **只在真机点一次才算验证通过**（命令见 §11）。
 - 无线调试、模拟器验证：都被环境挡住（见 §8、§10）
+- 2026-12-12 这次的构建**没有装到真机**（`adb devices` 为空，见 §8）——
+  只证明了"能出包并签名"，没证明"装上去能跑"
 
 ### 已知结构性缺口（不是 bug，是取舍）
 
@@ -302,10 +344,16 @@ cd pc-bridge; node arsnova-node.mjs            # 面板（浏览器自动打开�
 cd pc-bridge; node arsnova-node.mjs --print    # 只打印配对串
 cd pc-bridge; node selftest.mjs                # 7 项自检
 cd pc-bridge; node test-client.mjs "<配对串>" ping
+
+# 发版与发布核对
+.\tools\release.ps1 -Verify                    # 清单 vs 线上 digest（秒级）
+.\tools\release.ps1 -Verify -Download          # 再把 190 MB 下回来重算（最硬的证据）
+.\tools\release.ps1 -Tag v101.99 -Notes notes.md   # 上传 → 核摘要 → 回写清单（不 commit）
 ```
 
 **版本号四处一起改**：`AndroidManifest.xml`（versionName + versionCode）、
-`update.json`、`AbTools.java`（工具链地址里的版本）。
+`update.json`（只由 `release.ps1` 写）、`AbTools.java`（工具链地址里的版本）。
+改完先 `.\tools\release.ps1 -Verify` 看线上事实，别让清单指向一个没发布的包。
 
 ---
 
@@ -314,7 +362,7 @@ cd pc-bridge; node test-client.mjs "<配对串>" ping
 | 词 | 含义 |
 |---|---|
 | 包 / Package | 一个独立 dex，声明自己的工具、设置节、提示词片段 |
-| 桥 / Bridge | 宿主接口 + 静态持有者，包在 `install()` 注册实现（现有 7 个） |
+| 桥 / Bridge | 宿主接口 + 静态持有者，包在 `install()` 注册实现。源码里 6 个 `*Bridge` 类（4 个由包注册），chat/ui 走 `Kernel.Service`；文档桥表列 7 行 |
 | 能力 / capability | 工具声明的权限单位，决定档位与默认决策 |
 | 档位 / Tier | `APP` / `A11Y` / `ADB` |
 | 范围 / scope | 资源级授权的对象（目录、主机），8 小时 TTL |

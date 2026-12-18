@@ -79,3 +79,6 @@ https://dl.example.com/update.json
 - **HTTPS 证书**：自定义域名要等 Cloudflare 签好证书（通常几分钟）。
 - **版本号没动**：App 只比较 `versionName`，`versionCode` 也必须递增，否则系统安装器会认为"同版本"。
 - **清单缓存**：`update.json` 走 CDN 会有几分钟延迟；更新器取所有源里**最高**版本，能绕过旧缓存，但若只有一个源仍然会滞后，发版后等几分钟再测。
+- **`tools\release.ps1 -Verify` 只认 GitHub 直链**：`apk` 指向自有域名时，脚本拆不出 tag，
+  会直接说"不是 release 直链"。这时改成手工核对：`Get-FileHash` 本地那份，和清单里的
+  `sha256` 比一次，再确认 OSS 上那份就是同一文件（上传后立刻回读 `Content-MD5`/大小）。

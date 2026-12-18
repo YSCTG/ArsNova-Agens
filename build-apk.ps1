@@ -342,21 +342,25 @@ if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
 
 $f = Get-Item $final
 
-# —— 产物指纹：写进 update.json，并生成 SHA256SUMS 供人工核对 ——
-# 没有它，更新器只能信"长度对不对"，被镜像换包也发现不了。
+# —— 产物指纹：只打印 + 存到 build/，**不改**仓库里的发布元数据 ——
+# 2026-12-08 踩过的坑：发布 v101.96 之后本地又构建了一次（101.99），旧逻辑把
+# update.json 的 sha256 换成了这个没发布的包，而 apk 地址还指着已发布的 v101.96。
+# 于是每个用户点"检查更新"都会：下 199 MB → 哈希不符 → 删包拒装。
+# 现在的分工：构建只报哈希；要改 update.json / SHA256SUMS，走 tools/release.ps1
+# （上传后拿 GitHub 线上摘要回写，回写前先比对本地文件）。
 $hash = (Get-FileHash -Path $final -Algorithm SHA256).Hash.ToLower()
-$sums = Join-Path $Root "SHA256SUMS"
-Set-Content -Path $sums -Value ($hash + "  ArsNovaAgens.apk") -Encoding ascii
+Set-Content -Path (Join-Path $Out "SHA256SUMS") -Value ($hash + "  ArsNovaAgens.apk") -Encoding ascii
 
 $uj = Join-Path $Root "update.json"
 if (Test-Path $uj) {
     try {
         $doc = Get-Content $uj -Raw | ConvertFrom-Json
-        $doc | Add-Member -NotePropertyName sha256 -NotePropertyValue $hash -Force
-        $doc | Add-Member -NotePropertyName size -NotePropertyValue $f.Length -Force
-        ($doc | ConvertTo-Json -Depth 5) | Set-Content -Path $uj -Encoding utf8
+        if ($doc.sha256 -and ($doc.sha256.ToLower() -ne $hash)) {
+            Write-Host "  [i] update.json 记的是已发布的 $($doc.sha256.Substring(0,12))…（版本 $($doc.version)），" -ForegroundColor DarkYellow
+            Write-Host "      与本次构建不同。要发这个包，用 tools/release.ps1 -Tag v<版本>。" -ForegroundColor DarkYellow
+        }
     } catch {
-        Write-Host "  update.json 更新失败：$_" -ForegroundColor Yellow
+        Write-Host "  update.json 读不出来（不影响构建）：$_" -ForegroundColor Yellow
     }
 }
 
