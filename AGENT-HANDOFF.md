@@ -133,6 +133,18 @@ fail-closed 会把它拒掉。日志特征：
 dex 缓存名是 `<包>-<versionCode>-<内容哈希前8位>.dex`，理论上能自愈，
 但版本号不 bump 时升级路径不可靠。**改了接口的包，版本号一起改。**
 
+### 4.6 闸门在分发口（`Kernel.call`）统一过，不靠工具自觉
+
+**2026-12-18 起**：`Kernel.call` 在调 `t.call(args, ctx)` 之前，会用 `t.capability()` 统一调一次
+`ctx.gate(cap, target)`（DENY / 确认 / 审计都走 `Agent.gate`）——忘了在工具里写 `ctx.gate`
+不再等于没有闸门。工具内部再对**同一个能力**调 `ctx.gate()` 会被 `GatedCtx` 直接放行（不重复弹窗）；
+对**别**的能力调 `ctx.gate()`（如 `net_fetch` 发 POST 时另过 `net.egress`）照常走原闸门。
+
+后果：`capability()` 必须**如实**声明 ——
+- 会写文件的工具不能声明成 `fs.read`（`video_audio` 曾这样，已改 `fs.write`）
+- 外部来源的脚本执行归 `code.exec`（`.anp` 的 python 动作已从 `shell` 改过来）
+- 确认框里"对象"默认由 `Kernel.gateTarget()` 从参数取（`path` / `url` / `command`），取不到用工具名
+
 ---
 
 ## 5 · 改动流程与验收标准

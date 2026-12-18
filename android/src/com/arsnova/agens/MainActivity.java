@@ -2730,6 +2730,23 @@ Runtime rt = Runtime.getRuntime();
             return !destructive;
         }
 
+        /**
+         * 带范围的确认走能力名：后台会话里"三档都要问"的极危能力一律拒绝，不能因为
+         * 用户切到别的会话就悄悄放行（title 是给用户看的人话，不能靠它认风险）。
+         */
+        @Override public int confirmScoped(String cap, String title, String text) {
+            if (fg()) return MainActivity.this.confirmScoped(cap, title, text);
+            boolean neverAuto = "code.install".equals(cap) || "code.exec".equals(cap)
+                    || "pkg.uninstall".equals(cap) || "pkg.install".equals(cap)
+                    || "sys.settings".equals(cap) || "sys.input".equals(cap)
+                    || "net.egress".equals(cap);
+            if (neverAuto) {
+                android.util.Log.i("ARN", "后台确认 拒绝：" + cap);
+                return 2;
+            }
+            return confirm(title, text) ? 0 : 2;
+        }
+
         @Override public String askChoice(String title, String[] options, boolean multi) {
             return fg() ? MainActivity.this.askChoice(title, options, multi) : null;
         }

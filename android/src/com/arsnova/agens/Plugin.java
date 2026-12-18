@@ -532,10 +532,10 @@ public final class Plugin {
                     }
                     if ("python".equals(kind)) {
                         // 差距弥补：让插件能写自己的代码（内嵌 CPython 3.14）
-                        // 能力名必须和 Policy 认识的一致：python 实现申请的是 shell。
-                        // 以前这里写的是 "python"，Policy.cap() 不认识 → 永远 deny，
-                        // 表现成"用户拒绝了插件的代码执行请求"，python 插件一个都跑不起来。
-                        if (!gate.allow("shell", p.name)) return "用户拒绝了插件的代码执行请求";
+                        // 能力名必须和 Policy 认识的一致：外部来源脚本走 code.exec（三档模式都要求确认）。
+                        // 以前这里写的是 "python"，Policy.cap() 不认识 → 永远 deny；
+                        // 后来改成 "shell" 又太松——shell 在常规/自动模式是 AUTO，等于不确认。
+                        if (!gate.allow("code.exec", p.name)) return "用户拒绝了插件的代码执行请求";
                         if (!Python.available(c)) {
                             return "错误：这台设备上没有可用的 Python 运行时";
                         }

@@ -24,11 +24,14 @@ static final class Touch extends Kernel.PkgTool {
 
 然后在 `install()` 里 `p.tools.add(new Touch());`。
 
-**三条硬要求**：
+**四条硬要求**：
 
 1. **能力必须已在 `Policy` 里注册** —— 未知能力一律 DENY，工具会静默失效
 2. **实现里不要碰 Activity** —— 你只有 `Kernel.Ctx`（Context / 工作区 / gate / onTool…）
 3. **文件路径必须规范化** —— 工作区包含检查、压缩包条目检查
+4. **`capability()` 必须如实声明** —— 闸门在 `Kernel.call` 分发口按它统一执行（不用自己写
+   `ctx.gate` 也拦得住）；写文件的工具别声明成 `fs.read`，跑外部来源脚本用 `code.exec`。
+   确认框里的"对象"默认取参数里的 `path` / `url` / `command`
 
 ## 加一个包
 

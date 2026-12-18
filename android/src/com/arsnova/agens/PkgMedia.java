@@ -177,7 +177,7 @@ public final class PkgMedia {
 
     static final class VideoAudio extends Kernel.PkgTool {
         public String name() { return "video_audio"; }
-        public String capability() { return "fs.read"; }
+        public String capability() { return "fs.write"; }   // 它会写 out 文件，不是只读
         public String description() { return "把视频音轨抽成 m4a。"; }
         public JSONObject schema() throws Exception { return ToolCatalog.schema(ToolCatalog.props(new String[]{"path", "out"}, new String[]{"string", "string"}, new String[]{"视频路径", "输出 m4a 路径"}), new String[]{"path"}); }
         public String call(JSONObject a, Kernel.Ctx ctx) {

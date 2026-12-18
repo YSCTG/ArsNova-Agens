@@ -309,7 +309,7 @@ public final class PkgFs {
 
     static final class ClipRead extends Kernel.PkgTool {
         public String name() { return "clip_read"; }
-        public String capability() { return "fs.read"; }
+        public String capability() { return "clip.read"; }   // 和实现里过闸的能力一致
         public String description() { return "读系统剪贴板。"; }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(new String[]{}, new String[]{}, new String[]{}), new String[]{});
@@ -321,7 +321,7 @@ public final class PkgFs {
 
     static final class ClipWrite extends Kernel.PkgTool {
         public String name() { return "clip_write"; }
-        public String capability() { return "fs.write"; }
+        public String capability() { return "clip.write"; }  // 和实现里过闸的能力一致
         public String description() { return "写系统剪贴板。"; }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(

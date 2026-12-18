@@ -429,12 +429,81 @@ public final class Kernel {
             if (cap != null && !cap.isEmpty() && Policy.cap(cap) == null) {
                 return "错误：当前模式不认识能力 " + cap;
             }
+            // 统一闸门：分发口按工具声明的能力先过一遍（档位 DENY / 弹确认 / 审计都在 ctx.gate 里）。
+            // 以前闸门完全靠各工具自己在 call() 开头写 ctx.gate —— 漏写的（ui_plugin_install、
+            // office_write、plugin_dsh_* 等）等于没有闸门，声明成 CONFIRM 也不会问。
+            if (cap != null && !cap.isEmpty()) {
+                if (!ctx.gate(cap, gateTarget(name, cap, args))) return ctx.denied(cap);
+            }
             ctx.onTool(name, "");
-            String r = t.call(args, ctx);
+            // 同一调用里工具自己再对同一能力调 ctx.gate() 时不重复弹窗（分发口已经过过闸）。
+            Ctx eff = (cap == null || cap.isEmpty()) ? ctx : new GatedCtx(ctx, cap);
+            String r = t.call(args, eff);
             return r == null ? "" : r;
         } catch (Throwable e) {
             return "错误：" + (e.getMessage() == null ? e.toString() : e.getMessage());
         }
+    }
+
+    /**
+     * 过闸门时给确认框 / 审计看的"对象"：从工具参数里挑最像目标的那一个。
+     * 例如 fs.* 取 path，shell 取 command，net.* 取 url。挑不到就退回工具名。
+     */
+    private static String gateTarget(String name, String cap, JSONObject args) {
+        if (args == null) return name;
+        String[] keys;
+        if (cap != null && cap.startsWith("fs.")) {
+            keys = new String[]{"path", "file", "dir", "pattern"};
+        } else if (cap != null && cap.startsWith("net.")) {
+            keys = new String[]{"url", "host", "endpoint", "query"};
+        } else if ("shell".equals(cap)) {
+            keys = new String[]{"command", "cmd"};
+        } else if ("code.exec".equals(cap)) {
+            keys = new String[]{"script", "path", "file", "code"};
+        } else if ("code.install".equals(cap)) {
+            keys = new String[]{"path", "zip", "url", "file", "name", "id"};
+        } else if ("app.launch".equals(cap)) {
+            keys = new String[]{"package", "app"};
+        } else {
+            keys = new String[]{"path", "url", "command", "cmd", "file", "package", "query", "name", "text"};
+        }
+        for (String k : keys) {
+            Object v = args.opt(k);
+            if (!(v instanceof String)) continue;
+            String s = ((String) v).trim();
+            if (s.isEmpty()) continue;
+            return s.length() > 160 ? s.substring(0, 160) + "…" : s;
+        }
+        return name;
+    }
+
+    /**
+     * 已在内核分发口过过闸的上下文：工具内部再对自己的能力调 gate() 直接放行，
+     * 其余能力（例如 net_fetch 另外要过的 net.egress）仍走原来的闸门。
+     */
+    private static final class GatedCtx implements Ctx {
+        private final Ctx base;
+        private final String cleared;
+        GatedCtx(Ctx base, String cleared) { this.base = base; this.cleared = cleared; }
+        public Context app() { return base.app(); }
+        public File workspace() { return base.workspace(); }
+        public void onTool(String n, String d) { base.onTool(n, d); }
+        public boolean gate(String cap, String target) {
+            return (cleared != null && cleared.equals(cap)) || base.gate(cap, target);
+        }
+        public String denied(String cap) { return base.denied(cap); }
+        public void onMessage(String text) { base.onMessage(text); }
+        public String sessionId() { return base.sessionId(); }
+        public void onRender(String html, String url) { base.onRender(html, url); }
+        public void noteImageLabel(String label) { base.noteImageLabel(label); }
+        public void onTodo(String summary) { base.onTodo(summary); }
+        public String askChoice(String title, String[] options, boolean multi) { return base.askChoice(title, options, multi); }
+        public boolean root() { return base.root(); }
+        public boolean confirm(String title, String text) { return base.confirm(title, text); }
+        public String modelName() { return base.modelName(); }
+        public HostService host() { return base.host(); }
+        public AgentService agent() { return base.agent(); }
+        public void attachImage(File file) { base.attachImage(file); }
     }
 
     // ===================== 说明 =====================
