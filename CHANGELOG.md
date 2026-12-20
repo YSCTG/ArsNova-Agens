@@ -6,7 +6,7 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/)；日期为发版日期（UTC+8）。
 
-## [Unreleased] — 计划为 101.100
+## [101.100] — 2026-12-20
 
 ### Fixed（审计剩余 High / Medium）
 

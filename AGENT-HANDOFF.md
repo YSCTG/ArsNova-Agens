@@ -29,7 +29,7 @@ git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
 | 环境变量 | 先 `. .\tools\env.ps1`（设置 `ANDROID_*`，并把 `TMP` 指到 `build\tmp`） |
 | adb | `. .\tools\env.ps1` 后用 `$ADB`；实机序列号 `3BPUT24426007972` |
 | 构建 | `.\build-apk.ps1` → `ArsNovaAgens.apk`（约 190 MB） |
-| 版本 | `versionName 101.99` / `versionCode 386` |
+| 版本 | `versionName 101.100` / `versionCode 387` |
 | Python（做 docx 等） | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
 | 分支 / 远端 | `master` · `https://github.com/YSCTG/ArsNova-Agens.git` |
 
@@ -274,7 +274,7 @@ adb devices -l
 - 设置各节（模式/权限/模型服务/插件/环境；电脑协同节随 relay 移出）
 - 配对链（已移出默认发行版）：出码 → 中继换配对串 → 握手 `pong`（`extras/pc-bridge/selftest.mjs` 9/9，2026-12-18）
 - 长任务完成通知（`dumpsys notification` 里能查到 title/text）
-- 2026-12-20 晚（101.99 之后的一批 High/Medium，尚未发版）：
+- 2026-12-20 晚（101.99 之后的一批 High/Medium，随 101.100 发布）：
   - **H4/H5** `MainActivity`：后台线程一律走 `agentFor(Session)`（不读写共享 `session/agent` 字段，切会话竞态不再串会话）；
     `autoResumeIfNeeded` 捕获 sid、`onResumeTurn(sid)` 登记 `runningSessions`、写 `lastTurnEventAt`、按 sid 收尾；
     看门狗/续跑不再影响别的会话。真机：A 会话跑 python sleep 7 时立刻 ＋ 新会话发 hi，切回 A 回复与工具结果都在自己的会话里。
@@ -283,7 +283,7 @@ adb devices -l
   - **H10** 市场插件 MCP 脚本要同意才起（与钩子同一份 `market_ok_<id>` 哈希；`PluginHooks.recordMarketConsent` 同时记 MCP 脚本）。
   - **F40** 危险命令免确认按命令族匹配（`Agent.userAskedForCommand`），`rm -rf /sdcard|/storage|/data|…` 也进 DANGEROUS。真机：消息含 "Remove" 时 `sh pm clear …` 仍弹「危险命令（不可回滚）」确认框，点「再想想」后模型不重试。
   - **F41** Session 索引：`index.json.tmp` + fsync + rename + `index.json.bak` 回退；**F44** 并行工具超时填可读文本；**F17/F79** 隐藏 WebView 本地页禁跨文件/跨源访问。
-- 2026-12-20 深夜（vdisplay 健壮性 + 测试基建 + 发布链加固，**未发版**）：
+- 2026-12-20 深夜（vdisplay 健壮性 + 测试基建 + 发布链加固，随 101.100 发布）：
   - vdisplay：按命令读超时（30/20/15/10s）+ `sessionLost` 清本地会话表；`vdisplay_close` 先删本地再调 helper（helper 死了也能重开）；helper `launch` 解析 am start 错误并轮询 `am stack list` 确认任务真落在目标 display；会话槽默认 2 个；`vdisplay.read/capture/act` 改挂 `Tier.VD`（无后端时 8 个工具不进清单）；设置页 adb 对话框确认后 `Agent.rebuildActiveTools()`。
   - 测试：`tools/test/` 里旧的 com.dshs 时代 5 个测试已删（git 历史可查），换成 `PolicyVsTest.java` + `vstest.mjs` + `run-tests.ps1`（`pwsh -NoProfile -File tools\test\run-tests.ps1`，50/50）；pdftest 的 SelfCheck 改走 `PkgDev` 桥。
   - 发布链：`build-apk.ps1` 缺 `dshs.keystore` 默认报错（仅 `-AllowNewKey` 才生成新钥；口令可用 `DSHS_KS_PASS`），构建后核对签名证书 = 发布证书 `775f56ee…`；`tools/release.ps1` 发版前校验签名证书、APK 内 versionCode/versionName 与清单一致、版本号相对 update.json 递增，并把 `android/assets/abt.zip` 一起挂到 release；`AbTools.java` 兜底 URL 改到 `v101.100`（发 101.100 时 AbTools 必须同步到该 tag）。
@@ -295,9 +295,9 @@ adb devices -l
 
 | | 值 |
 |---|---|
-| 线上最新 release | `v101.99`（versionCode 386，2026-12-20 发布：vdisplay + 安全收口） |
-| 仓库源码 | `versionName 101.99` / `versionCode 386`（已发布；下一次改版本号再动） |
-| `update.json` 应当描述 | 线上那一个包 = 101.99（`a3041cde…` / 198,951,034；`tools/release.ps1 -Verify -Download` 通过） |
+| 线上最新 release | `v101.100`（versionCode 387，2026-12-20 发布：并发/目标/定时/危险命令修复 + vdisplay 健壮性 + 发布链加固；上一版 101.99 = vdisplay + 安全收口） |
+| 仓库源码 | `versionName 101.100` / `versionCode 387`（已发布；下一次改版本号再动） |
+| `update.json` 应当描述 | 线上那一个包 = 101.100（`5f4051a8…` / 198,955,130；`tools/release.ps1 -Verify -Download` 通过；release 含 `abt.zip`） |
 
 发版顺序（2026-12-20 实测）：先 commit+push 源码 → `tools\release.ps1 -Tag v<版本> -Notes <md> -Title …`
 → commit+push `update.json` / `SHA256SUMS` → `release.ps1 -Verify -Download`。

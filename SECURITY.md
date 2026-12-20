@@ -3,10 +3,10 @@
 ## Supported versions
 
 Only the latest release on
-[GitHub Releases](https://github.com/YSCTG/ArsNova-Agens/releases) (currently **101.99**) receives
+[GitHub Releases](https://github.com/YSCTG/ArsNova-Agens/releases) (currently **101.100**) receives
 security fixes. There are no long-term support branches.
 
-只有最新发布的版本（当前 **101.99**）接收安全修复。
+只有最新发布的版本（当前 **101.100**）接收安全修复。
 
 ## Reporting a vulnerability
 

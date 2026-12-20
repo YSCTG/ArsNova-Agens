@@ -36,6 +36,8 @@ sub-agents.
 
 ### What changed recently
 
+**101.100 (2026-12-20)** — concurrency fixes (switching / resuming sessions), `goal_set` reaches the model every turn, scheduled tasks visible across sessions, market-plugin MCP scripts need consent, dangerous-command auto-approval matched per command family, atomic session index, and virtual-display robustness (self-heal after a helper crash, launch verification, 2 slots). See [CHANGELOG.md](CHANGELOG.md).
+
 **101.99 (2026-12-20) — background virtual display + security hardening**
 
 - **Background virtual display (`vdisplay_*`, 12 tools in their own dex package)**: while you keep
@@ -334,6 +336,8 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 还能把活派给一队子智能体。
 
 ### 最近改了什么
+
+**101.100（2026-12-20）** —— 切会话 / 自动续跑并发修复、`goal_set` 每轮带到模型眼前、定时任务跨会话可见、市场插件 MCP 脚本需同意、危险命令免确认按命令族匹配、会话索引原子写入，以及虚拟屏健壮性（helper 被杀后自愈、启动落屏校验、2 个会话槽）。详见 [CHANGELOG.md](CHANGELOG.md)。
 
 **101.99（2026-12-20）—— 后台虚拟屏 + 安全收口**
 
