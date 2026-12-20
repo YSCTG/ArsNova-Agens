@@ -146,7 +146,8 @@ if ($PSCmdlet.ParameterSetName -eq 'Verify') {
     if ($Download) {
         $dir = Join-Path $Root 'build\release'
         New-Item -ItemType Directory -Force -Path $dir | Out-Null
-        $out = Join-Path $dir "$tag-$file"
+        # gh release download -p 按资产原名落盘（ArsNovaAgens.apk），不是 <tag>-<file>
+        $out = Join-Path $dir $file
         Write-Host "  下载线上产物（可能 1–3 分钟）…" -ForegroundColor Cyan
         & gh release download $tag -p $file -D $dir --clobber
         if ($LASTEXITCODE -ne 0 -or -not (Test-Path $out)) { Die "下载失败：$tag/$file" }
