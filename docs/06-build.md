@@ -33,19 +33,20 @@ aapt2 compile  →  aapt2 link  →  javac  →  d8  →  zipalign  →  apksign
 
 | 守卫 | 规则 |
 |---|---|
-| 可见性 | 会被 dex 包直接调用的宿主类，4 空格缩进的成员必须 `public`，否则**构建失败** |
-| 嵌套类 | 8 空格缩进（嵌套类成员）只警告，且只认"构造器 / 方法声明"的形状 |
+| 可见性 | 会被 dex 包直接调用的宿主类，4 空格缩进的成员必须 `public`，否则**构建失败**（单行方法 `void f() { … }` 也查；`synchronized (` 不再被误判为构造器） |
+| 嵌套类 | 8 空格缩进（嵌套类成员）的构造器 / 方法声明同样必须 `public`，否则**构建失败**（`-cmatch` 区分大小写） |
+| 签名 | 缺 `dshs.keystore` 默认**报错**（只有 `-AllowNewKey` 才生成临时新钥）；构建后核对签名证书 = 发布证书 `775f56ee…`；口令可用环境变量 `DSHS_KS_PASS` |
 
 为什么：不同 `DexClassLoader` = 不同运行时包，`package-private` 一律 `IllegalAccessError`。
 这类错误编译期发现不了，只在真机某个操作上炸。目前已经踩过 11 次。
 
-## 版本位（四处，必须一起改）
+## 版本位（必须一起改）
 
 | 位置 | 内容 |
 |---|---|
 | `android/AndroidManifest.xml` | `versionName` + `versionCode` |
-| `update.json` | `version` / `apk` / `size` / `sha256` / `notes` |
-| `android/src/.../AbTools.java` | 工具链下载地址里的版本号 |
+| `update.json` | `version` / `apk` / `size` / `sha256` / `notes`（只由 `tools/release.ps1` 改） |
+| `android/src/.../AbTools.java` | 工具链兜底下载地址里的版本号（release.ps1 会把 `android/assets/abt.zip` 一起挂到该 release） |
 
 ## 产物校验
 
@@ -77,6 +78,12 @@ git push
 .\tools\release.ps1 -Verify -Download               # 从 release 下回来重算，和清单比对
 ```
 
+`release.ps1` 发版前还会自动核对（不通过就停手，不建 release）：
+
+- APK 的签名证书 = 发布证书（`775f56ee…`，`apksigner verify --print-certs`）；
+- APK 里的 `versionCode` / `versionName` 与 `AndroidManifest.xml` 一致（`aapt2 dump badging`，防止传了旧包）；
+- 版本号按数字段大于 `update.json` 当前记录的版本（更新器就是这么比的）。
+
 `release.ps1` 的两条自查：
 
 | 命令 | 查什么 | 什么时候跑 |
@@ -86,6 +93,16 @@ git push
 
 不一致时脚本以退出码 1 结束，并指出是"版本对不上"还是"哈希对不上"。
 发版脚本自己也会在回写前比一次本地文件与线上 `digest`，不同就不写。
+
+## 自动测试
+
+```powershell
+pwsh -NoProfile -File tools\test\run-tests.ps1     # Policy / 授权 / 版本边界，50 条断言（纯 JVM）
+```
+
+- 对着 toolchain 的 `android.jar` 桩编译 `Policy.java` + `Prefs.java` + `PolicyVsTest.java`，不需要设备。
+- 真机 helper 协议测试客户端：`node tools/test/vstest.mjs <port> <token> '<json>'`（配合内置 adb 的端口转发，见 `docs/虚拟屏设计-2026-12-18.md` §10）。
+- 其余（界面、vdisplay、打包）靠真机手测；构建期还有上面的可见性 / 签名守卫。
 
 ## 本地调试
 

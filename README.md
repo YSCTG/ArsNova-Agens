@@ -3,6 +3,8 @@
 > **文档：[docs/README.md](docs/README.md)** —— 产品、架构、插件与工具总览、安全模型、电脑协同、构建发布、二次开发。
 >
 > **接手的 agent 从这里开始：[AGENT-HANDOFF.md](AGENT-HANDOFF.md)** —— 环境事实、三条命令、硬不变量、症状速查表、当前状态。
+>
+> **更新记录：[CHANGELOG.md](CHANGELOG.md)** · **安全披露：[SECURITY.md](SECURITY.md)**
 
 
 
@@ -14,9 +16,9 @@
 **[English](#english) · [中文](#中文)**
 
 <p align="center">
-  <img src="docs/shots/main.png" width="240" alt="transcript">
-  <img src="docs/shots/tools.png" width="240" alt="tool calls">
-  <img src="docs/shots/workspaces.png" width="240" alt="workspaces">
+  <img src="docs/shots/main.png" width="240" alt="new session">
+  <img src="docs/shots/settings.png" width="240" alt="settings, modes and permissions">
+  <img src="docs/shots/vdisplay-confirm.png" width="240" alt="virtual display confirmation">
 </p>
 
 ---
@@ -34,22 +36,23 @@ sub-agents.
 
 ### What changed recently
 
-Releases 15–16 went from "generates documents" to "can judge and fix its own output":
+**101.99 (2026-12-20) — background virtual display + security hardening**
 
-- **A design layer for Office.** Five style presets, cover pages, block layout, table headers,
-  page numbers — first for PDF, then for docx and pptx.
-- **`office_preview`** renders a PDF or a deck to an image and hands it to the model, so layout work
-  is a loop (generate → look → adjust) instead of a guess.
-- **Images inside slides**, converted to PNG and wired through the package relationships.
-- **Background jobs** and a **todo list**, so long work no longer freezes the conversation.
-- **MCP over stdio** next to the existing HTTP client.
-- **A file-card filter**: only real deliverables are attached (scripts, JSON, logs and
-  `probe*/pv_*/preview-*` intermediates are refused).
+- **Background virtual display (`vdisplay_*`, 12 tools in their own dex package)**: while you keep
+  using the main screen, the agent launches and drives apps on a hidden virtual display — dump the
+  UI tree, screenshot, tap / type / gesture, then move the task back to your screen. Sensitive
+  screens (FLAG_SECURE, banking / payment / password-manager apps, password fields) are refused
+  and handed back to you automatically.
+- **Security hardening**: `adb action=shell` now always asks (new `adb.shell` capability);
+  high-risk capabilities are hard-denied in background sessions and scheduled (headless) runs;
+  "allow for this task" grants are bound to the current session and matched on directory / host /
+  slot boundaries; audit entries no longer store typed text or full shell commands; the helper
+  binary is SHA-256 checked before launch; external `import_src` requires the instruction token;
+  `.migrate` is no longer imported silently on startup.
+- **PC bridge removed from the default build** (relay package, 7 `pc_*` tools, `arsnova://pair`
+  deep link). It lives in `extras/pc-bridge/` if you really want it.
 
-Three real bugs were found and fixed along the way — a PDF writer that reported success while
-writing a zero-byte file, a `spec` passed as a JSON string being silently ignored, and tools that
-vanished because an unknown capability name was rejected without a word. Each one now has an
-assertion or a log line behind it.
+Full history: [CHANGELOG.md](CHANGELOG.md).
 
 ### What it actually does
 
@@ -72,6 +75,7 @@ assertion or a log line behind it.
 | Plan and track | `todo` keeps a per-session checklist (`pending`/`doing`/`done`) that survives a process kill |
 | Schedules | Recurring tasks in a foreground service |
 | Workspaces | Any folder on the phone, each with its own conversation history |
+| Background virtual display | `vdisplay_*` (12 tools; opt-in — needs the built-in Android shell or root): the agent launches and drives apps on a hidden display while you keep using the main screen. Sensitive screens are refused and handed back |
 
 113 tools in total. The tool list is frozen per session on purpose: toggling a plugin affects
 new sessions only, so a running task never loses a tool mid-flight.
@@ -292,8 +296,11 @@ docs and self-test live in [`extras/pc-bridge/`](extras/pc-bridge/README.md).
   so UI reading goes through the accessibility service.
 - **The accessibility toggle may need a physical gesture** on EMUI ("hold volume up and down
   for two seconds"). No app can bypass that; it is a system anti-fraud gate.
-- **Early software.** There are no users yet, no telemetry, and no test suite beyond the
-  on-device self check. Treat it accordingly.
+- **Early software.** No telemetry. Automated tests cover the policy / authorisation layer
+  (`tools/test/run-tests.ps1`) plus an on-device self-check; everything else is verified by hand on a real phone.
+- **Virtual display limits.** Verified end-to-end on Android 12 (HUAWEI): the display is not TRUSTED
+  there (focus / IME can leak to the main screen); Android 13/14+ TRUSTED / OWN_FOCUS paths are not
+  device-tested yet. After a phone reboot `adb tcpip 5555` has to be enabled again (or use wireless-debugging pairing).
 
 ### Update integrity
 
@@ -328,17 +335,17 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 
 ### 最近改了什么
 
-15–16 这两个版本，从"能生成文档"走到了"能看、能改自己的产出"：
+**101.99（2026-12-20）—— 后台虚拟屏 + 安全收口**
 
-- **Office 有了设计层**：五套风格预设、封面、块级排版、表头底色、页脚页码——先 PDF，再 docx 和 pptx。
-- **`office_preview`** 把 PDF 或幻灯片渲染成图交给模型，于是排版工作成了闭环（生成 → 看 → 调），而不是猜。
-- **幻灯片能放图片**：统一转 PNG，走包内的关系与媒体部件。
-- **后台任务**和**待办清单**：长活不再占着对话。
-- **MCP 支持 stdio**，和原有的 HTTP 客户端并存。
-- **文件卡片加了筛选**：只挂真正的成品，脚本、JSON、日志、`probe*/pv_*/preview-*` 一律不挂。
+- **后台虚拟屏（`vdisplay_*`，12 个工具，独立 dex 包）**：你照常用主屏，Agent 在隐藏的虚拟屏上启动并操作别的 App——
+  读界面树、截图、点按 / 输入 / 手势，做完还能把任务迁回你的屏幕。敏感界面（FLAG_SECURE、支付 / 银行 /
+  密码管理器、密码输入框）会被拒绝并自动交还给你。
+- **安全收口**：`adb action=shell` 三档都确认（新能力 `adb.shell`）；极危能力在后台会话与定时任务里硬拒；
+  「本任务内都允许」绑定当前会话并按目录 / 主机 / 会话槽边界匹配；审计不再落输入的文字与完整 shell 命令；
+  helper 启动前做 SHA-256 校验；外部 `import_src` 需要指令令牌；`.migrate` 不再冷启动自动导入。
+- **电脑协同移出默认发行版**（relay 包、7 个 `pc_*` 工具、`arsnova://pair` 深链），需要的话在 `extras/pc-bridge/`。
 
-顺带挖出并修掉三个真 bug：PDF 写入器"报成功却写 0 字节"、`spec` 传成 JSON 字符串被静默忽略、
-能力名写错导致工具静默消失。每一个现在都有断言或日志兜着。
+完整历史见 [CHANGELOG.md](CHANGELOG.md)。
 
 ### 它到底能做什么
 
@@ -359,6 +366,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 | MCP | HTTP 传输的 Model Context Protocol 客户端 |
 | 定时 | 前台服务里的周期任务 |
 | 工作区 | 手机上任意目录，各自独立的对话历史 |
+| 后台虚拟屏 | `vdisplay_*`（12 个工具，需开启内置 Android shell 或 root）：主屏照常用，Agent 在隐藏的虚拟屏上启动并操作别的 App；敏感界面拒绝操作并自动交还主屏 |
 
 一共 113 个工具（29 个 dex 能力包、28 个能力）。工具表按会话冻结：开关插件只影响新会话，跑着的任务不会中途丢工具。
 
@@ -527,7 +535,9 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 - **部分 OEM 屏蔽 App 内的 `uiautomator dump`**（华为就是），所以读界面走无障碍服务。
 - **无障碍开关可能要实体按键确认**：EMUI 要求"按住音量上+下 2 秒"。没有任何 App 能绕过，
   那是系统防诈骗闸门。
-- **早期软件。** 目前没有用户、没有埋点，除了端上自检也没有测试套件。请按这个前提使用。
+- **早期软件。** 没有埋点；自动化测试覆盖策略 / 授权层（`tools/test/run-tests.ps1`）和端上自检，其余靠真机手测。
+- **虚拟屏的边界。** 在 Android 12（华为）上端到端验过：那块屏不是 TRUSTED（焦点 / 输入法可能影响主屏）；
+  Android 13/14+ 的 TRUSTED / OWN_FOCUS 路径还没上真机。手机重启后要重新执行一次 `adb tcpip 5555`（或无线调试配对）。
 
 ### 更新包校验
 

@@ -1,0 +1,63 @@
+name: Bug report / 问题反馈
+description: 出错了、工具调不动、行为不符合预期
+labels: ["bug"]
+body:
+  - type: markdown
+    attributes:
+      value: |
+        感谢反馈。**安全漏洞请不要发公开 issue** —— 见 [SECURITY.md](../SECURITY.md)。
+        提交前请先搜一下已有 issue；报告里不要带 API key、adbkey 或聊天里的隐私内容。
+  - type: input
+    id: version
+    attributes:
+      label: 版本
+      description: 设置 → 关于 里的版本号（例如 101.99）
+    validations:
+      required: true
+  - type: input
+    id: device
+    attributes:
+      label: 设备 / Android 版本
+      placeholder: 例如 HUAWEI ADA-AL10U · Android 12（HarmonyOS 4.2）
+    validations:
+      required: true
+  - type: dropdown
+    id: tier
+    attributes:
+      label: 当前权限档位
+      options:
+        - 仅 app（无无障碍）
+        - 完全权限（无障碍已连）
+        - 完全权限 + 内置 Android shell（adb）
+        - 有 root
+  - type: textarea
+    id: what
+    attributes:
+      label: 发生了什么
+      description: 你让它做什么、实际发生了什么、期望是什么
+    validations:
+      required: true
+  - type: textarea
+    id: steps
+    attributes:
+      label: 复现步骤
+      placeholder: |
+        1. 新开会话
+        2. 发送「……」
+        3. 看到……
+  - type: textarea
+    id: logs
+    attributes:
+      label: 相关日志 / 截图（可选）
+      description: |
+        工具调用记录可在 设置 → 关于 或聊天里的工具卡片看到；打包装载日志在 /sdcard/Download/pdftest.log。
+        **请先删掉密钥与隐私内容。**
+  - type: checkboxes
+    id: checks
+    attributes:
+      label: 确认
+      options:
+        - label: 我在最新版本上复现过（或在版本里写明了旧版本）
+          required: true
+        - label: 我确认这不是安全漏洞（安全漏洞请走私密报告）
+          required: true
