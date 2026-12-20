@@ -45,6 +45,8 @@ param(
 )
 
 $ErrorActionPreference = 'Stop'
+# gh api 的输出是 UTF-8 JSON，带中文的 release 说明在 GBK 控制台下 ConvertFrom-Json 会解析失败
+try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
 if (-not (Test-Path (Join-Path $Root 'update.json'))) {
     throw "找不到 $Root\update.json —— 这个脚本要在 ArsNova Agens 仓库里跑"
@@ -66,11 +68,17 @@ $Sums       = Join-Path $Root 'SHA256SUMS'
 $Manifest   = Join-Path $Root 'android\AndroidManifest.xml'
 
 function Get-Asset($tag, $name) {
+    # 用 --jq 只取三列 ASCII 安全的 TSV（name / size / digest），不把带中文的整份 JSON 交给 ConvertFrom-Json
     try {
-        $rel = & gh api "repos/$Slug/releases/tags/$tag" 2>$null | ConvertFrom-Json
-    } catch { return $null }
-    if (-not $rel) { return $null }
-    return ($rel.assets | Where-Object { $_.name -eq $name } | Select-Object -First 1)
+        $lines = & gh api "repos/$Slug/releases/tags/$tag" --jq '.assets[] | [.name, (.size|tostring), (.digest // "")] | @tsv' 2>$null
+        foreach ($l in @($lines)) {
+            $p = "$l".Split("`t")
+            if ($p.Length -ge 3 -and $p[0] -eq $name) {
+                return [pscustomobject]@{ name = $p[0]; size = [int64]$p[1]; digest = $p[2] }
+            }
+        }
+    } catch { }
+    return $null
 }
 
 function Get-LocalVersion {
@@ -190,7 +198,12 @@ if ($Notes -and (Test-Path $Notes)) { $ghArgs += @('-F', $Notes) } else { $ghArg
 if ($LASTEXITCODE -ne 0) { Die 'gh release create 失败' }
 
 # 关键一步：拿线上摘要核对，而不是相信"我刚上传的就是这个"
-$asset = Get-Asset $Tag $file
+# 刚创建完资产列表可能短暂还没出现 → 重试 6 次（每次隔 5 秒）
+$asset = $null
+for ($i = 0; $i -lt 6 -and -not $asset; $i++) {
+    if ($i -gt 0) { Start-Sleep -Seconds 5 }
+    $asset = Get-Asset $Tag $file
+}
 if (-not $asset) { Die "release 建好了，但取不到资产 $file" }
 $onlineHash = ''
 if ($asset.digest -and $asset.digest -match 'sha256:(?<h>[0-9a-fA-F]{64})') { $onlineHash = $Matches['h'].ToLower() }
