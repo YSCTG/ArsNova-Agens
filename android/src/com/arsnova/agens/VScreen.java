@@ -236,16 +236,53 @@ public final class VScreen {
                 + (outText == null || outText.trim().isEmpty() ? "" : " 启动输出：" + trim(outText, 160));
     }
 
+    /**
+     * 每条命令的读超时。helper 里 am start / input / move / inspect 都是同步 exec（各自 8–15 秒超时），
+     * 以前 socket 固定 5 秒读超时：一条慢命令还没回话就先超时，之后读到的下一条响应会错位到上一条请求上。
+     */
+    private static int timeoutFor(String cmd) {
+        if ("launch".equals(cmd) || "move".equals(cmd) || "input".equals(cmd) || "inspect".equals(cmd)) return 30000;
+        if ("open".equals(cmd)) return 20000;
+        if ("capture".equals(cmd)) return 15000;
+        return 10000;
+    }
+
+    /** 上一次失败是不是「helper 丢了」（断连/超时/读写失败）—— 插件据此清掉本地会话表。 */
+    private static volatile boolean sessionLost = false;
+
+    public static boolean takeSessionLoss() {
+        synchronized (LOCK) {
+            boolean v = sessionLost;
+            sessionLost = false;
+            return v;
+        }
+    }
+
     /** 发一条命令并读回一行 JSON。调用方先 ensureHelper。 */
     public static JSONObject call(Context c, JSONObject req) throws Exception {
         synchronized (LOCK) {
             if (!aliveLocked()) throw new IllegalStateException("虚拟屏 helper 没在跑（先 vdisplay_open）");
+            String cmd = req.optString("cmd", "");
+            int to = timeoutFor(cmd);
             req.put("token", token);
-            out.write(req.toString());
-            out.write('\n');
-            out.flush();
-            String line = in.readLine();
+            String line;
+            try {
+                sock.setSoTimeout(to);
+                out.write(req.toString());
+                out.write('\n');
+                out.flush();
+                line = in.readLine();
+            } catch (java.net.SocketTimeoutException te) {
+                sessionLost = true;
+                closeSocketLocked();
+                throw new IllegalStateException("虚拟屏 helper 响应超时（" + (to / 1000) + " 秒没回话），会话已失效；请重新 vdisplay_open");
+            } catch (java.io.IOException ioe) {
+                sessionLost = true;
+                closeSocketLocked();
+                throw new IllegalStateException("虚拟屏 helper 连接断了（" + ioe.getMessage() + "），请重新 vdisplay_open");
+            }
             if (line == null) {
+                sessionLost = true;
                 closeSocketLocked();
                 throw new IllegalStateException("虚拟屏 helper 断开了（进程被系统杀了？重新 vdisplay_open）");
             }

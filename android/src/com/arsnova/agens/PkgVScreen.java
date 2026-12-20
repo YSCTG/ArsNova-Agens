@@ -95,6 +95,9 @@ public final class PkgVScreen {
 
     // ---------------------------------------------------------------- 公共小工具
 
+    /** 默认最多同时 2 个虚拟屏会话（自动挑 work1 / work2）。 */
+    private static final int MAX_SESSIONS = 2;
+
     private static VSession pick(JSONObject a) {
         String slot = a.optString("session", "").trim();
         synchronized (SESSIONS) {
@@ -115,7 +118,16 @@ public final class PkgVScreen {
                 req.put(k, args.get(k));
             }
         }
-        return VScreen.call(ctx.app(), req);
+        try {
+            return VScreen.call(ctx.app(), req);
+        } catch (Exception e) {
+            // helper 断了 / 超时：本地会话表已经不可信（屏和任务多半已经没了），清掉 ——
+            // 否则下一次 vdisplay_open 永远报「会话已存在」，只能杀 App 才能恢复
+            if (VScreen.takeSessionLoss()) {
+                synchronized (SESSIONS) { SESSIONS.clear(); }
+            }
+            throw e;
+        }
     }
 
     /** 走 helper 的 input -d（坐标点按 / 滑动 / 按键 / 文字）。 */
@@ -211,12 +223,14 @@ public final class PkgVScreen {
             String slot = a.optString("session", "").trim();
             synchronized (SESSIONS) {
                 if (slot.isEmpty()) {
-                    for (String cand : new String[]{"work1", "work2", "work3"}) {
+                    for (String cand : new String[]{"work1", "work2"}) {
                         if (!SESSIONS.containsKey(cand)) { slot = cand; break; }
                     }
-                    if (slot.isEmpty()) return "错误：会话槽已满，先 vdisplay_close 一个";
+                    if (slot.isEmpty()) return "错误：会话槽已满（默认 2 个），先 vdisplay_close 一个";
                 } else if (SESSIONS.containsKey(slot)) {
                     return "会话 " + slot + " 已存在：" + SESSIONS.get(slot).toJson().toString();
+                } else if (SESSIONS.size() >= MAX_SESSIONS) {
+                    return "错误：会话槽已满（默认 2 个），先 vdisplay_close 一个";
                 }
             }
             String err = VScreen.ensureHelper(ctx.app());
@@ -612,19 +626,47 @@ public final class PkgVScreen {
                     targets.add(SESSIONS.values().iterator().next());
                 }
             }
-            if (targets.isEmpty()) return "没有可关闭的虚拟屏会话";
-            JSONObject req = new JSONObject();
-            if (all) req.put("all", true); else req.put("displayId", targets.get(0).displayId);
-            JSONObject r = callHelper(ctx, "close", req);
-            if (!r.optBoolean("ok", false)) return "错误：" + r.optString("error", "关闭失败");
-            boolean empty;
+            if (targets.isEmpty()) {
+                // 本地没有记录但 helper 可能还在（例如上次调用超时后本地表被清）：顺手停掉残留 helper
+                if (!VScreen.alive()) return "没有可关闭的虚拟屏会话";
+                try { VScreen.stop(ctx.app()); } catch (Throwable ignored) {}
+                return "没有可关闭的虚拟屏会话（已停止残留的 helper）";
+            }
+            // 先把本地会话移除：helper 已经死了 / 调用失败也能重开。
+            // 以前 helper 死后会话卡在表里，再 vdisplay_open 永远报「会话已存在」。
             synchronized (SESSIONS) {
                 for (VSession t : targets) SESSIONS.remove(t.slot);
-                empty = SESSIONS.isEmpty();
             }
-            if (empty) VScreen.stop(ctx.app());
+            UiAgentService usvc = UiAgentService.get();
+            if (usvc != null) {
+                for (VSession t : targets) {
+                    try { usvc.clearDisplay(t.displayId); } catch (Throwable ignored) {}
+                }
+            }
+            String helperNote = "";
+            if (all) {
+                JSONObject req = new JSONObject();
+                req.put("all", true);
+                try {
+                    JSONObject r = callHelper(ctx, "close", req);
+                    if (!r.optBoolean("ok", false)) helperNote = "（helper 返回：" + r.optString("error", "") + "）";
+                } catch (Throwable ex) {
+                    helperNote = "（helper 没响应，按已关闭处理）";
+                }
+            } else {
+                for (VSession t : targets) {
+                    JSONObject req = new JSONObject();
+                    req.put("displayId", t.displayId);
+                    try { callHelper(ctx, "close", req); } catch (Throwable ex) {
+                        helperNote = "（helper 没响应，按已关闭处理）";
+                    }
+                }
+            }
+            boolean nowEmpty;
+            synchronized (SESSIONS) { nowEmpty = SESSIONS.isEmpty(); }
+            if (nowEmpty) VScreen.stop(ctx.app());
             ctx.onTool("vdisplay_close", all ? "all" : targets.get(0).slot);
-            return "已关闭 " + targets.size() + " 个虚拟屏会话" + (empty ? "，helper 已停止" : "");
+            return "已关闭 " + targets.size() + " 个虚拟屏会话" + (nowEmpty ? "，helper 已停止" : "") + helperNote;
         }
     }
 

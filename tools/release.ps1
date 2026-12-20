@@ -67,6 +67,36 @@ $UpdateJson = Join-Path $Root 'update.json'
 $Sums       = Join-Path $Root 'SHA256SUMS'
 $Manifest   = Join-Path $Root 'android\AndroidManifest.xml'
 
+# ── 发布链加固（next-5）：签名 / 版本位核对用的工具（找不到就跳过并提示，不阻断 -Verify）──
+$TcCandidates = @((Join-Path $Root 'toolchain'), (Join-Path (Split-Path -Parent $Root) 'dsh-mobile\toolchain'))
+$Tc = $null
+foreach ($c in $TcCandidates) { if (Test-Path (Join-Path $c 'android-sdk')) { $Tc = $c; break } }
+$ApkSigner = $null; $Aapt2 = $null
+if ($Tc) {
+    $Jdk = Get-ChildItem $Tc -Directory | Where-Object { $_.Name -like 'jdk-*' } | Select-Object -First 1
+    if ($Jdk) { $env:JAVA_HOME = $Jdk.FullName }
+    $bt = Join-Path $Tc 'android-sdk\build-tools'
+    if (Test-Path $bt) {
+        $btDir = Get-ChildItem $bt -Directory | Sort-Object Name -Descending | Select-Object -First 1
+        if ($btDir) {
+            $ApkSigner = Join-Path $btDir.FullName 'apksigner.bat'
+            $Aapt2 = Join-Path $btDir.FullName 'aapt2.exe'
+        }
+    }
+}
+# 发布证书 = dshs.keystore 里 CN=DSH Android 的 SHA-256（换钥 = 所有老用户无法升级，别换）
+$ExpectedCert = '775f56eefea617bdf143cf96867fae8e26fb54266f2df66d5a15fc0bd12258e7'
+
+function Cmp-Ver($a, $b) {
+    $pa = "$a".Split('.'); $pb = "$b".Split('.')
+    for ($i = 0; $i -lt [Math]::Max($pa.Count, $pb.Count); $i++) {
+        $x = if ($i -lt $pa.Count) { [int]$pa[$i] } else { 0 }
+        $y = if ($i -lt $pb.Count) { [int]$pb[$i] } else { 0 }
+        if ($x -lt $y) { return -1 } elseif ($x -gt $y) { return 1 }
+    }
+    return 0
+}
+
 function Get-Asset($tag, $name) {
     # 用 --jq 只取三列 ASCII 安全的 TSV（name / size / digest），不把带中文的整份 JSON 交给 ConvertFrom-Json
     try {
@@ -188,12 +218,45 @@ Info "APK  $localSize / $localHash"
 $exists = & gh api "repos/$Slug/releases/tags/$Tag" 2>$null
 if ($LASTEXITCODE -eq 0 -and $exists) { Die "release $Tag 已经存在；要么删掉重发，要么换个版本号" }
 
+# ── 发布前核对：签名必须是发布密钥；APK 内版本位必须与清单一致；版本号必须递增 ──
+if ($ApkSigner -and (Test-Path $ApkSigner)) {
+    $signOut = (& $ApkSigner verify --print-certs $Apk 2>&1 | Out-String)
+    if ($LASTEXITCODE -ne 0) { Die "APK 签名校验失败：$($signOut.Trim())" }
+    if ($signOut -match 'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})') {
+        $cert = $Matches[1].ToLower()
+        if ($cert -ne $ExpectedCert) { Die "APK 不是用发布密钥签的（$cert ≠ $ExpectedCert）" }
+        Ok "签名证书 = 发布密钥（$($cert.Substring(0, 12))…）"
+    } else { Die '读不出版本签名证书（apksigner --print-certs 无输出）' }
+} else { Info '找不到 apksigner，跳过签名校验' }
+
+if ($Aapt2 -and (Test-Path $Aapt2)) {
+    $badge = (& $Aapt2 dump badging $Apk 2>&1 | Select-Object -First 1)
+    $apkVe = if ($badge -match "versionCode='(\d+)'") { [int]$Matches[1] } else { -1 }
+    $apkVn = if ($badge -match "versionName='([^']+)'") { $Matches[1] } else { '' }
+    $mMan = Select-String -Path $Manifest -Pattern 'android:versionCode="(\d+)"' | Select-Object -First 1
+    $manVe = if ($mMan) { [int]$mMan.Matches[0].Groups[1].Value } else { -1 }
+    if ($apkVn -ne $version -or $apkVe -ne $manVe) {
+        Die "APK 里的版本位（$apkVn / $apkVe）与 AndroidManifest（$version / $manVe）不一致 —— 这是旧包，重新跑 build-apk.ps1"
+    }
+    Ok "APK 版本位一致：$apkVn / $apkVe"
+} else { Info '找不到 aapt2，跳过版本位核对' }
+
+$curU = Get-Content $UpdateJson -Raw | ConvertFrom-Json
+if ($curU.version -and (Cmp-Ver $version $curU.version) -le 0) {
+    Die "版本号没有递增：新 $version ≤ 线上 $($curU.version)（Updater 按 versionName 数字段比较，用户收不到更新）"
+}
+Ok "版本递增：$($curU.version) → $version"
+
 # 先在本地产出 SHA256SUMS（上传的就是这个文件，不能事后改）
 Set-Content -Path $Sums -Value ("$localHash  $file") -Encoding ascii
 Info "已写 SHA256SUMS（本地）"
 
 Write-Host '  上传（190 MB，视网络 1–5 分钟）…' -ForegroundColor Cyan
-$ghArgs = @('release', 'create', $Tag, $Apk, $Sums, '-t', $Title, '-R', $Slug)
+$ghArgs = @('release', 'create', $Tag, $Apk, $Sums)
+# AbTools 的兜底下载地址指向 release 里的 abt.zip：有就一起挂上（主路径仍是 APK 内置 assets/abt.zip）
+$AbZip = Join-Path $Root 'android\assets\abt.zip'
+if (Test-Path $AbZip) { $ghArgs += $AbZip; Info '同时上传 abt.zip（AbTools 兜底地址）' }
+$ghArgs += @('-t', $Title, '-R', $Slug)
 if ($Notes -and (Test-Path $Notes)) { $ghArgs += @('-F', $Notes) } else { $ghArgs += @('-n', $Title) }
 & gh @ghArgs
 if ($LASTEXITCODE -ne 0) { Die 'gh release create 失败' }

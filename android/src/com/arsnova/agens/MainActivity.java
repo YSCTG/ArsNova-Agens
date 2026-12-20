@@ -676,7 +676,10 @@ public class MainActivity extends Activity implements Agent.Listener {
 
                                 // 平台能力对照：报告里必须如实写出手机端缺什么
                                 try {
-                                    String rep = SelfCheck.report(MainActivity.this);
+                                    // SelfCheck 在 dev.dex（PkgDev）里，宿主直接调会 NoClassDefFoundError：
+                                    // 先确保 dev 包装上，再走桥（F105）
+                                    Pkgs.ensure(MainActivity.this, "devtools", "PkgDev");
+                                    String rep = SelfCheckBridge.report(MainActivity.this);
                                     int at = rep.indexOf("平台能力");
                                     writeTestLog("platform  -> " + (at < 0 ? "缺章节"
                                             : rep.substring(at, Math.min(rep.length(), at + 150))

@@ -154,6 +154,14 @@ public class UiAgentService extends AccessibilityService {
         return displayId == android.view.Display.DEFAULT_DISPLAY ? getRootInActiveWindow() : null;
     }
 
+    /** 会话关闭后清掉该显示的 #序号 索引（别让旧索引留在内存里）。 */
+    public synchronized void clearDisplay(int displayId) {
+        try {
+            boundsByDisplay.remove(displayId);
+            labelsByDisplay.remove(displayId);
+        } catch (Throwable ignored) {}
+    }
+
     /** 指定显示的界面树里有没有密码输入框（isPassword）—— 给 vdisplay 的敏感屏检测用。 */
     public synchronized boolean hasPasswordOn(int displayId) {
         try {

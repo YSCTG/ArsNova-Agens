@@ -30,10 +30,11 @@ public final class AbTools {
 
     private static final String TAG = "ARN";
     private static final String ZIP = "abt.zip";
-    /** 工具链发布地址；跟着 App 版本走，改版本时同步。 */
+    /** 工具链发布地址（兜底：主路径是 APK 自带的 assets/abt.zip）；跟着 App 版本走，改版本时同步。
+     * 从 101.100 起 tools/release.ps1 会把 android/assets/abt.zip 一起挂到每个 release 上。 */
     private static final String[] URLS = {
-            "https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.96/abt.zip",
-            "https://gh-proxy.org/https://github.com/YSCTG/ArsNova-Agens/releases/download/v42.3/abt.zip",
+            "https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.100/abt.zip",
+            "https://gh-proxy.org/https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.100/abt.zip",
     };
     private static final long EXPECT_SIZE = 24541944;   // 约 16.5 MB
 

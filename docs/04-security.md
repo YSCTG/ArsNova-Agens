@@ -44,7 +44,7 @@
 | `ui.read` `ui.inspect` | A11Y | AUTO | 读界面树 |
 | `ui.act` | A11Y | AUTO | 点击 / 滑动 / 输入 |
 | `sys.settings` `pkg.install` `pkg.uninstall` `sys.input` | ADB | **CONFIRM** | 系统级操作 |
-| `vdisplay.read` `vdisplay.capture` `vdisplay.act` | A11Y / VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称） |
+| `vdisplay.read` `vdisplay.capture` `vdisplay.act` | VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称）。2026-12-20 起挂 VD 档：虚拟屏只有 VD 后端能建，没有后端时 8 个 vdisplay 工具整体不进清单；无障碍是 VD 之上的数据面 |
 | `vdisplay.session` | VD | **CONFIRM** | 创建/关闭后台虚拟屏、在其中启动 App（三档模式都问；后台会话一律拒） |
 
 档位不可用时**直接拒绝**（fail-closed），而不是降级去猜。

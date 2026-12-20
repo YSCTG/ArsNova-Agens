@@ -689,6 +689,8 @@ public class SettingsActivity extends Activity {
                 .onNegative(new Runnable() {
                     @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
+                        // 开了内置 shell，vdisplay_* 才可能进清单（VD 档就绪）：当前会话立刻重建一次工具表
+                        try { Agent.rebuildActiveTools(); } catch (Throwable ignored) {}
                         recreate();
                     }
                 })
@@ -696,6 +698,7 @@ public class SettingsActivity extends Activity {
                     @Override public void run() {
                         AdbCli.setEnabled(SettingsActivity.this, enable.isChecked());
                         toast(AdbCli.connect(SettingsActivity.this, host.getText().toString()));
+                        try { Agent.rebuildActiveTools(); } catch (Throwable ignored) {}
                         recreate();
                     }
                 })

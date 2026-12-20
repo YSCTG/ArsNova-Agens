@@ -308,8 +308,36 @@ public final class Main {
         cmd.add("-n");
         cmd.add(component);
         String out = exec(cmd, 15000);
+        // am start 的失败以前不看：把 Error/Exception 当成功返回，模型以为起来了
+        if (out.contains("Error:") || out.contains("does not exist") || out.contains("Exception")
+                || out.contains("Permission Denial")) {
+            return err("am start 失败：" + (out.length() > 240 ? out.substring(0, 240) : out));
+        }
+        // 再查一次 am stack list：任务必须真的出现在目标 display 上（有的 ROM 会静默丢回主屏或拦掉）
+        String pkg = component.substring(0, component.indexOf('/'));
+        int taskId = -1, rootTask = -1;
+        long t0 = SystemClock.uptimeMillis();
+        while (SystemClock.uptimeMillis() - t0 < 3000) {
+            List<TaskInfo> all = parseStacks(exec(java.util.Arrays.asList("/system/bin/am", "stack", "list"), 8000));
+            for (TaskInfo ti : all) {
+                if (ti.displayId != displayId) continue;
+                if (ti.pkg.equals(pkg) || ti.topComponent.startsWith(pkg + "/")) {
+                    taskId = ti.taskId; rootTask = ti.rootTaskId; break;
+                }
+            }
+            if (taskId >= 0) break;
+            try { Thread.sleep(250); } catch (InterruptedException ignored) {}
+        }
         JSONObject o = ok();
         o.put("out", out);
+        if (taskId < 0) {
+            o.put("ok", false);
+            o.put("error", "am start 已执行，但 3 秒内 " + pkg + " 没有出现在 display " + displayId
+                    + " 上（可能被系统丢回主屏或启动被拦截）");
+            return o;
+        }
+        o.put("taskId", taskId);
+        o.put("rootTaskId", rootTask);
         return o;
     }
 

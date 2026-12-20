@@ -88,10 +88,13 @@ public final class Policy {
         // 后台虚拟屏（PkgVScreen / vdisplay.dex）：
         //   read/capture/act 与 ui.* / screen.capture 对称：默认 AUTO，审批模式要问；
         //   session（建屏/启动 App/迁移/关屏）恒为 CONFIRM —— 三档模式都要确认。
-        //   主档 A11Y（无障碍跨屏数据面）备选 VD（内置 shell / root 的 helper 后端）。
-        put("vdisplay.read",    Tier.A11Y, Decision.AUTO,    "读后台虚拟屏的状态 / 窗口树", Tier.VD);
-        put("vdisplay.capture", Tier.A11Y, Decision.AUTO,    "截后台虚拟屏的画面", Tier.VD);
-        put("vdisplay.act",     Tier.A11Y, Decision.AUTO,    "在后台虚拟屏里点击 / 滑动 / 输入 / 按键", Tier.VD);
+        //   四个能力都挂 VD 档（内置 shell 已连 / root）：虚拟屏只有 VD 后端能建，
+        //   没有后端时 read/capture/act 必然没有会话可用 —— 以前主档写 A11Y，开无障碍没开 shell 时
+        //   8 个必败的 vdisplay_* 工具也会进清单；现在没有后端就整体不出现（fail-closed）。
+        //   无障碍（A11Y）仍是 VD 后端之上的数据面（dump / 按文字点 / 写文字 / 手势），但不单独解锁工具。
+        put("vdisplay.read",    Tier.VD,   Decision.AUTO,    "读后台虚拟屏的状态 / 窗口树");
+        put("vdisplay.capture", Tier.VD,   Decision.AUTO,    "截后台虚拟屏的画面");
+        put("vdisplay.act",     Tier.VD,   Decision.AUTO,    "在后台虚拟屏里点击 / 滑动 / 输入 / 按键");
         put("vdisplay.session", Tier.VD,   Decision.CONFIRM, "创建/关闭后台虚拟屏、在其中启动应用");
     }
 

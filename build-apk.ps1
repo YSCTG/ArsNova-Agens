@@ -6,6 +6,13 @@
 #  files as ANSI and mangles non-ASCII, which breaks parsing.
 # ============================================================
 
+param(
+    # Release builds must reuse the existing signing key. If dshs.keystore is missing we fail
+    # instead of silently generating a new identity (old installs could not upgrade over it).
+    # Pass -AllowNewKey only for a throwaway dev build.
+    [switch]$AllowNewKey
+)
+
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Proj = Join-Path $Root "android"
@@ -63,10 +70,15 @@ $Keytool = Join-Path $Jdk.FullName "bin\keytool.exe"
 
 # ---- 1. signing key ----
 $Keystore = Join-Path $Root "dshs.keystore"
+$KsPass = $env:DSHS_KS_PASS
+if (-not $KsPass) { $KsPass = 'dshandroid' }
 if (-not (Test-Path $Keystore)) {
-    Write-Host "[1/7] generate signing key"
+    if (-not $AllowNewKey) {
+        throw "dshs.keystore not found. Refusing to auto-generate a new signing key (installs signed with the old key could not upgrade). Restore the keystore, or pass -AllowNewKey for a throwaway dev build."
+    }
+    Write-Host "[1/7] generate signing key (-AllowNewKey)"
     & $Keytool -genkeypair -keystore $Keystore -alias dshandroid -keyalg RSA -keysize 2048 `
-        -validity 10000 -storepass dshandroid -keypass dshandroid `
+        -validity 10000 -storepass $KsPass -keypass $KsPass `
         -dname "CN=DSH Android, OU=Mobile, O=DSH, L=Local, ST=Local, C=CN" 2>&1 | Out-Null
 } else {
     Write-Host "[1/7] reuse signing key"
@@ -366,11 +378,23 @@ if ($LASTEXITCODE -ne 0) { throw "zipalign failed" }
 Write-Host "[7/7] apksigner"
 $final = Join-Path $Root "ArsNovaAgens.apk"
 Remove-Item $final -ErrorAction SilentlyContinue
-& $ApkSigner sign --ks $Keystore --ks-pass pass:dshandroid --key-pass pass:dshandroid `
+& $ApkSigner sign --ks $Keystore --ks-pass ("pass:" + $KsPass) --key-pass ("pass:" + $KsPass) `
     --ks-key-alias dshandroid --min-sdk-version $MinSdk `
     --out $final $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
 & $ApkSigner verify $final 2>&1 | ForEach-Object { Write-Host "   $_" }
+# Signer identity check: dev builds (-AllowNewKey) may use another key, release builds must not.
+$ExpectedCert = "775f56eefea617bdf143cf96867fae8e26fb54266f2df66d5a15fc0bd12258e7"
+$certOut = (& $ApkSigner verify --print-certs $final 2>&1 | Out-String)
+if ($certOut -match "certificate SHA-256 digest:\s*([0-9a-fA-F]{64})") {
+    $certSha = $Matches[1].ToLower()
+    Write-Host "   signer cert SHA-256: $certSha"
+    if (-not $AllowNewKey -and $certSha -ne $ExpectedCert) {
+        throw "APK is NOT signed with the release key (cert $certSha != $ExpectedCert)"
+    }
+} else {
+    Write-Host "   [!] could not read signer cert digest"
+}
 
 $f = Get-Item $final
 
