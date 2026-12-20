@@ -51,7 +51,7 @@ public final class LlmCfg {
         public final String[] efforts;
         /** 用哪个请求字段发：reasoning_effort / thinking / null（不发）。 */
         public final String field;
-        Model(String id, String label, String[] efforts, String field) {
+        public Model(String id, String label, String[] efforts, String field) {
             this.id = id; this.label = label;
             this.efforts = efforts; this.field = field;
         }

@@ -27,7 +27,7 @@ public final class Skill {
         public final String desc;
         public final String body;
 
-        S(String id, String name, String desc, String body) {
+        public S(String id, String name, String desc, String body) {
             this.id = id;
             this.name = name;
             this.desc = desc;

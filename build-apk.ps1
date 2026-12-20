@@ -98,7 +98,7 @@ if ($bad.Count -gt 0) {
 $dexFacing = @('LlmCfg.java','Kernel.java','DossierDialog.java','SettingsActivity.java',
                'Plugin.java','Skill.java','Prefs.java','Skin.java','Market.java','Mcp.java',
                'UiPlugins.java','PluginHooks.java','EnvSetup.java','Audit.java','Tools.java',
-               'Todo.java','Ext.java')
+               'Todo.java','Ext.java','VScreen.java')
 $bad2 = @()
 $warn2 = @()
 foreach ($f in $dexFacing) {
@@ -113,23 +113,21 @@ foreach ($f in $dexFacing) {
         $indent = if ($isMember) { 4 } else { 8 }
         $pad = '^\s{' + $indent + '}'
         if ($line -match ($pad + '(public|private|protected|\.\.\.|//|\*|/\*|@|\}|case |default)')) { continue }
-        if ($line -match ($pad + '(if|for|while|switch|return|else|try|catch|finally|new|throw)\b')) { continue }
-        if ($line -notmatch '\{\s*$') { continue }
+        if ($line -match ($pad + '(if|for|while|switch|return|else|try|catch|finally|new|throw|synchronized)\b')) { continue }
+        # 单行方法（整行写完，如 'void f() { ... }'）也要查：旧规则要求行尾是 '{'，会把它们整行跳过
+        $hasBlock = ($line -match '\{\s*$') -or ($line -match '\)\s*\{')
+        if (-not $hasBlock) { continue }
+        if ($line -match '=\s*new\s|->\s*\{\s*$') { continue }   # 匿名类 / lambda 赋值不是方法声明
         if ($isNestedMember) {
-            # 嵌套类里只报：以大写字母开头的构造器，或带类型的方法声明
-            $looksLikeCtor = $line -match '^\s{8}[A-Z]\w*\s*\('
-            $looksLikeMethod = $line -match '^\s{8}(void|boolean|int|long|String|View|JSONObject|File|Object)\s+\w+\s*\('
+            # 嵌套类里只报：以大写字母开头的构造器，或带类型的方法声明（必须区分大小写，否则 synchronized ( 会被当成构造器）
+            $looksLikeCtor = $line -cmatch '^\s{8}[A-Z]\w*\s*\('
+            $looksLikeMethod = $line -cmatch '^\s{8}(void|boolean|int|long|String|View|JSONObject|File|Object)\s+\w+\s*\('
             if (-not $looksLikeCtor -and -not $looksLikeMethod) { continue }
         } else {
             if ($line -notmatch '\(') { continue }
         }
-        if ($isMember) { $bad2 += ($f + ':' + $ln + '  ' + $line.Trim()) }
-        else { $warn2 += ($f + ':' + $ln + '  ' + $line.Trim()) }
+        $bad2 += ($f + ':' + $ln + '  ' + $line.Trim())
     }
-}
-if ($warn2.Count -gt 0) {
-    Write-Host '  [i] 嵌套类成员是包私有（只在包里真的用到时才致命）：' -ForegroundColor DarkYellow
-    foreach ($w in $warn2) { Write-Host ('      ' + $w) -ForegroundColor DarkGray }
 }
 
 if ($bad2.Count -gt 0) {
@@ -212,6 +210,7 @@ $optPkgs = @(
     @{ Name = "PkgLoop";     Dex = "loop" },
     @{ Name = "PkgImport";   Dex = "import" },
     # PkgRelay（relay.dex，电脑协同）已移出默认发行版 → extras/pc-bridge/
+    @{ Name = "PkgVScreen";  Dex = "vdisplay" },
     @{ Name = "PkgGuard";   Dex = "guard" },
     @{ Name = "PkgMode";     Dex = "modesel" },
     @{ Name = "PkgPlugins";  Dex = "plugins" },
@@ -255,6 +254,29 @@ foreach ($pk in $optPkgs) {
     if ($LASTEXITCODE -ne 0) { throw ("d8 optional " + $pk.Dex + " failed") }
     Move-Item (Join-Path $tmpOut "classes.dex") (Join-Path $pkgDex ($pk.Dex + ".dex")) -Force
     Write-Host ("   + assets/pkgdex/" + $pk.Dex + ".dex")
+}
+
+# ---- 4c. vshelper dex（后台虚拟屏的特权 helper；app_process 里跑，零宿主依赖） ----
+# 源码在 android/src-vshelper（不在宿主 javac 的源集里，单独编）。
+$vsHelperDex = $null
+$vsHelperSrc = Join-Path $Proj "src-vshelper"
+if (Test-Path $vsHelperSrc) {
+    $vsCls = Join-Path $Out "vshelper-classes"
+    $vsDexDir = Join-Path $Out "vshelper-dex"
+    New-Item -ItemType Directory -Force -Path $vsCls, $vsDexDir | Out-Null
+    $vsFiles = @(Get-ChildItem $vsHelperSrc -Recurse -Filter *.java | ForEach-Object { $_.FullName })
+    if ($vsFiles.Count -gt 0) {
+        & $Javac -source 8 -target 8 -nowarn -bootclasspath $AndroidJar -classpath $AndroidJar `
+            -d $vsCls -encoding UTF-8 $vsFiles 2>&1 | ForEach-Object { Write-Host "   $_" }
+        if ($LASTEXITCODE -ne 0) { throw "vshelper javac failed" }
+        $vsJar = Join-Path $Out "vshelper.jar"
+        & $Jar cf $vsJar -C $vsCls .
+        & $D8 --lib $AndroidJar --min-api $MinSdk --output $vsDexDir $vsJar 2>&1 |
+            Where-Object { $_ -notmatch '^   Warning' } | ForEach-Object { Write-Host "   $_" }
+        if ($LASTEXITCODE -ne 0) { throw "vshelper d8 failed" }
+        $vsHelperDex = Join-Path $vsDexDir "classes.dex"
+        Write-Host ("   + assets/vscreen/helper.dex (" + [math]::Round((Get-Item $vsHelperDex).Length/1KB,1) + " KB)")
+    }
 }
 
 
@@ -322,6 +344,15 @@ foreach ($p in (Get-ChildItem $pkgDex -Filter "*.dex" -ErrorAction SilentlyConti
     $e = $zip.GetEntry($entry); if ($e) { $e.Delete() }
     [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
         $zip, $p.FullName, $entry,
+        [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
+    Write-Host "   + $entry"
+}
+# 虚拟屏 helper（app_process 里跑的 dex）
+if ($vsHelperDex -and (Test-Path $vsHelperDex)) {
+    $entry = "assets/vscreen/helper.dex"
+    $e = $zip.GetEntry($entry); if ($e) { $e.Delete() }
+    [System.IO.Compression.ZipFileExtensions]::CreateEntryFromFile(
+        $zip, $vsHelperDex, $entry,
         [System.IO.Compression.CompressionLevel]::Optimal) | Out-Null
     Write-Host "   + $entry"
 }

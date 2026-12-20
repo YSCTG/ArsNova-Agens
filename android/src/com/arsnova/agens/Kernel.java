@@ -98,8 +98,15 @@ public final class Kernel {
     /** 一个工具：名字、能力档位、说明、参数 schema、实现。 */
     public static abstract class PkgTool {
         public abstract String name();
-        /** 过 Policy 闸门用的能力名，例如 "fs.read"。 */
+        /** 过 Policy 闸门用的能力名，例如 "fs.read"。工具清单门禁按它判断。 */
         public abstract String capability();
+        /**
+         * 按本次参数决定实际要过的能力（默认就是 capability()）。
+         * 同一个工具里危险程度不同的 action 可以分开授权，例如 adb 工具：
+         * status/connect 是 shell，action=shell 是 adb.shell（恒 CONFIRM）。
+         * 旧插件不覆盖它，行为不变。
+         */
+        public String capability(JSONObject args) { return capability(); }
         public abstract String description();
         /** 参数 schema（ToolCatalog.tool 的第三个参数）。 */
         public abstract JSONObject schema() throws Exception;
@@ -425,7 +432,7 @@ public final class Kernel {
             return "错误：" + owner.name + " 这个能力包已被关掉（设置 → 能力包 里可以重新打开）";
         }
         try {
-            String cap = t.capability();
+            String cap = t.capability(args);
             if (cap != null && !cap.isEmpty() && Policy.cap(cap) == null) {
                 return "错误：当前模式不认识能力 " + cap;
             }
@@ -456,7 +463,7 @@ public final class Kernel {
             keys = new String[]{"path", "file", "dir", "pattern"};
         } else if (cap != null && cap.startsWith("net.")) {
             keys = new String[]{"url", "host", "endpoint", "query"};
-        } else if ("shell".equals(cap)) {
+        } else if ("shell".equals(cap) || "adb.shell".equals(cap)) {
             keys = new String[]{"command", "cmd"};
         } else if ("code.exec".equals(cap)) {
             keys = new String[]{"script", "path", "file", "code"};
@@ -464,6 +471,9 @@ public final class Kernel {
             keys = new String[]{"path", "zip", "url", "file", "name", "id"};
         } else if ("app.launch".equals(cap)) {
             keys = new String[]{"package", "app"};
+        } else if (cap != null && cap.startsWith("vdisplay.")) {
+            // 不取 text：vdisplay_type 输入的可能是密码/验证码，不能进确认框与审计
+            keys = new String[]{"session", "package", "app", "component", "target"};
         } else {
             keys = new String[]{"path", "url", "command", "cmd", "file", "package", "query", "name", "text"};
         }
@@ -474,6 +484,8 @@ public final class Kernel {
             if (s.isEmpty()) continue;
             return s.length() > 160 ? s.substring(0, 160) + "…" : s;
         }
+        // vdisplay_close(all=true) 没有槽名：给个固定范围 "all"，让「本任务内都允许」能记住它
+        if (cap != null && cap.startsWith("vdisplay.") && args.optBoolean("all", false)) return "all";
         return name;
     }
 
@@ -484,7 +496,7 @@ public final class Kernel {
     private static final class GatedCtx implements Ctx {
         private final Ctx base;
         private final String cleared;
-        GatedCtx(Ctx base, String cleared) { this.base = base; this.cleared = cleared; }
+        public GatedCtx(Ctx base, String cleared) { this.base = base; this.cleared = cleared; }
         public Context app() { return base.app(); }
         public File workspace() { return base.workspace(); }
         public void onTool(String n, String d) { base.onTool(n, d); }

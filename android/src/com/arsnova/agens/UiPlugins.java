@@ -79,7 +79,7 @@ public final class UiPlugins {
     static final class Loaded {
         final String id, title, subtitle;
         final UiPlugin impl;
-        Loaded(String id, String title, String subtitle, UiPlugin impl) {
+        public Loaded(String id, String title, String subtitle, UiPlugin impl) {
             this.id = id; this.title = title; this.subtitle = subtitle; this.impl = impl;
         }
     }
@@ -127,9 +127,19 @@ public final class UiPlugins {
             String id = m.optString("id", "").trim();
             String cls = m.optString("class", "").trim();
             if (id.isEmpty() || cls.isEmpty()) return "错误：plugin.json 缺 id 或 class";
-            if (!id.matches("[A-Za-z0-9._-]+")) return "错误：id 只能用字母数字和 . _ -";
+            // 与市场/桌面导入同一套规则：只允许 [A-Za-z0-9._-]，不能以 . 开头或结尾
+            //（"." / ".." 曾能通过旧正则，把 classes.dex 写到 files/ 根目录并立刻被加载）
+            if (!Market.safeName(id)) return "错误：id 只能用字母数字和 . _ -，且不能以 . 开头或结尾";
 
-            File dir = new File(root(c), id);
+            File rootDir = root(c);
+            File dir = new File(rootDir, id);
+            try {
+                if (!dir.getCanonicalPath().startsWith(rootDir.getCanonicalPath() + File.separator)) {
+                    return "错误：id 越界";
+                }
+            } catch (Throwable t) {
+                return "错误：id 非法";
+            }
             //noinspection ResultOfMethodCallIgnored
             dir.mkdirs();
             writeOut(new File(dir, "classes.dex"), zf.getInputStream(zf.getEntry(dexPath)));

@@ -160,9 +160,9 @@ public final class DossierDialog {
 
     /** 关闭时回调（每次关闭都触发一次）。用于 CountDownLatch 这类"关掉就该继续"的流程。 */
     /** false = 点遮罩不关闭（下载进度这类不能误关的弹窗）。 */
-    DossierDialog cancelable(boolean b) { this.cancelable = b; return this; }
+    public DossierDialog cancelable(boolean b) { this.cancelable = b; return this; }
 
-    DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
+    public DossierDialog onDismiss(Runnable r) { this.onDismissCb = r; return this; }
 
     public DossierDialog onPositive(Runnable r) { this.onPositive = r; return this; }
 
@@ -180,7 +180,7 @@ public final class DossierDialog {
                 .setInterpolator(new android.view.animation.DecelerateInterpolator(1.6f)).start();
     }
 
-    boolean isShowing() { return veil.getParent() != null; }
+    public boolean isShowing() { return veil.getParent() != null; }
 
     public void dismiss() {
         if (veil.getParent() == null) return;

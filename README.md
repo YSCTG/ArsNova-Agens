@@ -26,7 +26,7 @@
 **An agent that runs on your phone — not a chat box.**
 
 A DeepSeek agent harness written from scratch in Java for Android. One API key, no root,
-no PC, no bundled Linux. 76 MB and 330 ms to a working screen.
+no PC, no bundled Linux. One ~190 MB APK, and everything runs on the phone itself.
 
 It reads what is on the screen and taps for you, runs shell commands and Python, drives a
 real browser, writes Office documents and media files, and can fan work out to a team of
@@ -73,7 +73,7 @@ assertion or a log line behind it.
 | Schedules | Recurring tasks in a foreground service |
 | Workspaces | Any folder on the phone, each with its own conversation history |
 
-48 tools in total. The tool list is frozen per session on purpose: toggling a plugin affects
+113 tools in total. The tool list is frozen per session on purpose: toggling a plugin affects
 new sessions only, so a running task never loses a tool mid-flight.
 
 ### Why not just bundle a Linux runtime
@@ -86,7 +86,7 @@ This project takes the other road: rewrite the loop natively.
 
 | | Runtime-in-a-box | ArsNova Agens |
 |---|---|---|
-| Install size | APK + ~1 GB runtime | **76 MB total** |
+| Install size | APK + ~1 GB runtime | **~190 MB total** |
 | Cold start | must boot a Linux environment | **321–424 ms** (measured) |
 | Idle memory | not published | **74 MB PSS** (measured) |
 | Tool overhead | every call crosses the compatibility layer | direct `fork/exec` of a native binary |
@@ -105,7 +105,7 @@ release 14.1 and have not regressed since; the self check is measured on every r
 |---|---|
 | Cold start (`am start -W`) | **321 / 330 / 424 ms** |
 | PSS at idle | **74 MB** |
-| APK size | **76 MB**, of which 65 MB is the bundled toolchain |
+| APK size | **~190 MB** (bundled toolchain + office rendering engine) |
 | On-device self check | **19/19 in about 250 ms** |
 | Context compaction | `1,200,463 → 61,223 characters` |
 
@@ -208,7 +208,7 @@ android/src/com/arsnova/agens/
 The host is a shell. Behaviour lives in packages.
 
 ```
-android/src/com/arsnova/agens/Pkg*.java   28 packages, each its own dex
+android/src/com/arsnova/agens/Pkg*.java   29 packages, each its own dex
   PkgShell   shell + background jobs      PkgWeb     search, fetch, render
   PkgFs      read/write/glob/grep         PkgOffice  docx/xlsx/pptx/pdf
   PkgAgent   sub-agents                   PkgGuard   policy modes
@@ -258,7 +258,6 @@ Grants are scoped: a confirmation offers *once*, *this task* (same directory or 
 8 hours), or *deny*. Repeat work in the same place stops asking — that is what makes the
 gate survivable inside a real task.
 
-| Leaving the machine | uploading data | confirm |
 
 Three modes, pick one:
 
@@ -272,7 +271,6 @@ What no mode turns off: workspace path containment, archive path checks, unregis
 denial, plugin execution consent. Those are code, not prompts — a mode changes what you are
 asked, not what is enforced.
 
-| Leaving the machine | uploading data | confirm |
 
 Background jobs go through the same gate as foreground commands: `job_start` used to skip
 the dangerous-command check, and that hole is closed.
@@ -323,7 +321,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 **一个跑在手机上的 agent，不是一个聊天窗口。**
 
 用 Java 从零为 Android 重写的 DeepSeek agent harness。一个 API key，不需要 root，
-不需要电脑，不在手机里塞 Linux。76 MB，330 毫秒就能开始干活。
+不需要电脑，不在手机里塞 Linux。一个约 190 MB 的 APK，全部跑在手机上。
 
 它能读屏幕、替你点、跑 shell 和 Python、开一个真正的浏览器、生成本地 Office 与媒体文件，
 还能把活派给一队子智能体。
@@ -362,7 +360,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 | 定时 | 前台服务里的周期任务 |
 | 工作区 | 手机上任意目录，各自独立的对话历史 |
 
-一共 48 个工具。工具表按会话冻结：开关插件只影响新会话，跑着的任务不会中途丢工具。
+一共 113 个工具（29 个 dex 能力包、28 个能力）。工具表按会话冻结：开关插件只影响新会话，跑着的任务不会中途丢工具。
 
 ### 为什么不干脆塞一个 Linux 运行时
 
@@ -373,13 +371,13 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 
 | | 塞运行时 | ArsNova Agens |
 |---|---|---|
-| 安装体积 | APK + 约 1 GB | **共 76 MB** |
+| 安装体积 | APK + 约 1 GB | **约 190 MB** |
 | 冷启动 | 要先拉起 Linux 环境 | **321–424 ms**（实测） |
 | 空闲内存 | 未公开 | **74 MB PSS**（实测） |
 | 工具开销 | 每次调用穿过兼容层 | 直接 `fork/exec` 原生二进制 |
 | 构建 | Flutter + Node + JDK + SDK/NDK | `aapt2 + javac + d8 + apksigner` |
 | 许可 | AGPL-3.0 | **PolyForm Noncommercial（非商用）** |
-| 生态广度 | `apt install` 能装的都能用 | 固定 48 个工具（+ MCP 扩展）|
+| 生态广度 | `apt install` 能装的都能用 | 固定 113 个工具（+ MCP 扩展）|
 
 两条路都成立。这笔交易是"用广度换重量"，这个项目选了重量。
 
@@ -391,7 +389,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 |---|---|
 | 冷启动（`am start -W`） | **321 / 330 / 424 ms** |
 | 空闲 PSS | **74 MB** |
-| APK | **76 MB**（其中 65 MB 是内置工具链） |
+| APK | **约 190 MB**（内置工具链 + 文档渲染引擎） |
 | 端上自检 | **19/19，约 250 ms** |
 | 上下文压缩 | `1,200,463 → 61,223 字符` |
 
@@ -458,7 +456,7 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 宿主只是一层壳。行为住在包里。
 
 ```
-android/src/com/arsnova/agens/Pkg*.java   28 个包，各自一个 dex
+android/src/com/arsnova/agens/Pkg*.java   29 个包，各自一个 dex
   PkgShell   终端与后台任务      PkgWeb     搜索、抓取、渲染
   PkgFs      读写、glob、grep     PkgOffice  文档四件套
   PkgAgent   子智能体             PkgGuard   权限模式
@@ -502,7 +500,6 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 授权是带范围的：确认框给三个选项 —— *只这一次* / *本任务内*（同目录或同主机，8 小时）/ *拒绝*。
 同一个地方反复干活只停一次，这是让闸门在真实任务里活得下去的关键。
 
-| 离开本机 | 上传数据 | 确认 |
 
 三档由你选：
 
@@ -513,7 +510,6 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 **任何模式都关不掉的**：工作区路径包含检查、压缩包路径检查、未登记工具拒绝、插件执行同意。
 那些是代码，不是提示 —— 模式改变的是"问你什么"，不是"执行什么"。
 
-| 离开本机 | 上传数据 | 确认 |
 
 后台任务和前台命令走同一套闸门：`job_start` 以前绕过了危险命令检查，这个洞已经堵上。
 

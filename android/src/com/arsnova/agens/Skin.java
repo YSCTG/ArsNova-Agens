@@ -148,7 +148,7 @@ public final class Skin {
             line.setStrokeWidth(Math.max(1f, 1f * density * 0.8f));
         }
 
-        void setActive(boolean a) { active = a; invalidateSelf(); }
+        public void setActive(boolean a) { active = a; invalidateSelf(); }
 
         @Override public void draw(Canvas canvas) {
             Rect b = getBounds();

@@ -263,7 +263,7 @@ public final class Mcp {
         volatile boolean dead;
         boolean initialized;
 
-        Stdio(Context c, Server s) throws Exception {
+        public Stdio(Context c, Server s) throws Exception {
             proc = new ProcessBuilder("/system/bin/sh", "-c", s.command)
                     .directory(Ws.active(c))
                     .redirectErrorStream(true)
@@ -306,9 +306,9 @@ public final class Mcp {
             t.start();
         }
 
-        boolean alive() { return !dead && proc.isAlive(); }
+        public boolean alive() { return !dead && proc.isAlive(); }
 
-        JSONObject rpc(String method, JSONObject params, boolean notify) throws Exception {
+        public JSONObject rpc(String method, JSONObject params, boolean notify) throws Exception {
             long id = System.nanoTime();
             java.util.concurrent.CountDownLatch latch = null;
             if (!notify) {
@@ -337,7 +337,7 @@ public final class Mcp {
             return result == null ? new JSONObject() : result;
         }
 
-        void ensureInit() throws Exception {
+        public void ensureInit() throws Exception {
             if (initialized) return;
             JSONObject params = new JSONObject();
             params.put("protocolVersion", "2024-11-05");

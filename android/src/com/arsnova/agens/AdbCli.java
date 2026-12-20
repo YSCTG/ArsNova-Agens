@@ -115,15 +115,22 @@ public final class AdbCli {
     public static String ensureConnected(Context c) {
         if (!installed(c)) return "";
         String s = serial(c);
-        if (!s.isEmpty()) return s;
+        if (!s.isEmpty()) {
+            try { Prefs.get(c).edit().putBoolean("adb_last_ok", true).apply(); } catch (Throwable ignored) {}
+            return s;
+        }
         String dev = run(c, new String[]{"devices"}, 8000);
-        if (looksUnauthorized(dev)) return "";      // 授权问题，重连也没用
+        if (looksUnauthorized(dev)) {
+            try { Prefs.get(c).edit().putBoolean("adb_last_ok", false).apply(); } catch (Throwable ignored) {}
+            return "";      // 授权问题，重连也没用
+        }
         for (int round = 0; round < 2; round++) {
             for (String h : candidates(c)) {
                 run(c, new String[]{"connect", h}, 15000);
                 s = serial(c);
                 if (!s.isEmpty()) {
                     Prefs.get(c).edit().putString("adb_host", h).apply();
+                    try { Prefs.get(c).edit().putBoolean("adb_last_ok", true).apply(); } catch (Throwable ignored) {}
                     Log.i(TAG, "adb 自愈成功 " + h);
                     return s;
                 }
@@ -145,7 +152,10 @@ public final class AdbCli {
                     + "以及 adbd 是否在 " + target + " 上监听（插电脑执行一次 adb tcpip 5555）";
         }
         Log.i(TAG, "adb connect " + target + " → " + out.replace("\n", " "));
-        if (out.contains("connected to")) Prefs.get(c).edit().putString("adb_host", target).apply();
+        if (out.contains("connected to")) {
+            Prefs.get(c).edit().putString("adb_host", target).apply();
+            try { Prefs.get(c).edit().putBoolean("adb_last_ok", true).apply(); } catch (Throwable ignored) {}
+        }
         Audit.record(c, "adb", "连接", target + " · " + oneLine(out));
         return out;
     }
@@ -168,8 +178,31 @@ public final class AdbCli {
                     + "或打开无线调试配对（当前候补地址 " + java.util.Arrays.toString(candidates(c)) + "）";
         }
         String out = run(c, new String[]{"-s", s, "shell", cmd}, timeoutMs);
-        Audit.record(c, "adb", "shell", oneLine(cmd) + " → " + oneLine(out));
+        // 审计不落明文：命令里可能有密码/验证码/令牌（input text / settings put …），只记头、长度、哈希前缀
+        Audit.record(c, "adb", "shell", digestOf(cmd) + " → " + out.length() + " 字");
         return out.isEmpty() ? "（无输出）" : out;
+    }
+
+    /** 审计用摘要：命令头 + 长度 + SHA-256 前 8 位十六进制。 */
+    static String digestOf(String cmd) {
+        String t = cmd == null ? "" : cmd;
+        String head = "";
+        String trimmed = t.trim();
+        if (!trimmed.isEmpty()) {
+            head = trimmed.split("\\s+")[0];
+            int slash = head.lastIndexOf('/');
+            if (slash >= 0 && slash < head.length() - 1) head = head.substring(slash + 1);
+            if (head.length() > 24) head = head.substring(0, 24);
+        }
+        String h = "--------";
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(t.getBytes("UTF-8"));
+            StringBuilder sb = new StringBuilder();
+            for (int i = 0; i < 4; i++) sb.append(String.format("%02x", d[i]));
+            h = sb.toString();
+        } catch (Throwable ignored) {}
+        return (head.isEmpty() ? "?" : head) + " …(" + t.length() + " 字 · " + h + ")";
     }
 
 

@@ -10,7 +10,7 @@
 
 **跑在 Android 手机上的 Agent 运行时**：真终端、真文件、真界面操作、可插拔的能力包、外加一台可选的远程电脑。
 
-不是聊天套壳。对话是控制台，真正干活的是 101 个工具调用。
+不是聊天套壳。对话是控制台，真正干活的是 113 个工具调用。
 
 ---
 
@@ -23,7 +23,7 @@
 | 层 | 职责 | 体量 |
 |---|---|---|
 | 宿主 | 窗口、Agent 循环、策略闸门、包加载器、运行时（Python/Node/Shell/WebOffice） | 32,240 行 / 120 个类 |
-| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 约 13.5k 行 / 34 个类 / 28 个 dex |
+| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 约 14.5k 行 / 35 个类 / 29 个 dex |
 
 宿主里**没有任何工具定义**。`kernel, policy, loop, loader, bridges` 故意留在宿主 —— 如果循环本身是可替换的包，一个包就能关掉闸门、改审计、自己调度自己，那就没有可信的执行者了。
 
@@ -47,7 +47,8 @@
 
 ```
 ├─ classes.dex / classes2.dex        宿主
-├─ assets/pkgdex/<name>.dex          28 个能力包
+├─ assets/pkgdex/<name>.dex          29 个能力包
+├─ assets/vscreen/helper.dex         虚拟屏特权 helper（app_process，零宿主依赖）
 └─ lib/arm64-v8a/*.so                17 个原生库（Python / LibreOffice / NSS / Node 相关）
 ```
 
@@ -107,7 +108,7 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 
 ## 六、工具与能力模型
 
-**101 个工具 / 23 个能力 / 3 个档位。**（2026-12-18 起 `relay` 的 7 个工具移出默认发行版）
+**113 个工具 / 28 个能力 / 3 个档位 + 虚拟屏后端档 VD。**（2026-12-18：`relay` 7 个工具移出；新增 `vdisplay` 12 个工具 / 4 个能力。2026-12-20：`adb` 工具的 `action=shell` 拆为能力 `adb.shell`，恒 CONFIRM、后台硬拒）
 
 | 档位 | 含义 |
 |---|---|
@@ -118,12 +119,13 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 按能力分组的工具数：
 
 ```
-fs.read 22 · agent.spawn 21 · fs.write 17 · net.fetch 10 · shell 9
-ui.inspect 4 · code.install 4 · ui.act 4 · app.launch 3 · mcp.call 2
+fs.read 25 · agent.spawn 21 · fs.write 17 · net.fetch 10 · shell 9
+vdisplay.act 4 · vdisplay.session 4 · vdisplay.read 3 · ui.inspect 4 · code.install 4 · ui.act 4
+app.launch 3 · mcp.call 2 · vdisplay.capture 1
 app.list · notify · net.listen · screen.capture · agent.render（各 1）
 ```
 
-各包工具数：`agent 13`、`shell 10`、`team 10`、`app 9`、`fs 9`、`web 8`、
+各包工具数：`agent 13`、`vdisplay 12`、`shell 10`、`team 10`、`app 9`、`fs 9`、`web 8`、
 `media 6`、`ui 5`、`dev 5`、`import 5`、`author 4`、`core 3`、`goal 3`、`schedule 3`、`lab 2`。
 
 **不变量**：工具声明的能力必须已在 `Policy` 表里注册。
@@ -251,17 +253,17 @@ App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
 | 包内 | 14,182 行 / 35 个类 |
 | 宿主 | 32,240 行 / 120 个类 |
 | 最大文件 | `MainActivity` 5,615 / `Agent` 2,112 / `OfficeImpl` 1,610 / `SettingsActivity` 1,553 |
-| 工具 | 101 |
-| 能力 | 23 |
-| 包 dex | 28 |
+| 工具 | 113 |
+| 能力 | 28 |
+| 包 dex | 29 |
 | APK | 189.7 MB，17 个 `.so`，ABI 仅 `arm64-v8a` |
-| 版本 | versionName `101.99` / versionCode `385` |
+| 版本 | versionName `101.99` / versionCode `386` |
 | 构建 | 5–8 分钟 |
 
 > **口径**：三个行数都是逐文件 `-split "\n"` 累计（每个文件末尾的空行算一行）；
 > 按 `Get-Content` 数行是 46,267 / 14,147 / 32,120。
-> **能力**：`Policy.java` 里有 24 条 `put(`，其中 `ui.read` 与 `ui.inspect` 同义，
-> 所以"23 个能力"是按语义数；要复核请数 `put(` 并减这一对。
+> **能力**：`Policy.java` 里现有 29 条 `put(`（2026-12-20），其中 `ui.read` 与 `ui.inspect` 同义，
+> 所以"28 个能力"是按语义数；要复核请数 `put(` 并减这一对。后台/无人值守硬拒名单见 `Policy.neverAuto`。
 
 ---
 
@@ -320,7 +322,8 @@ App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
 | `PkgChat.java` | 910 | 对话渲染（chat.dex） |
 | `Tests.java` / `SelfCheck.java` | 906 / 859 | 端上自检（dev.dex） |
 
-包内实现分布在 28 个在用的 `Pkg*.java`（`PkgRelay` 已移到 `extras/pc-bridge/`）与 `Extra` 里声明的引擎类中。
+包内实现分布在 29 个在用的 `Pkg*.java`（`PkgRelay` 已移到 `extras/pc-bridge/`）与 `Extra` 里声明的引擎类中。
+后台虚拟屏的特权 helper 源码单独放在 `android/src-vshelper/`（不进宿主 javac 源集，由构建脚本单独编成 `assets/vscreen/helper.dex`）。
 
 ---
 

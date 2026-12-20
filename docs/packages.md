@@ -2,7 +2,7 @@
 
 > 这张表从源码生成（`Pkg*.java` 里的 `Kernel.Pkg` 与 `PkgTool` 声明），不是手写的。
 
-共 **28 个包**、**101 个工具**、**23 个能力**（2026-12-18 起 `relay` / `PkgRelay` 的 7 个工具已移出默认发行版 → `extras/pc-bridge/`）。
+共 **29 个包**、**113 个工具**、**28 个能力**（2026-12-18：`relay` 已移出默认发行版；新增 `vdisplay` 后台虚拟屏：12 工具 / 4 能力；2026-12-20：`adb` 工具的 `action=shell` 改走新能力 `adb.shell`，恒 CONFIRM）。
 
 
 ## 包
@@ -28,6 +28,7 @@
 | `mcp` | MCP | `PkgMcp.dex` | 0 | 1 |
 | `media` | 图像与视频 | `PkgMedia.dex` | 6 | 0 |
 | `modesel` | 模式与软件源 | `PkgMode.dex` | 0 | 2 |
+| `office` | 文档与表格 | `PkgOffice.dex` | 6 | 0 |
 | `pluginsui` | 插件管理界面 | `PkgPlugins.dex` | 0 | 1 |
 | `schedule` | 定时任务 | `PkgSchedule.dex` | 3 | 0 |
 | `shell` | 命令行与运行时 | `PkgShell.dex` | 10 | 0 |
@@ -35,6 +36,7 @@
 | `store` | 会话存储 | `PkgStore.dex` | 0 | 0 |
 | `team` | 智能体团队 | `PkgTeam.dex` | 10 | 0 |
 | `ui` | 无障碍界面控制 | `PkgUi.dex` | 5 | 0 |
+| `vdisplay` | 后台虚拟屏 | `PkgVScreen.dex` | 12 | 1 |
 | `web` | 网络与浏览器 | `PkgWeb.dex` | 8 | 0 |
 
 ## 工具
@@ -56,7 +58,7 @@
 | `ui_plugin_install` | `code.install` | PkgAgent |
 | `workflow` | `agent.spawn` | PkgAgent |
 | `workflow_script` | `shell` | PkgAgent |
-| `adb` | `shell` | PkgApp |
+| `adb` | `shell`（`action=shell` 时按参数走 `adb.shell`） | PkgApp |
 | `apk_install` | `app.launch` | PkgApp |
 | `app_build` | `fs.write` | PkgApp |
 | `app_launch` | `app.launch` | PkgApp |
@@ -102,6 +104,18 @@
 | `video_audio` | `fs.read` | PkgMedia |
 | `video_frame` | `fs.read` | PkgMedia |
 | `video_scan` | `fs.read` | PkgMedia |
+| `vdisplay_caps` | `vdisplay.read` | PkgVScreen |
+| `vdisplay_close` | `vdisplay.session` | PkgVScreen |
+| `vdisplay_dump` | `vdisplay.read` | PkgVScreen |
+| `vdisplay_gesture` | `vdisplay.act` | PkgVScreen |
+| `vdisplay_handoff` | `vdisplay.session` | PkgVScreen |
+| `vdisplay_input` | `vdisplay.act` | PkgVScreen |
+| `vdisplay_launch` | `vdisplay.session` | PkgVScreen |
+| `vdisplay_list` | `vdisplay.read` | PkgVScreen |
+| `vdisplay_open` | `vdisplay.session` | PkgVScreen |
+| `vdisplay_screenshot` | `vdisplay.capture` | PkgVScreen |
+| `vdisplay_tap` | `vdisplay.act` | PkgVScreen |
+| `vdisplay_type` | `vdisplay.act` | PkgVScreen |
 | `office_pdf` | `fs.write` | PkgOffice |
 | `office_preview` | `fs.write` | PkgOffice |
 | `office_read` | `fs.read` | PkgOffice |

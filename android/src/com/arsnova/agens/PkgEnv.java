@@ -164,7 +164,7 @@ public final class PkgEnv {
                     });
 
             r.row("导出数据（换包名/换机用）",
-                    "把会话、插件、偏好和 API key 写到工作区的 .migrate 目录",
+                    "把会话、插件和非敏感偏好写到工作区的 .migrate 目录（不含 API key / 令牌 / API 地址）",
                     new View.OnClickListener() {
                         @Override public void onClick(View v) {
                             a.toastPub(Migrate.export(c));

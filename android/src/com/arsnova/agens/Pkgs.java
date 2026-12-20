@@ -92,6 +92,7 @@ public final class Pkgs {
                 {"chat", "PkgChat"}, {"llm", "PkgLlm"},
                 {"import", "PkgImport"},
                 // relay（电脑协同）2026-12-18 移出默认发行版：源码/文档在 extras/pc-bridge/
+                {"vdisplay", "PkgVScreen"},
                 {"guard", "PkgGuard"}
         };
         for (Object[] it : dexPkgs) {
@@ -129,5 +130,6 @@ public final class Pkgs {
         show("devtools", "开发者工具", "诊断信息 / 导出会话");
         show("media",    "预览渲染",   "把 HTML / 网页渲染成卡片");
         show("skills",   "ArsNova Workflow", "工作流全面优化");
+        show("vdisplay", "后台虚拟屏", "在隐藏的虚拟屏上操作 App（需内置 Android shell 或 root）");
     }
 }

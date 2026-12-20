@@ -8,7 +8,7 @@
 ## 0 · 三十秒判断
 
 这是一个 **Android 原生 Agent 运行时**（不是聊天壳）：真 shell、真文件、真界面操作、
-101 个工具、28 个独立 dex 能力包。（电脑协同已移出默认发行版 → `extras/pc-bridge/`）
+113 个工具、29 个独立 dex 能力包。（电脑协同已移出默认发行版 → `extras/pc-bridge/`）
 
 代码全在一个仓库里，**没有 Gradle**，构建是手搓 PowerShell 链。
 
@@ -29,7 +29,7 @@ git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
 | 环境变量 | 先 `. .\tools\env.ps1`（设置 `ANDROID_*`，并把 `TMP` 指到 `build\tmp`） |
 | adb | `. .\tools\env.ps1` 后用 `$ADB`；实机序列号 `3BPUT24426007972` |
 | 构建 | `.\build-apk.ps1` → `ArsNovaAgens.apk`（约 190 MB） |
-| 版本 | `versionName 101.99` / `versionCode 385` |
+| 版本 | `versionName 101.99` / `versionCode 386` |
 | Python（做 docx 等） | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
 | 分支 / 远端 | `master` · `https://github.com/YSCTG/ArsNova-Agens.git` |
 
@@ -71,11 +71,12 @@ android/src/com/arsnova/agens/   155 个类 / 46,422 行（口径见下）
   ├─ Agent.java          2,112  循环、工具调度、压缩
   ├─ SettingsActivity    1,553  设置外壳（各节来自包）
   ├─ Kernel.java               注册表、工具分发、allowed 闸门
-  ├─ Policy.java               24 条能力注册（23 个语义，ui.read/ui.inspect 同义）
+  ├─ Policy.java               29 条能力注册（28 个语义，ui.read/ui.inspect 同义；2026-12-20 加 adb.shell）
   ├─ PkgDex.java               dex 加载 + 内容哈希缓存
-  └─ Pkg*.java         31 个    28 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
+  └─ Pkg*.java         32 个    29 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
+  └─ android/src-vshelper/     后台虚拟屏特权 helper 源码（app_process 里跑，单独编成 assets/vscreen/helper.dex）
 android/AndroidManifest.xml      版本位之一
-assets/pkgdex/*.dex          28 个包（构建产物）
+assets/pkgdex/*.dex          29 个包（构建产物）
 assets/tools.zip             65 MB 终端/Node 工具链（需自行组装）
 build-apk.ps1                构建脚本（dex 拆分表在这里）
 extras/pc-bridge/            电脑协同（已移出默认发行版）：电脑端 + PkgRelay.java + 协议文档
@@ -268,8 +269,8 @@ adb devices -l
 ### 已验证（有证据）
 
 - 构建链出 APK、签名、`install -r` 升级、启动
-- 28 个包装载（日志 `dex trace: 装载成功`；2026-12-18 前为 29，含 relay）
-- 工具注册与清单（历史真机数据：注册 108 个；a11y 未连接时可见 100。2026-12-18 移出 relay 的 7 个 → 静态口径 101 / 93，**未真机复验**）
+- 29 个包装载（2026-12-18 移出 relay 后 28，再加 vdisplay 为 29；**2026-12-20 真机复验**：华为 ADA-AL10U / Android 12 上 vdisplay.dex 装载、12 个工具可见，详见 `docs/虚拟屏设计-2026-12-18.md` §10–§11）
+- 工具注册与清单（2026-12-20 真机：开内置 Android shell + 无障碍后 113 个工具全部可见；adb `action=shell` 走 `adb.shell` 确认框、后台会话硬拒；vdisplay 真机过 caps/open/launch/dump/screenshot/tap/type/input/gesture/handoff/close + 多会话 + FLAG_SECURE 敏感屏拦截与自动迁回主屏）
 - 设置各节（模式/权限/模型服务/插件/环境；电脑协同节随 relay 移出）
 - 配对链（已移出默认发行版）：出码 → 中继换配对串 → 握手 `pong`（`extras/pc-bridge/selftest.mjs` 9/9，2026-12-18）
 - 长任务完成通知（`dumpsys notification` 里能查到 title/text）
@@ -282,7 +283,7 @@ adb devices -l
 | | 值 |
 |---|---|
 | 线上最新 release | `v101.96`（versionCode 384） |
-| 仓库源码 | `versionName 101.99` / `versionCode 385`，**未发布** |
+| 仓库源码 | `versionName 101.99` / `versionCode 386`，**未发布** |
 | `update.json` 应当描述 | 线上那一个包 = 101.96（`785e4543…` / 198,901,808） |
 
 发 101.99 之前，清单保持 101.96 是对的：用户在 101.96 上点"检查更新"会得到"已是最新"，

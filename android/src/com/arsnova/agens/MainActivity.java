@@ -1011,14 +1011,23 @@ Runtime rt = Runtime.getRuntime();
             }
         } catch (Throwable ignored) {}
 
-        // 外部导入入口：am start … --es import_src "包名/清单URL/catalog:目录URL"
+        // 外部导入入口：am start … --es import_src "包名/清单URL/catalog:目录URL" --es token <外部指令令牌>
         // 转到设置页去执行（SettingsActivity 不导出，只能由本应用内部拉起）。
+        // 必须带令牌：MainActivity 是 exported，以前任意 App 都能借它当混淆代理零确认导入插件/注入提示词。
         try {
             String imp = getIntent() == null ? null : getIntent().getStringExtra("import_src");
             if (imp != null && !imp.trim().isEmpty()) {
-                prefs.edit().putString("market_pending", imp.trim()).apply();
-                getIntent().removeExtra("import_src");
-                startActivity(new android.content.Intent(this, SettingsActivity.class));
+                if (extAllowed(this, getIntent())) {
+                    prefs.edit().putString("market_pending", imp.trim()).apply();
+                    getIntent().removeExtra("import_src");
+                    startActivity(new android.content.Intent(this, SettingsActivity.class));
+                } else {
+                    android.util.Log.w("ARNSEC", "拒绝了无令牌的 import_src");
+                    android.widget.Toast.makeText(this,
+                            "导入被拒绝：缺少有效令牌（设置 → 环境 里能看到令牌）",
+                            android.widget.Toast.LENGTH_LONG).show();
+                    getIntent().removeExtra("import_src");
+                }
             }
         } catch (Throwable ignored) {}
         // 老版本的默认推理等级是 max（"分析请求"能跑几分钟）。迁移一次到 high，
@@ -1049,7 +1058,9 @@ Runtime rt = Runtime.getRuntime();
         android.util.Log.i("ARN", "新 prefs 键数=" + Prefs.get(this).getAll().size()
                 + " onboarded=" + Prefs.get(this).getBoolean("onboarded", false)
                 + " file=" + new File(getFilesDir().getParentFile(), "shared_prefs").getAbsolutePath());
-        migratedNote = Migrate.importIfPresent(this);
+        // 不再冷启动自动导入共享存储里的 .migrate（任何有存储权限的 App 都能改写它）：
+        // 只记下"有待导入"，等界面起来后在确认框里由用户点「导入」（见 promptMigrate）。
+        migratedNote = null;
         Secret.migrate(prefs);
         Schedule.arm(this);
         dark = isNight();
@@ -1089,6 +1100,11 @@ Runtime rt = Runtime.getRuntime();
         initSession();
         refreshBalance();
         if (migratedNote != null) note(migratedNote);
+        if (Migrate.pending(this) && !prefs.getBoolean("migrated_done", false)
+                && !prefs.getBoolean("migrate_approved", false)
+                && !prefs.getBoolean("migrate_ignored", false)) {
+            ui.post(new Runnable() { @Override public void run() { promptMigrate(); } });
+        }
         autoResumeIfNeeded();
 
         new Thread(new Runnable() {
@@ -1140,6 +1156,23 @@ Runtime rt = Runtime.getRuntime();
     }
 
     /**
+     * 外部 Intent（prompt / import_src）的令牌校验：带对 token extra，或设置里显式打开
+     * 「允许无令牌外部调用」（调试/自动化用，默认关）。MainActivity 是 exported，任意外部
+     * Intent 驱动的动作都要过这一关；提示词与导入共用同一把令牌。
+     */
+    public static boolean extAllowed(android.content.Context c, android.content.Intent it) {
+        if (c == null || it == null) return false;
+        try {
+            if (Prefs.get(c).getBoolean("ext_prompt_open", false)) return true;
+            String given = it.getStringExtra("token");
+            String want = extToken(c);
+            return given != null && given.equals(want);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    /**
      * 外部投递的 prompt 必须带对令牌，否则一律忽略。
      *
      * 为什么需要：MainActivity 是 exported，任意 App 都能 am start -es prompt 驱动 agent；
@@ -1151,11 +1184,7 @@ Runtime rt = Runtime.getRuntime();
         String prompt = it.getStringExtra("prompt");
         if (prompt == null || prompt.trim().isEmpty()) return null;
 
-        boolean allowNoToken = Prefs.get(this).getBoolean("ext_prompt_open", false);
-        String given = it.getStringExtra("token");
-        String want = extToken(this);
-        boolean ok = allowNoToken || (given != null && given.equals(want));
-        if (!ok) {
+        if (!extAllowed(this, it)) {
             android.util.Log.w("ARNSEC", "拒绝了无令牌的外部指令");
             android.widget.Toast.makeText(this,
                     "外部指令被拒绝：缺少有效令牌（设置 → 环境 里能看到令牌）",
@@ -2663,6 +2692,8 @@ Runtime rt = Runtime.getRuntime();
         SessionUi(String sid) { this.sid = sid; }
 
         private boolean fg() { return session != null && sid != null && sid.equals(session.id); }
+        /** 主界面在看这个会话才算前台；切到别的会话 = 后台（极危能力由 Agent.gate 直接拒）。 */
+        @Override public boolean foreground() { return fg(); }
 
         @Override public void onAssistant(String d) {
             lastTurnEventAt = System.currentTimeMillis();
@@ -2734,11 +2765,7 @@ Runtime rt = Runtime.getRuntime();
          */
         @Override public int confirmScoped(String cap, String title, String text) {
             if (fg()) return MainActivity.this.confirmScoped(cap, title, text);
-            boolean neverAuto = "code.install".equals(cap) || "code.exec".equals(cap)
-                    || "pkg.uninstall".equals(cap) || "pkg.install".equals(cap)
-                    || "sys.settings".equals(cap) || "sys.input".equals(cap)
-                    || "net.egress".equals(cap);
-            if (neverAuto) {
+            if (Policy.neverAuto(cap)) {
                 android.util.Log.i("ARN", "后台确认 拒绝：" + cap);
                 return 2;
             }
@@ -2965,16 +2992,66 @@ Runtime rt = Runtime.getRuntime();
         t.setPadding(dp(2), dp(6), dp(2), dp(6));
         addView(t);
     }
-    /** 第一次启动时往往还没给文件权限，导入会失败；拿到权限后回来再试一次。 */
+    /**
+     * 发现共享存储里有上一版导出的迁移数据时，问用户要不要导入。
+     * 以前是冷启动无条件导入 —— 别的 App 往 /sdcard/ArsNovaAgens/.migrate 写一份 prefs.json，
+     * 就能把 base_url 改到攻击者主机、下一条消息把 API key 带出去。现在必须用户点「导入」。
+     */
+    private void promptMigrate() {
+        try {
+            final org.json.JSONObject meta = Migrate.peek(this);
+            if (meta == null) return;
+            String from = meta.optString("from", "?");
+            long at = meta.optLong("at", 0);
+            String when = at > 0
+                    ? new java.text.SimpleDateFormat("MM-dd HH:mm", java.util.Locale.getDefault())
+                            .format(new java.util.Date(at))
+                    : "时间未知";
+            if (!Migrate.knownFrom(from)) {
+                android.util.Log.w("ARNSEC", "忽略来源不明的 .migrate：" + from);
+                return;
+            }
+            android.widget.TextView body = new android.widget.TextView(this);
+            body.setText("工作区的 .migrate 目录里有一份上一版导出的数据：\n\n"
+                    + "来源：" + from + "\n时间：" + when
+                    + "\n会话 " + meta.optInt("sessions", 0) + " 条 · 插件 " + meta.optInt("plugins", 0) + " 个\n\n"
+                    + "只有在你刚换包名 / 换机时才需要导入。凭据、API 地址、权限模式等敏感项不会导入，"
+                    + "换好后要重新填 API key。");
+            body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
+            body.setTextColor(getColor(R.color.label_secondary));
+            body.setLineSpacing(dp(3), 1f);
+            DossierDialog.build(this, "导入上一版数据？", "MIGRATE IMPORT", body, "忽略", "导入")
+                    .onNegative(new Runnable() {
+                        @Override public void run() {
+                            prefs.edit().putBoolean("migrate_ignored", true).apply();
+                        }
+                    })
+                    .onPositive(new Runnable() {
+                        @Override public void run() {
+                            prefs.edit().putBoolean("migrate_approved", true).apply();
+                            String r = Migrate.importIfPresent(MainActivity.this);
+                            prefs.edit().putBoolean("migrated_done", true).apply();
+                            android.widget.Toast.makeText(MainActivity.this,
+                                    r == null ? "没有可导入的数据" : r, android.widget.Toast.LENGTH_LONG).show();
+                            recreate();
+                        }
+                    })
+                    .show();
+        } catch (Throwable ignored) {}
+    }
+
+    /**
+     * 用户已经点了「导入」但当时还没给文件权限 → 拿到权限回到前台时再试一次。
+     * 没有用户同意（migrate_approved）时绝不自动导入。
+     */
     private void retryImport() {
         if (prefs.getBoolean("migrated_done", false)) return;
-        if (!Ws.hasAllFiles(this)) {
-            // 没有共享存储权限，读不到中转目录，等授权后再说
-            return;
-        }
+        if (!prefs.getBoolean("migrate_approved", false)) return;
+        if (!Ws.hasAllFiles(this)) return;   // 没有共享存储权限，读不到中转目录，等授权后再说
         String r = Migrate.importIfPresent(this);
         if (r != null) {
             prefs.edit().putBoolean("migrated_done", true).apply();
+            migratedNote = r;
             note(r);
             initSession();
         }
@@ -3302,6 +3379,7 @@ Runtime rt = Runtime.getRuntime();
 
     private void setRoot(boolean r) {
         root = r;
+        try { prefs.edit().putBoolean("root_hint", r).apply(); } catch (Throwable ignored) {}   // 给 VScreen.backendReady 做便宜的就绪判定
         refreshMeta();
     }
 

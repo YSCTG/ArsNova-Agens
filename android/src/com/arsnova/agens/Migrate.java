@@ -16,11 +16,14 @@ import java.io.FileOutputStream;
  * 会话历史、插件、偏好全在新包名下看不见。授权（无障碍、Shizuku、文件、通知）
  * 也只能重新给一遍，这个没有技术手段绕。
  *
- * 能搬的：会话历史、插件、偏好（含 API key）、定时任务。
+ * 能搬的：会话历史、插件、非敏感偏好、定时任务。
  * 走 /sdcard/ArsNovaAgens/.migrate 中转（两个包名都能读写共享存储）。
  *
- * 安全说明：API key 在旧包里是 Keystore 加密的，密文换包名解不开，
- * 所以搬家时写的是**明文**。导入完成后立刻删掉中转目录，别让它长期躺在存储里。
+ * 安全说明（2026-12 收紧）：中转目录在共享存储里，别的 App / 文件管理器都能读写 ——
+ *   · 凭据（API key、GitHub token、外部指令令牌）、API 地址 base_url、权限模式、
+ *     更新签名开关、能力包开关等敏感键既不导出也不导入（isSensitiveKey）；
+ *   · 不再冷启动自动导入：启动时只提示「发现上一版数据」，用户点「导入」才执行；
+ *     且只认自家包名（com.arsnova.agens* / com.dshs*）写出的 meta.json。
  */
 public final class Migrate {
 
@@ -35,6 +38,47 @@ public final class Migrate {
     public static boolean pending(Context c) {
         File d = dir(c);
         return new File(d, "meta.json").isFile();
+    }
+
+    /** 导出方包名白名单：迁移只在这几个自家包名之间搬（别人写的 meta.json 不认）。 */
+    public static boolean knownFrom(String from) {
+        if (from == null) return false;
+        String f = from.trim();
+        return f.startsWith("com.arsnova.agens") || f.startsWith("com.dshs");
+    }
+
+    /**
+     * 共享存储里的 .migrate 可能被别的 App / 文件管理器改写，所以：
+     *   · 不自动导入 —— 只在启动时提示，用户点「导入」才执行；
+     *   · 凭据、地址、安全开关一律不导出也不导入（isSensitiveKey）。
+     * 以前是每次冷启动无条件把 prefs.json 全量写回偏好：改掉 base_url 就能把 API key 带到攻击者主机。
+     */
+    public static boolean isSensitiveKey(String k) {
+        if (k == null) return true;
+        String s = k.toLowerCase(java.util.Locale.US);
+        if (s.equals("base_url") || s.equals("ext_prompt_open") || s.equals("ext_token")
+                || s.equals("perm_mode") || s.equals("update_allow_unsigned") || s.equals("market_url")
+                || s.equals("github_token") || s.equals("migrated_done") || s.equals("migrate_approved")
+                || s.equals("onboarded") || s.equals("startup_key_asked")
+                || s.equals("adb_shell_enabled") || s.equals("adb_host") || s.equals("adb_last_ok")
+                || s.equals("root_hint")) return true;
+        String[] prefixes = {"adb_", "pc_", "relay_", "api_key", "ext_", "github_", "perm_", "market_",
+                "pkg_on_", "update_", "secret", "migrat"};
+        for (String p : prefixes) if (s.startsWith(p)) return true;
+        String[] suffixes = {"_token", "_enc", "_key", "_secret", "_pair", "_password"};
+        for (String p : suffixes) if (s.endsWith(p)) return true;
+        return false;
+    }
+
+    /** 给确认框看的摘要（读 meta.json）；没有或读不出返回 null。 */
+    public static JSONObject peek(Context c) {
+        try {
+            File mf = new File(dir(c), "meta.json");
+            if (!mf.isFile()) return null;
+            return new JSONObject(read(mf));
+        } catch (Throwable t) {
+            return null;
+        }
     }
 
     /** 把当前应用的数据写到共享存储，供新包名的版本导入。 */
@@ -54,7 +98,7 @@ public final class Migrate {
             SharedPreferences p = Prefs.get(c);
             JSONObject prefs = new JSONObject();
             for (String k : p.getAll().keySet()) {
-                if ("api_key_enc".equals(k)) continue;
+                if (isSensitiveKey(k)) continue;   // 凭据/地址/安全开关不落明文到共享存储
                 Object v = p.getAll().get(k);
                 if (v instanceof String || v instanceof Boolean || v instanceof Integer || v instanceof Long) {
                     prefs.put(k, v);
@@ -77,17 +121,24 @@ public final class Migrate {
             write(new File(d, "meta.json"), meta.toString(2).getBytes("UTF-8"));
 
             return "已导出：" + sessions + " 个会话、" + plugins + " 个插件 → " + d.getAbsolutePath()
-                    + (exportKey ? "\n注意：key.txt 是明文，搬完请删掉这个目录。" : "\n（未导出 API key；换机器时新机器上重新填一次更安全）");
+                    + (exportKey ? "\n注意：key.txt 是明文，搬完请删掉这个目录。" : "\n（未导出 API key、令牌、API 地址等敏感项；换机器后重新填一次）");
         } catch (Exception e) {
             return "导出失败：" + e.getMessage();
         }
     }
 
-    /** 新包首次启动时调用：有中转目录就搬回来，搬完删掉。 */
+    /**
+     * 导入上一版导出的数据（只在用户在确认框里点了「导入」之后调用；不再冷启动自动执行）。
+     * 来源必须是自家包名；敏感键（地址/令牌/权限模式/安全开关）一律跳过。
+     */
     public static String importIfPresent(Context c) {
         File d = dir(c);
         if (!new File(d, "meta.json").isFile()) return null;
         try {
+            JSONObject meta = new JSONObject(read(new File(d, "meta.json")));
+            if (!knownFrom(meta.optString("from", ""))) {
+                return "拒绝导入：来源 " + meta.optString("from", "?") + " 不是 ArsNova 的自家包名";
+            }
             int sessions = copyDir(new File(d, "sessions"), new File(c.getFilesDir(), "sessions"));
             int plugins = copyDir(new File(d, "plugins"), new File(c.getFilesDir(), "plugins"));
 
@@ -98,6 +149,7 @@ public final class Migrate {
                 java.util.Iterator<String> it = prefs.keys();
                 while (it.hasNext()) {
                     String k = it.next();
+                    if (isSensitiveKey(k)) continue;
                     Object v = prefs.get(k);
                     if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
                     else if (v instanceof Integer) e.putInt(k, (Integer) v);

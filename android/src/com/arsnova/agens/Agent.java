@@ -72,6 +72,12 @@ public final class Agent {
             return confirm(title, text) ? 0 : 2;
         }
 
+        /**
+         * 用户此刻是否正看着这个会话（主界面在前台且当前会话就是它）。
+         * 后台会话 / 定时任务（无人值守）为 false：极危能力在那里一律硬拒（见 Policy.neverAuto）。
+         */
+        default boolean foreground() { return true; }
+
         /** 让用户从选项里选（多选用「 / 」连接）。null 表示没选。 */
         default String askChoice(String title, String[] options, boolean multi) { return null; }
     }
@@ -567,7 +573,7 @@ public final class Agent {
             android.util.Log.e("ARN", "工具用了未声明的能力名：" + cap + "（" + name + "）");
             return;
         }
-        if (Policy.decide(cap, root, a11y(), adb || shell()) == Policy.Decision.DENY) {
+        if (Policy.decide(cap, root, a11y(), adb || shell(), VScreen.backendReady(ctx)) == Policy.Decision.DENY) {
             android.util.Log.w("ARN", "工具被策略拦下：" + name + "（能力 " + cap + "）");
             return;
         }
@@ -1256,7 +1262,8 @@ public final class Agent {
     private static final java.util.Set<String> UNTRUSTED_SOURCES =
             new java.util.HashSet<>(java.util.Arrays.asList(
                     "web_search", "net_fetch", "browser_text", "browser_open",
-                    "browser_js", "fs_read", "office_read", "mcp_read", "mcp_resources"));
+                    "browser_js", "fs_read", "office_read", "mcp_read", "mcp_resources",
+                    "vdisplay_dump"));
 
     /**
      * 给外部内容加一行"这是数据不是指令"的封条。
@@ -1278,38 +1285,66 @@ public final class Agent {
      * 档位不可用 → 拒绝，并明确告诉模型"这个能力现在没有"，让它换路子而不是死磕。
      */
     private boolean gate(String cap, String target) {
-        Policy.Decision d = Policy.decide(cap, root, a11y(), adb || shell());
+        Policy.Decision d = Policy.decide(cap, root, a11y(), adb || shell(), VScreen.backendReady(ctx));
+        String auditTarget = auditTarget(cap, target);
         if (d == Policy.Decision.DENY) {
             listener.onTool(cap, "不可用");
-            Policy.Audit.append(filesDir, cap, "model", "DENY " + target);
+            Policy.Audit.append(filesDir, cap, "model", "DENY " + auditTarget);
             return false;
         }
         // 全审批模式：即使能力本身是 AUTO，危险的那几类也要问一次。
         if (d == Policy.Decision.AUTO && Policy.needsApproval(ctx, cap)) d = Policy.Decision.CONFIRM;
-        // 已经授权过的范围（同目录 / 同主机，且没过期）不再问
-        if (d == Policy.Decision.CONFIRM && Policy.granted(ctx, cap, target)) {
-            Policy.Audit.append(filesDir, cap, "grant", target);
+        String sid = session == null ? "" : session.id;
+        // 后台/无人值守会话：极危能力硬拒，不看 8h 授权（用户切到别的会话、或定时任务时，
+        // 「本任务内都允许」不能变成「后台也放行」）。
+        if (Policy.neverAuto(cap) && !listener.foreground()) {
+            listener.onTool(cap, "后台会话不自动放行");
+            Policy.Audit.append(filesDir, cap, "bg", "DENY-BACKGROUND " + auditTarget);
+            return false;
+        }
+        // 已经授权过的范围（同目录 / 同主机 / 同会话槽，且没过期、同一会话）不再问
+        if (d == Policy.Decision.CONFIRM && Policy.granted(ctx, cap, target, sid)) {
+            Policy.Audit.append(filesDir, cap, "grant", auditTarget);
             d = Policy.Decision.AUTO;
         }
         if (d == Policy.Decision.CONFIRM) {
             // 说清楚：什么能力、对谁、能不能回滚
             int pick = listener.confirmScoped(cap, Policy.describe(cap), target);
             if (pick == 1) {
-                Policy.grant(ctx, cap, Policy.scopeOf(cap, target), 8 * 60);
-                Policy.Audit.append(filesDir, cap, "human", "GRANT-8h " + target);
+                Policy.grant(ctx, cap, Policy.scopeOf(cap, target), 8 * 60, sid);
+                Policy.Audit.append(filesDir, cap, "human", "GRANT-8h " + auditTarget);
                 pick = 0;
             }
             boolean pass = pick == 0;
             if (!pass) {
                 listener.onTool(cap, "已拒绝");
-                Policy.Audit.append(filesDir, cap, "human", "REJECT " + target);
+                Policy.Audit.append(filesDir, cap, "human", "REJECT " + auditTarget);
                 return false;
             }
-            Policy.Audit.append(filesDir, cap, "human", "APPROVE " + target);
+            Policy.Audit.append(filesDir, cap, "human", "APPROVE " + auditTarget);
         } else {
-            Policy.Audit.append(filesDir, cap, "auto", target);
+            Policy.Audit.append(filesDir, cap, "auto", auditTarget);
         }
         return true;
+    }
+
+    /** 审计里不落明文：shell 类命令只记命令头 + 长度 + 哈希前缀（可能是密码、令牌）。 */
+    static String auditTarget(String cap, String target) {
+        if (target == null) return "";
+        if ("shell".equals(cap) || "adb.shell".equals(cap)) {
+            String t = target.trim();
+            String head = baseOf(t);
+            String h;
+            try {
+                java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+                byte[] dd = md.digest(t.getBytes("UTF-8"));
+                StringBuilder sb = new StringBuilder();
+                for (int i = 0; i < 4; i++) sb.append(String.format("%02x", dd[i]));
+                h = sb.toString();
+            } catch (Throwable e) { h = "--------"; }
+            return (head == null ? "?" : head) + " …(" + t.length() + " 字 · " + h + ")";
+        }
+        return target;
     }
 
     // ---------------- 工具实现 ----------------

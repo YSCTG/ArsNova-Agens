@@ -137,5 +137,7 @@ public class ScheduleRunService extends Service {
         @Override public boolean confirm(String title, String body) {
             return false;   // 没人看着 → 不做需要确认的事
         }
+        /** 无人值守：极危能力（Policy.neverAuto）在 Agent.gate 里直接硬拒，不看 8h 授权。 */
+        @Override public boolean foreground() { return false; }
     }
 }

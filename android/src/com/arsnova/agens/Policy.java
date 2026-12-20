@@ -24,7 +24,7 @@ import java.util.Map;
  */
 public final class Policy {
 
-    public enum Tier { APP, A11Y, ADB, ROOT }
+    public enum Tier { APP, A11Y, ADB, ROOT, VD }
     public enum Decision { AUTO, CONFIRM, DENY }
 
     public static final class Cap {
@@ -32,15 +32,22 @@ public final class Policy {
         public final Tier tier;
         public final Decision decision;
         public final String desc;
-        Cap(String name, Tier tier, Decision decision, String desc) {
+        /** 备选档：任一档就绪即可（例如虚拟屏读取：无障碍跨屏 A11Y 或 helper 后端 VD）。 */
+        public final Tier alt;
+        Cap(String name, Tier tier, Decision decision, String desc, Tier alt) {
             this.name = name; this.tier = tier; this.decision = decision; this.desc = desc;
+            this.alt = alt;
         }
     }
 
     private static final Map<String, Cap> CAPS = new LinkedHashMap<>();
 
     private static void put(String name, Tier t, Decision d, String desc) {
-        CAPS.put(name, new Cap(name, t, d, desc));
+        CAPS.put(name, new Cap(name, t, d, desc, null));
+    }
+
+    private static void put(String name, Tier t, Decision d, String desc, Tier alt) {
+        CAPS.put(name, new Cap(name, t, d, desc, alt));
     }
 
     static {
@@ -69,11 +76,23 @@ public final class Policy {
         // shell 不再只属于 root：以 app 自己的身份跑 /system/bin/sh 是允许的，
         // 有 root 就用 su，没有就用 app uid —— 终端能力对所有人开放，但每次都要确认。
         put("shell",          Tier.APP,  Decision.AUTO,    "终端（app 身份；不可回滚的命令仍会问一次）");
+        // 设备内 adb（PkgApp.Adb 的 action=shell）：以 uid 2000 执行任意命令 —— 开了 android shell
+        // 就等于把 shell 身份交出去，所以单独成能力、恒为 CONFIRM（三档模式都问，后台/定时一律拒）。
+        // 虚拟屏的真实安全边界，见 docs/虚拟屏设计 §4「前置安全债」。
+        put("adb.shell",      Tier.APP,  Decision.CONFIRM, "以 shell 身份（uid 2000）执行内置 adb 命令");
         // 下面三样以前混在 fs.write / net.fetch 里：
         // 能写文件就等于能装代码、能读网页就等于能把数据发出去 —— 这两条都不成立。
         put("code.install",   Tier.APP,  Decision.CONFIRM, "安装插件 / DEX / APK（=执行别人的代码）");
         put("code.exec",      Tier.APP,  Decision.CONFIRM, "运行外部来源的脚本（钩子等）");
         put("net.egress",     Tier.APP,  Decision.CONFIRM, "把本机数据发到外部");
+        // 后台虚拟屏（PkgVScreen / vdisplay.dex）：
+        //   read/capture/act 与 ui.* / screen.capture 对称：默认 AUTO，审批模式要问；
+        //   session（建屏/启动 App/迁移/关屏）恒为 CONFIRM —— 三档模式都要确认。
+        //   主档 A11Y（无障碍跨屏数据面）备选 VD（内置 shell / root 的 helper 后端）。
+        put("vdisplay.read",    Tier.A11Y, Decision.AUTO,    "读后台虚拟屏的状态 / 窗口树", Tier.VD);
+        put("vdisplay.capture", Tier.A11Y, Decision.AUTO,    "截后台虚拟屏的画面", Tier.VD);
+        put("vdisplay.act",     Tier.A11Y, Decision.AUTO,    "在后台虚拟屏里点击 / 滑动 / 输入 / 按键", Tier.VD);
+        put("vdisplay.session", Tier.VD,   Decision.CONFIRM, "创建/关闭后台虚拟屏、在其中启动应用");
     }
 
     public static Cap cap(String name) { return CAPS.get(name); }
@@ -94,18 +113,35 @@ public final class Policy {
 
     /** 审批模式：这些都要先问过才做。 */
     private static final java.util.Set<String> ASK_APPROVE = new java.util.HashSet<>(java.util.Arrays.asList(
-            "fs.write", "shell", "code.install", "code.exec", "net.egress",
+            "fs.write", "shell", "adb.shell", "code.install", "code.exec", "net.egress",
             "pkg.install", "pkg.uninstall", "sys.settings", "sys.input",
-            "ui.act", "screen.capture", "mcp.call", "app.launch"));
+            "ui.act", "screen.capture", "mcp.call", "app.launch",
+            "vdisplay.read", "vdisplay.capture", "vdisplay.act", "vdisplay.session"));
 
     /** 常规模式：只有不可回滚、越界、执行别人代码这几类才问。 */
     private static final java.util.Set<String> ASK_NORMAL = new java.util.HashSet<>(java.util.Arrays.asList(
             "code.install", "code.exec", "net.egress", "pkg.install", "pkg.uninstall",
-            "sys.settings", "sys.input"));
+            "sys.settings", "sys.input", "adb.shell", "vdisplay.session"));
 
     /** 自动模式：极危才问 —— 装/跑别人的代码、卸载、改系统设置。 */
     private static final java.util.Set<String> ASK_EXTREME = new java.util.HashSet<>(java.util.Arrays.asList(
-            "code.install", "code.exec", "pkg.uninstall", "sys.settings"));
+            "code.install", "code.exec", "pkg.uninstall", "sys.settings", "adb.shell", "vdisplay.session"));
+
+    /**
+     * 后台/无人值守会话（用户切到别的会话、定时任务）一律硬拒的能力。
+     * 这些是"不可回滚 / 修改系统 / 把 shell 身份交出去 / 操作隐藏屏"的一类：
+     * 不能因为用户在交互会话里点过一次「本任务内都允许」就让后台任务也跟着放行。
+     * 判定在 Agent.gate 里、查资源授权之前做（grant 只是省弹窗，不越过这条线）。
+     */
+    private static final java.util.Set<String> NEVER_BACKGROUND = new java.util.HashSet<>(java.util.Arrays.asList(
+            "code.install", "code.exec", "pkg.install", "pkg.uninstall",
+            "sys.settings", "sys.input", "net.egress", "adb.shell",
+            "vdisplay.session", "vdisplay.act"));
+
+    /** 这个能力是否禁止在后台/无头会话里自动放行。 */
+    public static boolean neverAuto(String capName) {
+        return capName != null && NEVER_BACKGROUND.contains(capName);
+    }
 
     public static String mode(Context c) {
         String m = Prefs.get(c).getString("perm_mode", MODE_NORMAL);
@@ -149,11 +185,20 @@ public final class Policy {
     }
 
     public static void grant(Context c, String cap, String scope, int minutes) {
+        grant(c, cap, scope, minutes, null);
+    }
+
+    /**
+     * 同上，带会话 id：「本任务内都允许」只在本会话有效。
+     * 旧调用方（不带 sid）写出的授权 sid 为空，仍按旧语义对所有会话生效。
+     */
+    public static void grant(Context c, String cap, String scope, int minutes, String sid) {
         org.json.JSONArray all = grants(c);
         try {
             org.json.JSONObject g = new org.json.JSONObject();
             g.put("cap", cap);
             g.put("scope", scope == null ? "" : scope);
+            if (sid != null && !sid.isEmpty()) g.put("sid", sid);
             g.put("until", System.currentTimeMillis() + Math.max(1, minutes) * 60000L);
             all.put(g);
         } catch (Throwable ignored) {}
@@ -164,7 +209,7 @@ public final class Policy {
         Prefs.get(c).edit().remove(GRANTS).apply();
     }
 
-    /** 从目标里提取"范围"：文件取所在目录，网址取主机，其余原样。 */
+    /** 从目标里提取"范围"：文件取所在目录，网址取主机，虚拟屏取会话槽名，其余空（=能力级）。 */
     public static String scopeOf(String cap, String target) {
         if (target == null) return "";
         String t = target.trim();
@@ -180,22 +225,69 @@ public final class Policy {
                 return t;
             }
         }
+        if (cap != null && cap.startsWith("vdisplay.")) {
+            // 槽名形如 work1；工具名兜底（vdisplay_open…）不是范围
+            if (t.matches("[A-Za-z0-9_-]{1,24}") && !t.startsWith("vdisplay_")) return t;
+            return "";
+        }
         return "";
     }
 
-    /** 这个动作是否落在已有授权里。 */
+    /** 这个动作是否落在已有授权里（旧签名：不区分会话）。 */
     public static boolean granted(Context c, String cap, String target) {
-        if (c == null) return false;
+        return granted(c, cap, target, null);
+    }
+
+    /**
+     * 这个动作是否落在已有授权里。
+     *
+     * 边界规则（以前是裸 startsWith，能绕过）：
+     *   · fs.*  —— 授权目录本身或其子目录（/a/b 放行 /a/b/c，不放行 /a/bc）；
+     *   · net.* —— 主机相同或是其子域（example.com 不放行 example.com.evil.tld）；
+     *   · vdisplay.* —— 只认会话槽名完全相等，且不接受空范围（全局）授权；
+     *   · 其余 —— 空范围 = 能力级授权（8 小时内该类操作不再问），有范围则按路径边界比。
+     * 带 sid 的授权只对同一会话有效；sid 为空的是旧式授权，对所有会话有效。
+     */
+    public static boolean granted(Context c, String cap, String target, String sid) {
+        if (c == null || cap == null) return false;
         String scope = scopeOf(cap, target);
         org.json.JSONArray all = grants(c);
         for (int i = 0; i < all.length(); i++) {
             org.json.JSONObject g = all.optJSONObject(i);
             if (g == null || !cap.equals(g.optString("cap", ""))) continue;
-            String gs = g.optString("scope", "");
-            if (gs.isEmpty()) return true;                       // 不限范围
-            if (!scope.isEmpty() && scope.startsWith(gs)) return true;
+            String gsid = g.optString("sid", "");
+            if (sid != null && !sid.isEmpty() && !gsid.isEmpty() && !gsid.equals(sid)) continue;
+            if (scopeCovers(cap, scope, g.optString("scope", ""))) return true;
         }
         return false;
+    }
+
+    /**
+     * 纯函数：授权范围 gs 是否覆盖目标范围 scope（便于 JVM 单测，不碰 Context）。
+     *   · vdisplay.* —— 只认非空且完全相等的会话槽名（不接受空范围 = 全局授权）；
+     *   · 空 gs —— 能力级授权（8 小时内该类操作不再问）；但目标没有范围（scope 为空）时不匹配带范围的授权；
+     *   · fs.* —— 目录本身或子目录（/a/b 放行 /a/b/c，不放行 /a/bc）；
+     *   · net.* —— 主机相同或其子域（example.com 放行 a.example.com，不放行 example.com.evil.tld）；
+     *   · 其他 —— 相等或按 / 的路径边界。
+     */
+    public static boolean scopeCovers(String cap, String scope, String gs) {
+        if (cap == null) return false;
+        String s = scope == null ? "" : scope.trim();
+        String g = gs == null ? "" : gs.trim();
+        if (cap.startsWith("vdisplay.")) {
+            return !g.isEmpty() && !s.isEmpty() && s.equals(g);
+        }
+        if (g.isEmpty()) return true;
+        if (s.isEmpty()) return false;
+        if (cap.startsWith("fs.")) {
+            String base = g.endsWith("/") ? g.substring(0, g.length() - 1) : g;
+            return s.equals(base) || s.startsWith(base + "/");
+        }
+        if (cap.startsWith("net.")) {
+            String a = s.toLowerCase(java.util.Locale.US), b = g.toLowerCase(java.util.Locale.US);
+            return a.equals(b) || a.endsWith("." + b);
+        }
+        return s.equals(g) || s.startsWith(g + "/");
     }
 
     /** 给确认框用的人话描述。 */
@@ -216,28 +308,46 @@ public final class Policy {
 
     /** 档位是否可用。ADB 档在 P2 自举完成前恒为 false。 */
     public static boolean tierReady(Tier t, boolean rootOk, boolean a11yOk, boolean adbOk) {
+        return tierReady(t, rootOk, a11yOk, adbOk, false);
+    }
+
+    /** 同上，带虚拟屏后端档（VD：内置 shell 已开且连上，或设备有 root）。 */
+    public static boolean tierReady(Tier t, boolean rootOk, boolean a11yOk, boolean adbOk, boolean vdOk) {
         switch (t) {
             case APP:  return true;
             // shell（Shizuku）能兑现无障碍档位：uiautomator dump / input tap / screencap 都是 shell 命令。
             case A11Y: return a11yOk || adbOk;
             case ADB:  return adbOk;
             case ROOT: return rootOk;
+            case VD:   return vdOk;
             default:   return false;
         }
     }
 
     /** 某能力此刻的策略。档位不可用 → DENY（而不是降级去猜）。 */
     public static Decision decide(String capName, boolean rootOk, boolean a11yOk, boolean adbOk) {
+        return decide(capName, rootOk, a11yOk, adbOk, false);
+    }
+
+    public static Decision decide(String capName, boolean rootOk, boolean a11yOk, boolean adbOk, boolean vdOk) {
         Cap c = CAPS.get(capName);
         if (c == null) return Decision.DENY;
-        if (!tierReady(c.tier, rootOk, a11yOk, adbOk)) return Decision.DENY;
+        boolean ready = tierReady(c.tier, rootOk, a11yOk, adbOk, vdOk)
+                || (c.alt != null && tierReady(c.alt, rootOk, a11yOk, adbOk, vdOk));
+        if (!ready) return Decision.DENY;
         return c.decision;
     }
 
     public static String summary(boolean rootOk, boolean a11yOk, boolean adbOk) {
+        return summary(rootOk, a11yOk, adbOk, false);
+    }
+
+    public static String summary(boolean rootOk, boolean a11yOk, boolean adbOk, boolean vdOk) {
         StringBuilder sb = new StringBuilder();
         for (Cap c : CAPS.values()) {
-            if (!tierReady(c.tier, rootOk, a11yOk, adbOk)) continue;
+            boolean ready = tierReady(c.tier, rootOk, a11yOk, adbOk, vdOk)
+                    || (c.alt != null && tierReady(c.alt, rootOk, a11yOk, adbOk, vdOk));
+            if (!ready) continue;
             if (sb.length() > 0) sb.append(' ');
             sb.append(c.name);
         }

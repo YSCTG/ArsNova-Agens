@@ -49,8 +49,13 @@ public final class PkgApp {
     static final class Adb extends Kernel.PkgTool {
         public String name() { return "adb"; }
         public String capability() { return "shell"; }
+        /** 真正危险的只有 action=shell：按参数换成 adb.shell（恒 CONFIRM，后台硬拒）。其余动作仍是 shell。 */
+        @Override public String capability(JSONObject a) {
+            String act = a == null ? "" : a.optString("action", "status").trim();
+            return "shell".equals(act) ? "adb.shell" : "shell";
+        }
         public String description() {
-            return "设备内 adb（shell 身份）：status / connect / pair / install / import_key / shell。";
+            return "设备内 adb（shell 身份）：status / connect / pair / install / import_key / shell（shell 每次都要确认）。";
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(

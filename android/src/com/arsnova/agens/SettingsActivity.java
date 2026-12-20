@@ -41,10 +41,16 @@ public class SettingsActivity extends Activity {
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         prefs = getSharedPreferences("arsnova", MODE_PRIVATE);
-        // 支持从外部直接导入：am start … --es import_src "lodash" 或一个清单 URL
+        // 支持从外部直接导入：am start … --es import_src "lodash" 或一个清单 URL —— 必须带外部指令令牌
+        // （与 MainActivity 的 prompt / import_src 同一把令牌；adb shell 可用 --es token <令牌>）
         String direct = getIntent() == null ? null : getIntent().getStringExtra("import_src");
         if (direct != null && !direct.trim().isEmpty()) {
-            prefs.edit().putString("market_pending", direct.trim()).apply();
+            if (MainActivity.extAllowed(this, getIntent())) {
+                prefs.edit().putString("market_pending", direct.trim()).apply();
+            } else {
+                android.util.Log.w("ARNSEC", "拒绝了无令牌的 import_src（设置页）");
+            }
+            getIntent().removeExtra("import_src");
         }
         int bg = getColor(R.color.bg_base);
         Window w = getWindow();

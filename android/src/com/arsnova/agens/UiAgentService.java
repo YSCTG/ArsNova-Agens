@@ -30,6 +30,9 @@ public class UiAgentService extends AccessibilityService {
     /** 上一次 dump 的节点边界，供 tap 按序号定位。存 Rect 而不是 node，node 会被回收。 */
     private final List<int[]> lastBounds = new ArrayList<>();
     private final List<String> lastLabels = new ArrayList<>();
+    /** 每个显示各自的索引（dumpOn 之后按 #序号 / 文字定位）—— key = displayId；默认屏仍走 lastBounds/lastLabels。 */
+    private final java.util.Map<Integer, List<int[]>> boundsByDisplay = new java.util.HashMap<>();
+    private final java.util.Map<Integer, List<String>> labelsByDisplay = new java.util.HashMap<>();
 
     @Override public void onServiceConnected() { instance = this; }
 
@@ -63,7 +66,12 @@ public class UiAgentService extends AccessibilityService {
     }
 
     private void walk(AccessibilityNodeInfo n, int depth, int max, StringBuilder sb) {
-        if (n == null || lastBounds.size() >= max || depth > 14) return;
+        walkInto(n, depth, max, sb, lastBounds, lastLabels);
+    }
+
+    private void walkInto(AccessibilityNodeInfo n, int depth, int max, StringBuilder sb,
+                          List<int[]> bounds, List<String> labels) {
+        if (n == null || bounds.size() >= max || depth > 14) return;
 
         CharSequence text = n.getText();
         CharSequence desc = n.getContentDescription();
@@ -77,9 +85,9 @@ public class UiAgentService extends AccessibilityService {
             Rect r = new Rect();
             n.getBoundsInScreen(r);
             if (r.width() > 0 && r.height() > 0) {
-                int idx = lastBounds.size();
-                lastBounds.add(new int[]{r.left, r.top, r.right, r.bottom});
-                lastLabels.add(label);
+                int idx = bounds.size();
+                bounds.add(new int[]{r.left, r.top, r.right, r.bottom});
+                labels.add(label);
 
                 sb.append('#').append(idx)
                   .append(" [").append(shortClass(n.getClassName())).append(']');
@@ -95,9 +103,73 @@ public class UiAgentService extends AccessibilityService {
         }
 
         for (int i = 0; i < n.getChildCount(); i++) {
-            walk(n.getChild(i), depth + 1, max, sb);
-            if (lastBounds.size() >= max) return;
+            walkInto(n.getChild(i), depth + 1, max, sb, bounds, labels);
+            if (bounds.size() >= max) return;
         }
+    }
+
+    /**
+     * 读某个显示上的界面树（跨屏，Android 11 / API 30+）。
+     * 默认屏直接回退旧的 dump()；索引按 displayId 分开存，虚拟屏的 #序号与主屏互不影响。
+     */
+    public synchronized String dumpOn(int displayId, int maxNodes) {
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) return dump(maxNodes);
+        if (android.os.Build.VERSION.SDK_INT < 30) {
+            return "错误：跨屏读界面树需要 Android 11（API 30）+；这块虚拟屏只能截图 + 坐标点按";
+        }
+        AccessibilityNodeInfo root = rootOn(displayId);
+        if (root == null) return "（这块虚拟屏上没有可读的窗口：App 可能还没起来，或者无障碍看不到它）";
+        List<int[]> bounds = new ArrayList<>();
+        List<String> labels = new ArrayList<>();
+        StringBuilder sb = new StringBuilder();
+        walkInto(root, 0, maxNodes > 0 ? maxNodes : 300, sb, bounds, labels);
+        if (bounds.isEmpty()) return "（这块虚拟屏的界面没有可交互节点）";
+        boundsByDisplay.put(displayId, bounds);
+        labelsByDisplay.put(displayId, labels);
+        return sb.toString();
+    }
+
+    /** 指定显示上的窗口根：优先 getWindowsOnAllDisplays() 里该 displayId 的活动窗口。 */
+    private AccessibilityNodeInfo rootOn(int displayId) {
+        try {
+            if (android.os.Build.VERSION.SDK_INT >= 30) {
+                android.util.SparseArray<java.util.List<android.view.accessibility.AccessibilityWindowInfo>> all =
+                        getWindowsOnAllDisplays();
+                java.util.List<android.view.accessibility.AccessibilityWindowInfo> wins =
+                        all == null ? null : all.get(displayId);
+                if (wins != null) {
+                    AccessibilityNodeInfo fallback = null;
+                    for (android.view.accessibility.AccessibilityWindowInfo w : wins) {
+                        if (w == null) continue;
+                        AccessibilityNodeInfo r = w.getRoot();
+                        if (r == null) continue;
+                        if (w.isActive() || w.isFocused()) return r;
+                        if (fallback == null) fallback = r;
+                    }
+                    if (fallback != null) return fallback;
+                }
+                if (displayId != android.view.Display.DEFAULT_DISPLAY) return null;
+            }
+        } catch (Throwable ignored) {}
+        return displayId == android.view.Display.DEFAULT_DISPLAY ? getRootInActiveWindow() : null;
+    }
+
+    /** 指定显示的界面树里有没有密码输入框（isPassword）—— 给 vdisplay 的敏感屏检测用。 */
+    public synchronized boolean hasPasswordOn(int displayId) {
+        try {
+            return hasPasswordIn(rootOn(displayId), 0);
+        } catch (Throwable t) {
+            return false;
+        }
+    }
+
+    private boolean hasPasswordIn(AccessibilityNodeInfo n, int depth) {
+        if (n == null || depth > 14) return false;
+        try { if (n.isPassword()) return true; } catch (Throwable ignored) {}
+        for (int i = 0; i < n.getChildCount(); i++) {
+            if (hasPasswordIn(n.getChild(i), depth + 1)) return true;
+        }
+        return false;
     }
 
     private static String shortClass(CharSequence cn) {
@@ -287,6 +359,11 @@ public class UiAgentService extends AccessibilityService {
      * 系统上限 10 个 stroke，超过就只执行前半段并如实说明。
      */
     public synchronized String gestureScript(org.json.JSONArray steps, int gapMs) {
+        return gestureScriptOn(android.view.Display.DEFAULT_DISPLAY, steps, gapMs);
+    }
+
+    /** 在某块显示上跑一串手势（虚拟屏用 displayId；默认屏等价于旧 gestureScript）。 */
+    public synchronized String gestureScriptOn(int displayId, org.json.JSONArray steps, int gapMs) {
         if (steps == null || steps.length() == 0) return "错误：steps 为空";
         java.util.List<GestureDescription.StrokeDescription> strokes = new java.util.ArrayList<>();
         long t = 0;
@@ -347,6 +424,10 @@ public class UiAgentService extends AccessibilityService {
         if (strokes.isEmpty()) return "错误：没有可执行的手势步骤";
         try {
             GestureDescription.Builder b = new GestureDescription.Builder();
+            if (displayId != android.view.Display.DEFAULT_DISPLAY) {
+                if (android.os.Build.VERSION.SDK_INT < 30) return "错误：跨屏手势需要 Android 11+";
+                b.setDisplayId(displayId);
+            }
             for (GestureDescription.StrokeDescription sd : strokes) b.addStroke(sd);
             GestureDescription g = b.build();
             boolean ok = dispatchGesture(g, null, null);
@@ -548,5 +629,74 @@ public class UiAgentService extends AccessibilityService {
 
     public synchronized List<String> labels() {
         return new ArrayList<>(lastLabels);
+    }
+
+    // ================= 跨屏（虚拟屏）版本：按 displayId 操作 =================
+
+    public synchronized boolean tapIndexOn(int displayId, int index) {
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) return tapIndex(index);
+        List<int[]> bounds = boundsByDisplay.get(displayId);
+        if (bounds == null || index < 0 || index >= bounds.size()) return false;
+        int[] b = bounds.get(index);
+        return tapOn(displayId, (b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f);
+    }
+
+    public synchronized boolean tapTextOn(int displayId, String needle) {
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) return tapText(needle);
+        if (needle == null || needle.isEmpty()) return false;
+        List<int[]> bounds = boundsByDisplay.get(displayId);
+        List<String> labels = labelsByDisplay.get(displayId);
+        if (bounds == null || labels == null) return false;
+        for (int i = 0; i < labels.size() && i < bounds.size(); i++) {
+            String l = labels.get(i);
+            if (l != null && l.contains(needle)) {
+                int[] b = bounds.get(i);
+                if (tapOn(displayId, (b[0] + b[2]) / 2f, (b[1] + b[3]) / 2f)) return true;
+            }
+        }
+        return false;
+    }
+
+    public boolean tapOn(int displayId, float x, float y) {
+        return gestureOn(displayId, x, y, x, y, 40);
+    }
+
+    public boolean swipeOn(int displayId, float x1, float y1, float x2, float y2, long ms) {
+        return gestureOn(displayId, x1, y1, x2, y2, ms);
+    }
+
+    private boolean gestureOn(int displayId, float x1, float y1, float x2, float y2, long ms) {
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) return gesture(x1, y1, x2, y2, ms);
+        if (android.os.Build.VERSION.SDK_INT < 30) return false;
+        try {
+            Path p = new Path();
+            p.moveTo(x1, y1);
+            p.lineTo(x2, y2);
+            GestureDescription.StrokeDescription stroke =
+                    new GestureDescription.StrokeDescription(p, 0, Math.max(20, ms));
+            GestureDescription g = new GestureDescription.Builder()
+                    .setDisplayId(displayId).addStroke(stroke).build();
+            return dispatchGesture(g, null, null);
+        } catch (Throwable e) {
+            return false;
+        }
+    }
+
+    /** 往虚拟屏上的输入框写字（ACTION_SET_TEXT，索引来自 dumpOn）。 */
+    public synchronized String setTextAtOn(int displayId, int index, String text) {
+        if (displayId == android.view.Display.DEFAULT_DISPLAY) return setTextAt(index, text);
+        if (text == null) text = "";
+        AccessibilityNodeInfo root = rootOn(displayId);
+        if (root == null) return "这块虚拟屏上没有可读的窗口（App 可能没起来，或无障碍看不到它）";
+        List<int[]> bounds = boundsByDisplay.get(displayId);
+        AccessibilityNodeInfo target = null;
+        if (bounds != null && index >= 0 && index < bounds.size()) {
+            int[] b = bounds.get(index);
+            target = findEditableAt(root, (b[0] + b[2]) / 2, (b[1] + b[3]) / 2, 0);
+        }
+        if (target == null) target = findFocusedEditable(root);
+        if (target == null) return "没找到可输入的框：先 vdisplay_tap 一下输入框，或先 vdisplay_dump 看 #序号";
+        boolean ok = applyText(target, text);
+        return ok ? "已写入 " + text.length() + " 个字符" : "写入失败：这个输入框不接受无障碍写入，可以试试 vdisplay_input 输入文字";
     }
 }

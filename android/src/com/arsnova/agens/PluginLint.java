@@ -41,7 +41,7 @@ public final class PluginLint {
 
         String id = m.optString("id", "").trim();
         if (id.isEmpty()) out.add(new Issue(true, "id", "不能为空（建议反向域名风格，如 com.example.weather）"));
-        else if (!id.matches("[A-Za-z0-9._-]+")) out.add(new Issue(true, "id", "只能有字母数字和 . _ -"));
+        else if (!Market.safeName(id)) out.add(new Issue(true, "id", "只能有字母数字和 . _ -，且不能以 . 开头或结尾"));
 
         JSONArray caps = m.optJSONArray("capabilities");
         if (caps == null) out.add(new Issue(true, "capabilities", "必须是数组（没有能力就别申请，写 []）"));

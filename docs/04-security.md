@@ -9,11 +9,16 @@
 
 | 模式 | 谁会被问 |
 |---|---|
-| **审批模式** | 需授权的操作都问（12 类：写文件、跑命令、装代码、外发数据、装卸载应用、改系统设置、点界面、截屏、MCP…） |
-| **常规模式**（默认） | 只有危险操作：`code.install` `code.exec` `net.egress` `pkg.install` `pkg.uninstall` `sys.settings` `sys.input` |
-| **自动模式** | 只拦极危：`code.install` `code.exec` `pkg.uninstall` `sys.settings` |
+| **审批模式** | 需授权的操作都问（13 类：写文件、跑命令、adb shell、装代码、外发数据、装卸载应用、改系统设置、点界面、截屏、MCP、虚拟屏…） |
+| **常规模式**（默认） | 只有危险操作：`code.install` `code.exec` `net.egress` `pkg.install` `pkg.uninstall` `sys.settings` `sys.input` `adb.shell` `vdisplay.session` |
+| **自动模式** | 只拦极危：`code.install` `code.exec` `pkg.uninstall` `sys.settings` `adb.shell` `vdisplay.session` |
 
 **工作区内**的读、写、跑命令在**任何模式**下都不问 —— 一个跑两步就要确认一次的任务没人会用。
+
+**后台 / 无人值守会话硬拒**（`Policy.neverAuto`，2026-12-20）：`code.install` `code.exec`
+`pkg.install` `pkg.uninstall` `sys.settings` `sys.input` `net.egress` `adb.shell` `vdisplay.session`
+`vdisplay.act` 这 10 类在**后台会话**（用户切到了别的会话）与**定时任务（Headless）**里一律直接拒绝，
+**不看 8 小时资源授权**——「本任务内都允许」只对当前会话有效，不会变成后台放行。
 
 ## 二、能力表
 
@@ -31,13 +36,16 @@
 | `agent.render` | APP | AUTO | 渲染 HTML |
 | `mcp.call` | APP | AUTO | 调用 MCP 工具 |
 | `screen.capture` | APP | AUTO | 截屏（MediaProjection 需一次性授权） |
-| `shell` | APP | AUTO | 终端（不可回滚的命令另有一次确认） |
+| `shell` | APP | AUTO | 终端（不可回滚的命令另有一次确认）；`adb` 工具的 status/connect/pair/install/import_key |
+| `adb.shell` | APP | **CONFIRM** | `adb` 工具的 `action=shell`：以 shell 身份（uid 2000）执行内置 adb 命令；三档模式都问、后台硬拒。同一工具按参数分能力（`PkgTool.capability(args)`） |
 | `code.install` | APP | **CONFIRM** | 装插件 / DEX / APK |
 | `code.exec` | APP | **CONFIRM** | 运行外部来源的脚本 |
 | `net.egress` | APP | **CONFIRM** | 把本机数据发到外部 |
 | `ui.read` `ui.inspect` | A11Y | AUTO | 读界面树 |
 | `ui.act` | A11Y | AUTO | 点击 / 滑动 / 输入 |
 | `sys.settings` `pkg.install` `pkg.uninstall` `sys.input` | ADB | **CONFIRM** | 系统级操作 |
+| `vdisplay.read` `vdisplay.capture` `vdisplay.act` | A11Y / VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称） |
+| `vdisplay.session` | VD | **CONFIRM** | 创建/关闭后台虚拟屏、在其中启动 App（三档模式都问；后台会话一律拒） |
 
 档位不可用时**直接拒绝**（fail-closed），而不是降级去猜。
 
@@ -64,8 +72,11 @@ FS.WRITE
               [拒绝] [允许一次] [本任务内都允许]
 ```
 
-- **范围**：文件取所在目录，网址取主机
-- **期限**：选"本任务内"= 8 小时，过期自动失效（读取时顺手清理）
+- **范围**：文件取所在目录，网址取主机，虚拟屏取会话槽名（`work1`）
+- **边界**（2026-12-20 收紧）：目录只放行自身与子目录（`/a/b` 不放行 `/a/bc`）；
+  主机只放行自身与子域（`example.com` 不放行 `example.com.evil.tld`）；虚拟屏只认槽名完全相等，
+  且不接受空范围的全局授权；其余能力授权范围为空 = 能力级授权
+- **期限与会话**：选"本任务内"= 8 小时 + 只对**当前会话**有效（授权记着会话 id），过期自动失效
 - **可见可清**：设置 → 权限 → 已授权范围 / 清除全部授权
 
 ## 四、不可回滚的命令
@@ -112,6 +123,13 @@ FS.WRITE
 | 更新包 SHA-256 | 下载后与缓存复用时都校验，不匹配删包拒装 |
 | 审计哈希链 | 每条记录以上一条哈希为前缀 |
 | Keystore 加密 | API key 存 Android Keystore + AES-256-GCM |
+| 外部 Intent 令牌 | `MainActivity`（exported）的 `prompt` 与 `import_src` 都要 `token` = 外部指令令牌（或显式打开 `ext_prompt_open`）；`SettingsActivity` 的 `import_src` 同样校验 |
+| 迁移需确认 + 脱敏 | `.migrate` 不再冷启动自动导入：启动时弹确认框（显示来源/时间/数量），只认 `com.arsnova.agens*` / `com.dshs*` 写出的 meta；凭据、`base_url`、权限模式、更新开关、能力包开关等敏感键不导出也不导入 |
+| 虚拟屏 helper 校验 | `helper.dex` 从 APK 资产解出 → 拷到 `/data/local/tmp` 后用 `sha256sum` 与资产哈希比对，不符拒启（暂存目录在 `/sdcard`，可被其他 App 改写） |
+| 虚拟屏敏感屏拦截 | `FLAG_SECURE` 窗口 / 支付·银行·密码管理器·验证器包名 / 无障碍树里的密码输入框 → 拒绝 dump/截图/输入 → `am display move-stack` 把根任务迁回主屏 → 关会话 → 通知用户 |
+| 虚拟屏通信 | helper 只绑 `127.0.0.1` 随机端口 + 128-bit token；白名单命令（open/launch/input/capture/close/list/inspect/move/ping）；无通用 exec；宿主断连/空闲 45s 自毁并释放虚拟屏 |
+| 审计去明文 | `vdisplay_type` 只记长度+哈希前缀；`shell`/`adb.shell` 只记命令头+长度+哈希前缀，不落明文 |
+| 插件 id 校验 | `.anp` / 界面插件 / 市场清单的 id 统一走 `Market.safeName`（拒绝 `.`、`..`、分隔符、首尾点） |
 
 ## 七、审计
 
@@ -125,9 +143,10 @@ FS.WRITE
 | 缺口 | 为什么还没修 |
 |---|---|
 | 审计链可重算 | 需要密钥保护或外部锚点（比如定期把链头发到自己邮箱） |
-| DEX 同进程同权限 | 需要进程隔离架构，不是补丁能解决 |
+| DEX 同进程同权限 | 需要进程隔离架构，不是补丁能解决；vdisplay 的 helper 相反：它跑在 app_process（shell 身份），由宿主 `VScreen` 通过本地 socket 调白名单原语 |
 | 工具链下载无哈希 | 需要先有可信的哈希发布流程（APK 已经做了，工具链还没） |
-| 迁移导出的明文 key | 默认已不导出；显式导出时仍有明文文件 |
+| 迁移导出的明文 key | 默认已不导出；显式设置 `Migrate.exportKey` 时仍有明文 `key.txt`；常规导出已不含凭据/地址/安全开关 |
+| 后台虚拟屏的 Android 12 限制 | 无 TRUSTED / OWN_FOCUS：焦点/输入法可能影响主屏（Android 13+ 才有 TRUSTED，14+ 才有 OWN_FOCUS） |
 | 无第三方安全审计 | 这是早期项目，自检不等于渗透测试 |
 
 ## 九、使用建议
