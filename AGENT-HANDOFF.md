@@ -282,12 +282,17 @@ adb devices -l
 
 | | 值 |
 |---|---|
-| 线上最新 release | `v101.96`（versionCode 384） |
-| 仓库源码 | `versionName 101.99` / `versionCode 386`，**未发布** |
-| `update.json` 应当描述 | 线上那一个包 = 101.96（`785e4543…` / 198,901,808） |
+| 线上最新 release | `v101.99`（versionCode 386，2026-12-20 发布：vdisplay + 安全收口） |
+| 仓库源码 | `versionName 101.99` / `versionCode 386`（已发布；下一次改版本号再动） |
+| `update.json` 应当描述 | 线上那一个包 = 101.99（`a3041cde…` / 198,951,034；`tools/release.ps1 -Verify -Download` 通过） |
 
-发 101.99 之前，清单保持 101.96 是对的：用户在 101.96 上点"检查更新"会得到"已是最新"，
-而不是"下完 190 MB 然后拒装"。
+发版顺序（2026-12-20 实测）：先 commit+push 源码 → `tools\release.ps1 -Tag v<版本> -Notes <md> -Title …`
+→ commit+push `update.json` / `SHA256SUMS` → `release.ps1 -Verify -Download`。
+`release.ps1` 当天修过两处：`gh api` 带中文说明时 GBK 下 `ConvertFrom-Json` 失败（改 `--jq` 取 TSV）、
+`-Download` 落盘名（`gh` 按资产原名，不带 tag 前缀）；上传后资产列表可能晚几秒，已加重试。
+
+> 101.96 → 101.99 的升级注意：release 说明里有「电脑协同移出默认发行版」「无障碍服务重开一次」
+> 「adb action=shell 每次确认」三条用户可见变化。
 
 ### 未验证（不要当成已完成）
 
