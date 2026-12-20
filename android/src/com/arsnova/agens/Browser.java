@@ -135,10 +135,18 @@ public final class Browser {
                             done.countDown();
                         }
                     });
+                    // F17/F79：隐藏 WebView 会打开模型给的任意 URL（含 file:// 本地 HTML）。
+                    //   · 只有本地页面才开 file:// 加载；http(s) 页面一律关掉文件访问。
+                    //   · 本地页面里的 JS 不能读别的本地文件（AllowFileAccessFromFileURLs=false），
+                    //     也不能借 file:// 向外部地址发请求把本机文件带出去（AllowUniversalAccessFromFileURLs=false）。
+                    //   · 页面自身的渲染、<script src>、图片加载不受影响（预览本地 HTML 照常）。
                     try {
-                        view.getSettings().setAllowFileAccess(true);
-                        view.getSettings().setAllowFileAccessFromFileURLs(true);
-                        view.getSettings().setAllowUniversalAccessFromFileURLs(true);
+                        boolean local = url != null && url.startsWith("file://");
+                        android.webkit.WebSettings ws = view.getSettings();
+                        ws.setAllowFileAccess(local);
+                        ws.setAllowContentAccess(false);
+                        ws.setAllowFileAccessFromFileURLs(false);
+                        ws.setAllowUniversalAccessFromFileURLs(false);
                     } catch (Throwable ignored) {}
                     view.loadUrl(url);
                 } catch (Throwable t) {

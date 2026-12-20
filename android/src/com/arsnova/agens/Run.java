@@ -19,6 +19,8 @@ public final class Run {
 
     private static final String[] DANGEROUS = {
             "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)*/(\\s|$|\\*)",
+            // 共享存储 / 系统分区上的递归删除也算不可回滚（F40）。相对路径的 rm -rf build/ 不在此列，不打扰日常清理。
+            "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)+(/sdcard|/storage|/data|/system|/vendor|/product|/odm|/mnt|/etc|/persist)(\\s|/|$)",
             "(?i)\\bmkfs\\.", "(?i)\\bdd\\b.*of=/dev/",
             "(?i)\\bpm\\s+uninstall\\b", "(?i)\\bpm\\s+clear\\b",
             "(?i)\\bam\\s+force-stop\\s+com\\.android", "(?i)\\breboot\\b",

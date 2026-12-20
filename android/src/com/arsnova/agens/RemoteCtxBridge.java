@@ -26,13 +26,13 @@ public final class RemoteCtxBridge {
 
     /** 取托管包的工具清单（JSON 数组字符串）；失败返回 null。 */
     public static String list(Context c, String dexName, String cls) {
-        Bundle out = send(c, PluginHostService.MSG_PKG_LIST, dexName, cls, null, null);
+        Bundle out = send(c, PluginHostService.MSG_PKG_LIST, dexName, cls, null, null, null);
         return out == null ? null : out.getString(PluginHostService.K_LIST);
     }
 
-    /** 调一个托管工具；失败返回 null。 */
-    public static String call(Context c, String dexName, String cls, String tool, String argsJson) {
-        Bundle out = send(c, PluginHostService.MSG_PKG_CALL, dexName, cls, tool, argsJson);
+    /** 调一个托管工具；失败返回 null。sid = 发起调用的会话 id（透传给插件包的 ctx.sessionId()）。 */
+    public static String call(Context c, String dexName, String cls, String tool, String argsJson, String sid) {
+        Bundle out = send(c, PluginHostService.MSG_PKG_CALL, dexName, cls, tool, argsJson, sid);
         if (out == null) return null;
         String err = out.getString(PluginHostService.K_ERR);
         if (err != null) return "错误（独立进程）：" + err;
@@ -40,7 +40,7 @@ public final class RemoteCtxBridge {
     }
 
     private static Bundle send(Context c, int what, String dexName, String cls,
-                               String tool, String argsJson) {
+                               String tool, String argsJson, String sid) {
         final CountDownLatch done = new CountDownLatch(1);
         final Bundle[] box = new Bundle[1];
         final Intent it = new Intent(c, PluginHostService.class);
@@ -67,6 +67,7 @@ public final class RemoteCtxBridge {
                 data.putString(PluginHostService.K_CLASS, cls);
                 if (tool != null) data.putString(PluginHostService.K_TOOL, tool);
                 if (argsJson != null) data.putString(PluginHostService.K_ARGS, argsJson);
+                if (sid != null && !sid.isEmpty()) data.putString(PluginHostService.K_SID, sid);
                 Message m = Message.obtain(null, what);
                 m.setData(data);
                 m.replyTo = reply;

@@ -107,18 +107,17 @@ public final class PluginHooks {
     }
 
     /**
-     * 用户启用这个插件时调用一次：把当前的钩子脚本哈希记下来。
-     * 以后脚本被换掉，哈希对不上，钩子自动停用 —— 和 .anp 的同意模型一致。
+     * 用户启用这个插件时调用一次：把当前的钩子脚本哈希 + 插件声明的 MCP 脚本哈希记下来。
+     * 以后脚本被换掉，哈希对不上，钩子 / MCP 自动停用 —— 和 .anp 的同意模型一致。
+     * （2026-12-20 H10：以前 MCP 脚本不在同意范围里，装个市场插件就会在下一次建 Agent 时自动起 Python。）
      */
     public static int recordMarketConsent(Context c, String pluginId, JSONObject plugin) {
-        org.json.JSONArray hooks = null;
         JSONObject cap = plugin.optJSONObject("capabilities");
-        if (cap != null) hooks = cap.optJSONArray("hooks");
+        org.json.JSONArray hooks = cap == null ? plugin.optJSONArray("hooks") : cap.optJSONArray("hooks");
         if (hooks == null) hooks = plugin.optJSONArray("hooks");
-        if (hooks == null) return 0;
         StringBuilder sb = new StringBuilder();
         int n = 0;
-        for (int i = 0; i < hooks.length(); i++) {
+        for (int i = 0; hooks != null && i < hooks.length(); i++) {
             JSONObject h = hooks.optJSONObject(i);
             if (h == null) continue;
             String sc = h.optString("script", "");
@@ -128,8 +127,26 @@ public final class PluginHooks {
             sb.append(h2).append('\n');
             n++;
         }
-        Prefs.get(c).edit().putString(MARKET_OK + pluginId, sb.toString()).apply();
+        // 插件声明的 MCP stdio 脚本（server.py 等）也要同意过才起 Python
+        JSONObject mcp = cap == null ? plugin.optJSONObject("mcp") : cap.optJSONObject("mcp");
+        String ms = mcp == null ? "" : mcp.optString("script", "");
+        if (!ms.isEmpty()) {
+            String mh = sha256Of(new File(ms));
+            if (!mh.isEmpty() && !sb.toString().contains(mh)) {
+                sb.append(mh).append('\n');
+                n++;
+            }
+        }
+        if (n > 0) Prefs.get(c).edit().putString(MARKET_OK + pluginId, sb.toString()).apply();
         return n;
+    }
+
+    /** 插件清单里声明的 MCP 脚本路径（没有返回空串）。 */
+    public static String mcpScriptOf(JSONObject plugin) {
+        if (plugin == null) return "";
+        JSONObject cap = plugin.optJSONObject("capabilities");
+        JSONObject mcp = cap == null ? plugin.optJSONObject("mcp") : cap.optJSONObject("mcp");
+        return mcp == null ? "" : mcp.optString("script", "");
     }
 
     // ---------------- .anp 插件（导入的生态插件） ----------------

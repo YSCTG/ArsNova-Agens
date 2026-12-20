@@ -130,6 +130,9 @@ FS.WRITE
 | 虚拟屏通信 | helper 只绑 `127.0.0.1` 随机端口 + 128-bit token；白名单命令（open/launch/input/capture/close/list/inspect/move/ping）；无通用 exec；宿主断连/空闲 45s 自毁并释放虚拟屏 |
 | 审计去明文 | `vdisplay_type` 只记长度+哈希前缀；`shell`/`adb.shell` 只记命令头+长度+哈希前缀，不落明文 |
 | 插件 id 校验 | `.anp` / 界面插件 / 市场清单的 id 统一走 `Market.safeName`（拒绝 `.`、`..`、分隔符、首尾点） |
+| 危险命令免确认按命令族对应（F40） | `Agent.userAskedForCommand`：用户说「删除/清理/remove」只放行删除命令（rm/rmdir/del），格式化/卸载/清数据/重启各自对应自己的命令族；`settings put secure`、`am force-stop com.android`、`dd of=/dev`、`su -c rm` 一律确认。`rm -rf /sdcard|/storage|/data|/system|...` 也算危险命令 |
+| 市场插件 MCP 脚本同意（H10） | `Mcp.all` 只启动在插件列表里启用过（`market_ok_<id>` 里记了脚本 sha256）的 MCP 脚本；脚本换了哈希对不上自动停；插件行会提示「MCP 脚本待启用确认」 |
+| 隐藏 WebView 本地页隔离（F17/F79） | `Browser.open` 只在 `file://` 页面开文件访问，且禁用 `AllowFileAccessFromFileURLs` / `AllowUniversalAccessFromFileURLs` / `AllowContentAccess`；本地页面的 JS 不能读其他本地文件或向外部发请求（页面渲染、`<script src>`、图片不受影响）；`WebOffice` 预览同理 |
 
 ## 七、审计
 

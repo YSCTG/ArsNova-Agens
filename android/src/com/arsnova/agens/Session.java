@@ -74,30 +74,34 @@ public final class Session {
 
     /** 清掉索引里所有"一条消息都没有"的会话（除了 keepId）。 */
     public static void pruneEmpty(Context c, String keepId) {
-        try {
-            List<Session> all = list(c);
-            List<Session> kept = new ArrayList<>();
-            boolean changed = false;
-            for (Session s : all) {
-                if (s.id.equals(keepId)) { kept.add(s); continue; }
-                if (count(c, s.id) > 0) { kept.add(s); continue; }
-                changed = true;
-                android.util.Log.i("ARN", "清理空会话 " + s.id);
-                body(c, s.id).delete();
+        synchronized (INDEX_LOCK) {
+            try {
+                List<Session> all = list(c);
+                List<Session> kept = new ArrayList<>();
+                boolean changed = false;
+                for (Session s : all) {
+                    if (s.id.equals(keepId)) { kept.add(s); continue; }
+                    if (count(c, s.id) > 0) { kept.add(s); continue; }
+                    changed = true;
+                    android.util.Log.i("ARN", "清理空会话 " + s.id);
+                    body(c, s.id).delete();
+                }
+                if (changed) saveIndex(c, kept);
+            } catch (Throwable t) {
+                android.util.Log.i("ARN", "清理空会话失败: " + t);
             }
-            if (changed) saveIndex(c, kept);
-        } catch (Throwable t) {
-            android.util.Log.i("ARN", "清理空会话失败: " + t);
         }
     }
 
     public static Session create(Context c) {
-        Session s = new Session(newId());
-        s.title = "新会话";
-        List<Session> all = list(c);
-        all.add(0, s);
-        saveIndex(c, all);
-        return s;
+        synchronized (INDEX_LOCK) {
+            Session s = new Session(newId());
+            s.title = "新会话";
+            List<Session> all = list(c);
+            all.add(0, s);
+            saveIndex(c, all);
+            return s;
+        }
     }
 
     /** 只列某个工作区的会话。 */
@@ -113,17 +117,25 @@ public final class Session {
         return out;
     }
 
-    public static List<Session> list(Context c) {
+    /** 索引文件的读写都在这把锁里（UI 线程与后台线程都会 touch / list）。 */
+    private static final Object INDEX_LOCK = new Object();
+
+    /**
+     * 解析索引文件。文件不存在 → 空表；内容坏掉（半截写等）→ null
+     * （以前 catch 后当成空表返回，下一次 touch 就把截断结果写回去，会话列表全没了，F41）。
+     */
+    private static List<Session> parseIndex(File f) {
         List<Session> out = new ArrayList<>();
-        File f = indexFile(c);
-        if (!f.isFile()) return out;
+        if (f == null || !f.isFile()) return out;
         try {
             BufferedReader r = new BufferedReader(new FileReader(f));
             StringBuilder sb = new StringBuilder();
             String line;
             while ((line = r.readLine()) != null) sb.append(line);
             r.close();
-            JSONArray arr = new JSONArray(sb.toString());
+            String text = sb.toString().trim();
+            if (text.isEmpty()) return null;
+            JSONArray arr = new JSONArray(text);
             for (int i = 0; i < arr.length(); i++) {
                 JSONObject o = arr.getJSONObject(i);
                 Session s = new Session(o.optString("id"));
@@ -138,58 +150,109 @@ public final class Session {
                 s.promptTokens = o.optLong("ptok", 0);
                 s.cost = o.optDouble("cost", 0);
                 s.pinned = o.optBoolean("pinned", false);
-            s.ws = o.optString("ws", Workspaces.FULL_ID);
+                s.ws = o.optString("ws", Workspaces.FULL_ID);
                 out.add(s);
             }
-        } catch (Exception ignored) {}
-        Collections.sort(out, new Comparator<Session>() {
-            @Override public int compare(Session a, Session b) {
-                if (a.pinned != b.pinned) return a.pinned ? -1 : 1;   // 置顶的在最前
-                return Long.compare(b.updated, a.updated);
-            }
-        });
-        return out;
+            return out;
+        } catch (Exception e) {
+            android.util.Log.w("ARN", "session index 解析失败，回退备份：" + e);
+            return null;
+        }
     }
 
-    public static void saveIndex(Context c, List<Session> all) {
-        try {
-            JSONArray arr = new JSONArray();
-            for (Session s : all) {
-                JSONObject o = new JSONObject();
-                o.put("id", s.id);
-                o.put("title", s.title);
-                o.put("updated", s.updated);
-                o.put("in", s.tokensIn);
-                o.put("out", s.tokensOut);
-                o.put("hit", s.hitTokens);
-                o.put("miss", s.missTokens);
-                o.put("lout", s.lastOut);
-                o.put("lms", s.lastMs);
-                o.put("ptok", s.promptTokens);
-                o.put("cost", s.cost);
-                o.put("pinned", s.pinned);
-        o.put("ws", s.ws == null ? Workspaces.FULL_ID : s.ws);
-                arr.put(o);
+    public static List<Session> list(Context c) {
+        synchronized (INDEX_LOCK) {
+            List<Session> out = parseIndex(indexFile(c));
+            if (out == null) {
+                // 当前索引坏了：用上一份好的备份（不把坏文件当空表，也不回写）
+                File idx = indexFile(c);
+                File bak = new File(idx.getParentFile(), "index.json.bak");
+                List<Session> b = parseIndex(bak);
+                if (b != null) return b;
+                out = new ArrayList<>();
             }
-            FileWriter w = new FileWriter(indexFile(c));
-            w.write(arr.toString());
-            w.close();
-        } catch (Exception ignored) {}
+            Collections.sort(out, new Comparator<Session>() {
+                @Override public int compare(Session a, Session b) {
+                    if (a.pinned != b.pinned) return a.pinned ? -1 : 1;   // 置顶的在最前
+                    return Long.compare(b.updated, a.updated);
+                }
+            });
+            return out;
+        }
+    }
+
+    /**
+     * 写索引：临时文件 + fsync + 原子改名（F41）。写之前把当前好的索引留一份 index.json.bak ——
+     * 一次半截写不会让会话列表全部消失。
+     */
+    public static void saveIndex(Context c, List<Session> all) {
+        synchronized (INDEX_LOCK) {
+            try {
+                JSONArray arr = new JSONArray();
+                for (Session s : all) {
+                    JSONObject o = new JSONObject();
+                    o.put("id", s.id);
+                    o.put("title", s.title);
+                    o.put("updated", s.updated);
+                    o.put("in", s.tokensIn);
+                    o.put("out", s.tokensOut);
+                    o.put("hit", s.hitTokens);
+                    o.put("miss", s.missTokens);
+                    o.put("lout", s.lastOut);
+                    o.put("lms", s.lastMs);
+                    o.put("ptok", s.promptTokens);
+                    o.put("cost", s.cost);
+                    o.put("pinned", s.pinned);
+                    o.put("ws", s.ws == null ? Workspaces.FULL_ID : s.ws);
+                    arr.put(o);
+                }
+                File idx = indexFile(c);
+                File dir = idx.getParentFile();
+                if (dir != null && !dir.isDirectory()) dir.mkdirs();
+                File tmp = new File(dir, "index.json.tmp");
+                java.io.FileOutputStream fo = new java.io.FileOutputStream(tmp);
+                fo.write(arr.toString().getBytes("UTF-8"));
+                fo.getFD().sync();
+                fo.close();
+                if (idx.isFile() && parseIndex(idx) != null) {
+                    try {
+                        File bak = new File(dir, "index.json.bak");
+                        java.io.FileInputStream bi = new java.io.FileInputStream(idx);
+                        java.io.FileOutputStream bo = new java.io.FileOutputStream(bak);
+                        byte[] buf = new byte[8192];
+                        int n;
+                        while ((n = bi.read(buf)) > 0) bo.write(buf, 0, n);
+                        bo.getFD().sync();
+                        bo.close();
+                        bi.close();
+                    } catch (Throwable ignored) {}
+                }
+                if (!tmp.renameTo(idx)) {
+                    // 个别文件系统 rename 覆盖不了已有文件：先删再改名
+                    //noinspection ResultOfMethodCallIgnored
+                    idx.delete();
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.renameTo(idx);
+                }
+            } catch (Exception ignored) {}
+        }
     }
 
     public static void touch(Context c, Session s) {
-        s.updated = System.currentTimeMillis();
-        List<Session> all = list(c);
-        boolean found = false;
-        for (int i = 0; i < all.size(); i++) {
-            if (all.get(i).id.equals(s.id)) {
-                all.set(i, s);
-                found = true;
-                break;
+        synchronized (INDEX_LOCK) {
+            s.updated = System.currentTimeMillis();
+            List<Session> all = list(c);
+            boolean found = false;
+            for (int i = 0; i < all.size(); i++) {
+                if (all.get(i).id.equals(s.id)) {
+                    all.set(i, s);
+                    found = true;
+                    break;
+                }
             }
+            if (!found) all.add(0, s);
+            saveIndex(c, all);
         }
-        if (!found) all.add(0, s);
-        saveIndex(c, all);
     }
 
     public static void append(Context c, String id, JSONObject msg) {
@@ -218,13 +281,15 @@ public final class Session {
     }
 
     public static void delete(Context c, String id) {
-        //noinspection ResultOfMethodCallIgnored
-        body(c, id).delete();
-        List<Session> all = list(c);
-        for (int i = all.size() - 1; i >= 0; i--) {
-            if (all.get(i).id.equals(id)) all.remove(i);
+        synchronized (INDEX_LOCK) {
+            //noinspection ResultOfMethodCallIgnored
+            body(c, id).delete();
+            List<Session> all = list(c);
+            for (int i = all.size() - 1; i >= 0; i--) {
+                if (all.get(i).id.equals(id)) all.remove(i);
+            }
+            saveIndex(c, all);
         }
-        saveIndex(c, all);
     }
 
     /** 用第一条用户消息当标题，长消息截断。 */

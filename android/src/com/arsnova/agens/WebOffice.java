@@ -146,9 +146,10 @@ public final class WebOffice {
         s.setJavaScriptEnabled(true);
         s.setDomStorageEnabled(true);
         s.setAllowFileAccess(true);
-        try { s.setAllowFileAccessFromFileURLs(true); } catch (Throwable ignored) {}
-        try { s.setAllowUniversalAccessFromFileURLs(true); } catch (Throwable ignored) {}
-        s.setAllowContentAccess(true);
+        // 文档内容已全部内联（base64 + 内联脚本），不需要本地页面 JS 跨文件/跨源访问（F17/F79）
+        try { s.setAllowFileAccessFromFileURLs(false); } catch (Throwable ignored) {}
+        try { s.setAllowUniversalAccessFromFileURLs(false); } catch (Throwable ignored) {}
+        try { s.setAllowContentAccess(false); } catch (Throwable ignored) {}
         wv.setBackgroundColor(0xFFFFFFFF);
         // baseUrl 指到 assets/weboffice/，页面里的 <script src="x.js"> 才能相对解析到本地包
         wv.loadDataWithBaseURL(BASE, html, "text/html", "UTF-8", null);

@@ -103,8 +103,12 @@ public class MainActivity extends Activity implements Agent.Listener {
             new java.util.LinkedHashMap<String, Agent>(16, 0.75f, true));
     /** 池子里最多留几个空闲 Agent。超出的最久未用者被丢弃（历史在磁盘上，重建即可）。 */
     private static final int AGENT_POOL_MAX = 6;
-    /** 正在跑的会话 id（可以有多个并行）。 */
-    private final java.util.Set<String> runningSessions = new java.util.HashSet<>();
+    /** 正在跑的会话 id（可以有多个并行）。后台线程也会读（trimAgentPool），必须线程安全。 */
+    private final java.util.Set<String> runningSessions = java.util.Collections.synchronizedSet(
+            new java.util.HashSet<String>());
+    /** 已经排了 800ms 自动续跑、还没真正开始的会话 id（防止连续两次 autoResumeIfNeeded 各排一个）。 */
+    private final java.util.Set<String> resumeScheduled = java.util.Collections.synchronizedSet(
+            new java.util.HashSet<String>());
     /** 最近一次收到模型/工具动静的时间；看门狗用它判断"是不是真的卡住了"。 */
     private volatile long lastTurnEventAt = 0L;
     /**
@@ -2590,9 +2594,13 @@ Runtime rt = Runtime.getRuntime();
             @Override public void run() {
                 // 无障碍服务可能比 Agent 晚连上：连上了就重建一份带 ui_* 的清单
                 // （只置空 agent 不够：ensureAgent 会从池子里把同一个旧实例拿回来）
-                if (agent != null && !agent.hasA11y() && UiAgentService.isReady()) dropCurrentAgentNow();
-                // Agent 构造会联网发现 MCP 工具，必须在后台线程
-                final Agent a = ensureAgent();
+                // 只针对 sendSid 自己的 Agent —— 不读共享字段（切会话竞态 H5）
+                if (sendSid != null) {
+                    Agent cur = agentPool.get(sendSid);
+                    if (cur != null && !cur.hasA11y() && UiAgentService.isReady()) dropAgentNow(sendSid);
+                }
+                // Agent 构造会联网发现 MCP 工具，必须在后台线程；按 sendSession 取，不碰当前会话字段
+                final Agent a = agentFor(sendSession);
                 // 构造 Agent 可能要几秒（联网发现 MCP、解压工具链）。
                 // 这期间用户按了停止 → 这里必须认账，否则按钮看起来是死的。
                 if (!abortRequested) a.run(text, imgsNow);
@@ -2902,38 +2910,70 @@ Runtime rt = Runtime.getRuntime();
 
     /** 当前会话的 Agent 强制作废（即使它登记了 runningSessions —— 发送前要重建带 ui_* 的那种场景）。 */
     private void dropCurrentAgentNow() {
-        if (session != null) synchronized (agentPool) { agentPool.remove(session.id); }
-        agent = null;
+        if (session == null) return;
+        dropAgentNow(session.id);
     }
 
-    private Agent ensureAgent() {
-        if (agent == null && session != null) agent = agentPool.get(session.id);
-        if (agent == null) {
+    /** 作废指定会话的 Agent（不改别的会话）。 */
+    private void dropAgentNow(String sid) {
+        if (sid == null) return;
+        synchronized (agentPool) { agentPool.remove(sid); }
+        if (session != null && sid.equals(session.id)) agent = null;
+    }
+
+    /** 按会话 id 找 Session（找不到返回 null）。 */
+    private Session findSession(String sid) {
+        if (sid == null || sid.isEmpty()) return null;
+        for (Session s : Session.list(this)) if (sid.equals(s.id)) return s;
+        return null;
+    }
+
+    /**
+     * 取/建某个会话的 Agent。**可以在后台线程调用**：只读写 agentPool 与传入的 Session，
+     * 不碰共享字段 session / agent —— 以前后台线程调无参 ensureAgent 读共享字段，切会话时
+     * 会把 A 的 Agent 挂到 B、把历史画进别的会话、把消息写进错的会话文件（H5）。
+     */
+    private Agent agentFor(final Session ss) {
+        if (ss == null) return null;
+        synchronized (agentPool) {
+            Agent a = agentPool.get(ss.id);
+            if (a != null) return a;
             // 模型每次新建都读当前配置：设置页/配 key 改了之后不用重启 Activity 就生效
             String nowModel = LlmCfg.model(MainActivity.this);
             if (nowModel != null && !nowModel.isEmpty()) model = nowModel;
-            agent = new Agent(MainActivity.this,
+            a = new Agent(MainActivity.this,
                     apiKey(),
                     model,
                     prefs.getString("base_url", DEFAULT_BASE),
                     mode,
-                    session,
-    
+                    ss,
                     root,
-                    new SessionUi(session.id));
-            if (session != null) {
-                agentPool.put(session.id, agent);
-                trimAgentPool();
-            }
-            final String note0 = agent.toolCount() + " 个工具 · " + tierLabel();
+                    new SessionUi(ss.id));
+            agentPool.put(ss.id, a);
+            trimAgentPool();
+            final Agent created = a;
+            final String forSid = ss.id;
+            final String note0 = created.toolCount() + " 个工具 · " + tierLabel();
             final boolean warn = a11yEnabledButNotConnected();
             ui.post(new Runnable() {
                 @Override public void run() {
-                    addNotice(note0 + (warn ? " · 无障碍已开但尚未连上，开新会话后生效" : ""));
+                    // 只有它仍然是当前会话才提示（后台会话不往当前对话流里塞提示）
+                    if (session != null && forSid.equals(session.id)) {
+                        if (agent == null) agent = created;
+                        addNotice(note0 + (warn ? " · 无障碍已开但尚未连上，开新会话后生效" : ""));
+                    }
                 }
             });
+            return a;
         }
-        return agent;
+    }
+
+    /** 当前会话的 Agent（UI 线程用）：等价于 agentFor(session)，并把字段 agent 指过去。 */
+    private Agent ensureAgent() {
+        if (session == null) return null;
+        Agent a = agentFor(session);
+        agent = a;
+        return a;
     }
 
     /** 设置里开了无障碍、但服务还没连上：这时开出的会话拿不到 ui_*，得说清楚。 */
@@ -2964,22 +3004,29 @@ Runtime rt = Runtime.getRuntime();
      * 第二次就只留一行提示，不再自动重试。
      */
     private void autoResumeIfNeeded() {
-        if (session == null || running) return;
-        if (!Session.needsResume(this, session.id)) return;
+        if (session == null) return;
+        final String sid = session.id;                      // 捕获目标会话，800ms 后不认别的会话
+        if (running || runningSessions.contains(sid)) return;
+        if (!Session.needsResume(this, sid)) return;
 
-        int count = Session.count(this, session.id);
-        String key = "resume_at_" + session.id;
+        int count = Session.count(this, sid);
+        String key = "resume_at_" + sid;
         if (prefs.getInt(key, -1) == count) {
             note("（上一轮又被中断了，自动续跑已试过一次，不再重试。发条消息我接着干。）");
             return;
         }
+        if (!resumeScheduled.add(sid)) return;              // 已经排过一次了，别排第二个
         prefs.edit().putInt(key, count).apply();
 
         // 中断续跑是预期行为：进程被杀/被安装打断后，自动把那一轮接上。
         // 但要说清楚"这是续跑"，否则看起来像新会话自己开始干活。
         note("↻ 接上被中断的上一轮…");
         ui.postDelayed(new Runnable() {
-            @Override public void run() { onResumeTurn(); }
+            @Override public void run() {
+                // 期间用户切了会话：不续跑别人（H4：旧代码这里不看 sid，会去 resume 当前显示的会话）
+                if (session == null || !sid.equals(session.id)) { resumeScheduled.remove(sid); return; }
+                onResumeTurn(sid);
+            }
         }, 800);
     }
 
@@ -3057,30 +3104,52 @@ Runtime rt = Runtime.getRuntime();
         }
     }
 
-    private void onResumeTurn() {
-        if (running) return;
-        running = true;
-        abortRequested = false;
-        assistantClosed = false;
-        fileCardsShown.clear();
-        cardShownNames.clear();
-        pendingTools.clear();
-        setSendState(true);
+    /**
+     * 自动续跑指定会话（H4：以前不登记 runningSessions、不看当前会话、不写 lastTurnEventAt，
+     * 切走再切回能并发 resume 同一个 Agent；完成回调还会无条件清掉当前界面/服务/锁）。
+     */
+    private void onResumeTurn(final String sid) {
+        resumeScheduled.remove(sid);
+        if (sid == null || sid.isEmpty()) return;
+        synchronized (runningSessions) { if (runningSessions.contains(sid)) return; }
+        Session target = (session != null && sid.equals(session.id)) ? session : findSession(sid);
+        if (target == null) target = new Session(sid);
+        final Session ts = target;
+        final boolean isCurrent = session != null && sid.equals(session.id);
+        runningSessions.add(sid);
+        lastTurnEventAt = System.currentTimeMillis();
+        if (isCurrent) {
+            running = true;
+            abortRequested = false;
+            assistantClosed = false;
+            fileCardsShown.clear();
+            cardShownNames.clear();
+            pendingTools.clear();
+            setSendState(true);
+        }
         RunService.start(this);
         KeepAlive.acquire(this);   // 锁屏也别让这一轮被打断
         new Thread(new Runnable() {
             @Override public void run() {
-                final Agent a = ensureAgent();
-                if (!abortRequested) a.resume();
+                final Agent a = agentFor(ts);
+                if (!(isCurrent && abortRequested)) a.resume();
                 ui.post(new Runnable() {
                     @Override public void run() {
-                        running = false;
-                        setSendState(false);
-                        RunService.stop(MainActivity.this);
-                        KeepAlive.release();
-                        foldAnswerBody();
-                        moveCopyBar();      // 只在最终回答下面挂一个
-                        refreshMeta();
+                        runningSessions.remove(sid);
+                        try { Session.touch(MainActivity.this, ts); } catch (Throwable ignored) {}
+                        boolean stillCurrent = session != null && session.id.equals(sid);
+                        trimAgentPool();
+                        if (runningSessions.isEmpty()) {
+                            RunService.stop(MainActivity.this);
+                            KeepAlive.release();
+                        }
+                        if (stillCurrent) {
+                            running = false;
+                            setSendState(false);
+                            foldAnswerBody();
+                            moveCopyBar();      // 只在最终回答下面挂一个
+                            refreshMeta();
+                        }
                     }
                 });
             }
@@ -4263,11 +4332,16 @@ Runtime rt = Runtime.getRuntime();
                 loading.setPadding(dp(2), dp(20), dp(2), dp(20));
                 transcript.addView(loading);
             }
+            final Session loading = session;
+            final String loadingId = session.id;
             new Thread(new Runnable() {
                 @Override public void run() {
-                    ensureAgent();
+                    // 用捕获的 loading 建 Agent；UI 回调里再确认还是同一个会话（H5 切会话竞态）
+                    final Agent a = agentFor(loading);
                     ui.post(new Runnable() {
                         @Override public void run() {
+                        if (session == null || !session.id.equals(loadingId)) return;
+                        agent = a;
                         renderHistory();
                         scrollDown(true);   // 切会话后回到最新一条
                         refreshMeta();
@@ -4844,11 +4918,18 @@ Runtime rt = Runtime.getRuntime();
         // 待办清单也是按会话存的：切过来要先读回，否则底部还挂着上一个会话的进度
         todoSummary = Todo.summary(this, id);
         refreshTodoLine();
+        final Session target = session;
+        final String targetId = id;
         new Thread(new Runnable() {
             @Override public void run() {
-                ensureAgent();
+                // 按捕获的 target 取 Agent，不读共享字段；UI 回调时若已切到别的会话就丢弃（H5）
+                final Agent a = agentFor(target);
                 ui.post(new Runnable() {
-                    @Override public void run() { renderHistory(); refreshMeta(); autoResumeIfNeeded(); }
+                    @Override public void run() {
+                        if (session == null || !session.id.equals(targetId)) return;
+                        agent = a;
+                        renderHistory(); refreshMeta(); autoResumeIfNeeded();
+                    }
                 });
             }
         }).start();

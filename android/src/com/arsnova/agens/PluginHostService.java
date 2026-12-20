@@ -31,6 +31,8 @@ public class PluginHostService extends Service {
     public static final String K_CLASS = "cls";
     public static final String K_TOOL = "tool";
     public static final String K_ARGS = "args";
+    /** 发起这次调用的会话 id（宿主透传；插件包里的 ctx.sessionId() 用它，不再是写死的 "hosted"）。 */
+    public static final String K_SID = "sid";
     public static final String K_LIST = "list";
     public static final String K_RESULT = "result";
     public static final String K_ID = "id";
@@ -56,8 +58,9 @@ public class PluginHostService extends Service {
                     } else {
                         String tool = in.getString(K_TOOL, "");
                         String args = in.getString(K_ARGS, "{}");
+                        String sid = in.getString(K_SID, "");
                         out.putString(K_RESULT, Kernel.call(tool, new org.json.JSONObject(args),
-                                new RemoteCtx(PluginHostService.this)));
+                                new RemoteCtx(PluginHostService.this, sid)));
                     }
                 } catch (Throwable e) {
                     trace("异常 " + e);

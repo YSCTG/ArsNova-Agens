@@ -88,6 +88,12 @@ public final class Mcp {
                 if (script.isEmpty()) continue;
                 java.io.File f = new java.io.File(script);
                 if (!f.isFile()) continue;
+                // 与钩子同一套同意模型（H10）：用户在插件列表里启用过（=同意）且脚本哈希没变，才起 Python；
+                // 没同意就跳过并留日志，不自动执行市场插件带来的代码。
+                if (!PluginHooks.marketConsented(c, id, script)) {
+                    android.util.Log.i("ARN", "插件 MCP 脚本未同意，跳过: " + id);
+                    continue;
+                }
                 boolean dup = false;
                 for (Server s : out) if (s.name.equals(id)) { dup = true; break; }
                 if (dup) continue;

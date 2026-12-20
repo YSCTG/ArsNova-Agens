@@ -103,7 +103,7 @@ public final class HostedPkg {
         }
         public String call(org.json.JSONObject a, Kernel.Ctx ctx) {
             ctx.onTool(name, "（独立进程）");
-            String r = RemoteCtxBridge.call(c, dexName, cls, name, a.toString());
+            String r = RemoteCtxBridge.call(c, dexName, cls, name, a.toString(), ctx.sessionId());
             return r == null ? "错误：独立进程没有响应（包可能被关掉了）" : r;
         }
     }

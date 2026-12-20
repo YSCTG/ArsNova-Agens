@@ -16,8 +16,14 @@ import java.io.File;
 public final class RemoteCtx implements Kernel.Ctx {
 
     private final Context c;
+    private final String sid;
 
-    RemoteCtx(Context c) { this.c = c; }
+    RemoteCtx(Context c) { this(c, ""); }
+
+    RemoteCtx(Context c, String sid) {
+        this.c = c;
+        this.sid = sid == null ? "" : sid;
+    }
 
     public Context app() { return c; }
 
@@ -29,7 +35,7 @@ public final class RemoteCtx implements Kernel.Ctx {
     public boolean gate(String cap, String target) { return true; }
     public String denied(String cap) { return "被拒绝：" + cap; }
     public void onMessage(String text) {}
-    public String sessionId() { return "hosted"; }
+    public String sessionId() { return sid.isEmpty() ? "hosted" : sid; }
     public void onRender(String html, String url) {}
     public void noteImageLabel(String label) {}
     public void onTodo(String summary) {}

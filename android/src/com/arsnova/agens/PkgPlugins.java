@@ -98,10 +98,18 @@ public final class PkgPlugins {
             for (final JSONObject np : Market.installedPlugins(c)) {
                 final String nid = np.optString("id", "");
                 String[] pm = Market.perms(np);
+                String mcpNote = "";
+                try {
+                    String ms = PluginHooks.mcpScriptOf(np);
+                    if (!ms.isEmpty() && !PluginHooks.marketConsented(c, nid, ms)) {
+                        mcpNote = " · MCP 脚本待启用确认（关开一次开关以允许）";
+                    }
+                } catch (Throwable ignored) {}
                 String sub = "v" + np.optString("version", "") + " · 市场插件 · "
                         + ("-net".equals(pm[0]) ? "禁联网" : "可联网") + " · "
                         + ("-shell".equals(pm[1]) ? "禁命令" : "可执行命令")
-                        + (np.optString("_sha256", "").isEmpty() ? "" : " · 校验 " + np.optString("_sha256", ""));
+                        + (np.optString("_sha256", "").isEmpty() ? "" : " · 校验 " + np.optString("_sha256", ""))
+                        + mcpNote;
                 r.divider();
                 View row = r.toggle(np.optString("name", nid), sub, Market.isOn(c, nid),
                         new CompoundButton.OnCheckedChangeListener() {
@@ -111,7 +119,7 @@ public final class PkgPlugins {
                                     // 启用 = 同意它带来的钩子在这台机器上运行。
                                     // 脚本以后变了，哈希对不上，钩子会自动停用。
                                     int hn = PluginHooks.recordMarketConsent(c, nid, np);
-                                    if (hn > 0) a.toastPub("已允许 " + hn + " 个钩子脚本");
+                                    if (hn > 0) a.toastPub("已允许 " + hn + " 个脚本（钩子 / MCP）");
                                 }
                                 Agent.rebuildActiveTools();
                                 a.toastPub(on ? "已启用 · 立即生效" : "已停用 · 立即生效");

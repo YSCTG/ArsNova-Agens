@@ -274,6 +274,15 @@ adb devices -l
 - 设置各节（模式/权限/模型服务/插件/环境；电脑协同节随 relay 移出）
 - 配对链（已移出默认发行版）：出码 → 中继换配对串 → 握手 `pong`（`extras/pc-bridge/selftest.mjs` 9/9，2026-12-18）
 - 长任务完成通知（`dumpsys notification` 里能查到 title/text）
+- 2026-12-20 晚（101.99 之后的一批 High/Medium，尚未发版）：
+  - **H4/H5** `MainActivity`：后台线程一律走 `agentFor(Session)`（不读写共享 `session/agent` 字段，切会话竞态不再串会话）；
+    `autoResumeIfNeeded` 捕获 sid、`onResumeTurn(sid)` 登记 `runningSessions`、写 `lastTurnEventAt`、按 sid 收尾；
+    看门狗/续跑不再影响别的会话。真机：A 会话跑 python sleep 7 时立刻 ＋ 新会话发 hi，切回 A 回复与工具结果都在自己的会话里。
+  - **H9** goal/schedule 不再托管到 `:plugin`（状态在宿主：目标文件按会话 id、定时任务写主进程 prefs+AlarmManager）→ 改回主进程 `PkgDex.loadOptional` 装载；
+    目标每轮经 `Agent.withGoalNote` 附在最后一条 user 消息末尾（系统提示仍冻结，前缀缓存不破）。真机：goal_set 后下一轮模型能引用【当前目标】；新会话 `schedule_list` 能看到旧会话建的任务。
+  - **H10** 市场插件 MCP 脚本要同意才起（与钩子同一份 `market_ok_<id>` 哈希；`PluginHooks.recordMarketConsent` 同时记 MCP 脚本）。
+  - **F40** 危险命令免确认按命令族匹配（`Agent.userAskedForCommand`），`rm -rf /sdcard|/storage|/data|…` 也进 DANGEROUS。真机：消息含 "Remove" 时 `sh pm clear …` 仍弹「危险命令（不可回滚）」确认框，点「再想想」后模型不重试。
+  - **F41** Session 索引：`index.json.tmp` + fsync + rename + `index.json.bak` 回退；**F44** 并行工具超时填可读文本；**F17/F79** 隐藏 WebView 本地页禁跨文件/跨源访问。
 - **发布链一致性**（2026-12-12 接手时补）：`update.json` / `SHA256SUMS` 与线上
   `v101.96` 资产的 `size` + `digest` 逐项一致（`tools\release.ps1 -Verify` 通过，
   反例也验过：喂旧清单会红、退出码 1）；`build-apk.ps1` 构建前后 `update.json` 哈希不变

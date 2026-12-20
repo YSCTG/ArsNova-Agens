@@ -101,14 +101,15 @@ public final class Pkgs {
             if (kp != null && !Kernel.isOn(c, kp)) continue;
             PkgDex.loadOptional(c, "pkgdex/" + id + ".dex", id, "com.arsnova.agens." + it[1]);
         }
-        // 目标 / 定时任务：跑在 :plugin 独立进程
+        // 目标 / 定时任务：以前跑在 :plugin 独立进程（HostedPkg），但它们的真实状态在宿主这边 ——
+        // 目标按会话 id 存 goals/<sid>.txt、定时任务写主进程的 prefs + AlarmManager。跨进程时
+        // 目标会被写成 goals/hosted.txt（永远进不了系统提示）、定时任务写的 prefs 主进程读不到（H9）。
+        // 所以这两个薄包改回主进程装载：仍是独立 dex 包，开关 / 工具清单 / 包 id 都不变。
         if (Kernel.pkg("goal") == null || Kernel.isOn(c, Kernel.pkg("goal"))) {
-            HostedPkg.installAsync(c, "goal", "目标", "pkgdex/goal.dex",
-                    "com.arsnova.agens.PkgGoal");
+            PkgDex.loadOptional(c, "pkgdex/goal.dex", "goal", "com.arsnova.agens.PkgGoal");
         }
         if (Kernel.pkg("schedule") == null || Kernel.isOn(c, Kernel.pkg("schedule"))) {
-            HostedPkg.installAsync(c, "schedule", "定时任务", "pkgdex/schedule.dex",
-                    "com.arsnova.agens.PkgSchedule");
+            PkgDex.loadOptional(c, "pkgdex/schedule.dex", "schedule", "com.arsnova.agens.PkgSchedule");
         }
         // 服务与界面包：和启动路径共用同一个入口，避免"两条路径不一致"
         labelBuiltins();
