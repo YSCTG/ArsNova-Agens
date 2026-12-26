@@ -26,7 +26,7 @@ public final class PkgDex {
     private PkgDex() {}
 
     /** 已装载的包类：宿主要回调 dex 包里的静态方法时用（不能直接 new/引用）。 */
-    private static final java.util.Map<String, Class<?>> LOADED = new java.util.HashMap<>();
+    private static final java.util.Map<String, Class<?>> LOADED = new java.util.concurrent.ConcurrentHashMap<>();
 
     /** 调一个已装载 dex 包的静态方法；包没装载或签名对不上就返回 null。 */
     public static Object call(String cls, String method, Object... args) {
@@ -45,11 +45,21 @@ public final class PkgDex {
         return null;
     }
 
-    /** 落盘打点：上次装载静默失败就是没日志可看。 */
+    /** 落盘打点：上次装载静默失败就是没日志可看。2026-12-27：写到应用私有目录（不再固定写共享存储）。 */
     public static void trace(String line) {
-        try (java.io.FileOutputStream fo =
-                     new java.io.FileOutputStream("/sdcard/Download/pdftest.log", true)) {
-            fo.write(("dex trace: " + line + "\n").getBytes("UTF-8"));
+        try {
+            android.content.Context c = Kernel.app();
+            File f;
+            if (c != null) {
+                File dir = new File(c.getFilesDir(), "logs");
+                if (!dir.isDirectory()) dir.mkdirs();
+                f = new File(dir, "dex-trace.log");
+            } else {
+                f = new File("/sdcard/Download/pdftest.log");
+            }
+            try (java.io.FileOutputStream fo = new java.io.FileOutputStream(f, true)) {
+                fo.write(("dex trace: " + line + "\n").getBytes("UTF-8"));
+            }
         } catch (Throwable ignored) {}
     }
 
@@ -61,7 +71,7 @@ public final class PkgDex {
      * @param cls      包类名（如 com.arsnova.agens.PkgGoal）
      * @return 是否装载成功
      */
-    public static boolean loadOptional(Context c, String asset, String pkgId, String cls) {
+    public static synchronized boolean loadOptional(Context c, String asset, String pkgId, String cls) {
         Kernel.Pkg pkg = Kernel.pkg(pkgId);
         if (pkg != null && !Kernel.isOn(c, pkg)) return false;
         try {
@@ -80,10 +90,24 @@ public final class PkgDex {
             String hash = sha1(dexBytes);
             String stamped = base.replace(".dex", "") + "-" + vc + "-" + hash + ".dex";
             File dex = new File(dir, stamped);
-            if (!dex.isFile() || dex.length() == 0) {
-                FileOutputStream fo = new FileOutputStream(dex);
-                fo.write(dexBytes);
-                fo.close();
+            if (!dex.isFile() || dex.length() != dexBytes.length) {
+                // 2026-12-27（Low）：先写临时文件再原子改名 —— 以前直接写目标文件，写到一半被杀会留下半截 dex，
+                // 而「存在且非空」的检查会把它当缓存永久复用。长度不符的旧缓存也一并重写。
+                File tmp = new File(dir, stamped + ".tmp-" + java.util.UUID.randomUUID());
+                try (FileOutputStream fo = new FileOutputStream(tmp)) {
+                    fo.write(dexBytes);
+                    try { fo.getFD().sync(); } catch (Throwable ignored) {}
+                }
+                if (!tmp.renameTo(dex)) {
+                    //noinspection ResultOfMethodCallIgnored
+                    dex.delete();
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.renameTo(dex);
+                }
+                if (tmp.exists()) {
+                    //noinspection ResultOfMethodCallIgnored
+                    tmp.delete();
+                }
             }
 
             DexClassLoader loader = new DexClassLoader(dex.getAbsolutePath(),

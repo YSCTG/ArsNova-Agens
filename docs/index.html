@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ArsNova Agens — 让每一部手机，都成为人工智能工作台</title>
-<meta name="description" content="ArsNova Agens 是原生安卓智能体运行时：不塞 Linux 用户态、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，对个人永久免费。">
+<meta name="description" content="ArsNova Agens 是原生安卓智能体运行时：不塞 Linux 用户态、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，个人非商业使用免费。">
 <meta name="theme-color" content="#05070f">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://ysctg.github.io/ArsNova-Agens/">
@@ -13,13 +13,14 @@
 <link rel="icon" type="image/svg+xml" href="assets/site/favicon.svg">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ArsNova Agens — 让每一部手机，都成为人工智能工作台">
-<meta property="og:description" content="原生安卓智能体运行时 · 不塞 Linux 用户态 · 29 个 dex 插件包 · 113 个工具 · 28 项能力 · 对个人永久免费">
+<meta property="og:description" content="原生安卓智能体运行时 · 不塞 Linux 用户态 · 29 个 dex 插件包 · 113 个工具 · 28 项能力 · 个人非商业使用免费">
 <meta property="og:url" content="https://ysctg.github.io/ArsNova-Agens/">
 <meta property="og:image" content="https://ysctg.github.io/ArsNova-Agens/assets/site/img/og-cover.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "ArsNova Agens", "alternateName": "ARSNOVA AGENS", "applicationCategory": "DeveloperApplication", "applicationSubCategory": "AI Agent Runtime", "operatingSystem": "Android 8.0+ (API 26), arm64-v8a", "softwareVersion": "101.100", "datePublished": "2026-12-20", "url": "https://ysctg.github.io/ArsNova-Agens/", "downloadUrl": "https://github.com/YSCTG/ArsNova-Agens/releases/latest", "codeRepository": "https://github.com/YSCTG/ArsNova-Agens", "license": "https://github.com/YSCTG/ArsNova-Agens/blob/master/LICENSE", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"}, "author": {"@type": "Person", "name": "YSCTG"}, "featureList": ["29 dex plugin packages", "113 tools", "28 capabilities", "Native Android agent runtime (no Linux container, no root, no PC)", "Background virtual display", "On-device APK build", "MCP & Cordis/npm plugin compatible"], "description": "ArsNova Agens is a native Android agent runtime: everything is a plugin. One APK ships 29 dex plugin packages, 113 tools and 28 capabilities. No root, no Linux container, no PC. Free for personal use."}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "它和「在 Termux 里跑 Claude Code」有什么区别？", "acceptedAnswer": {"@type": "Answer", "text": "它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 约 190 MB（含 LibreOffice 引擎与工具链，和内置 Ubuntu 的 dsh-Go 约 195 MB 体积相当，优势在冷启动 / 内存 / 不需要 Linux 用户态），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。"}}, {"@type": "Question", "name": "需要 root 或电脑吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。"}}, {"@type": "Question", "name": "我的 API key 和对话数据会被上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "API key 与对话只发给你自己配置的模型服务商（9 家 OpenAI 兼容服务商或本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。"}}, {"@type": "Question", "name": "它会不会乱点、误删或者乱花钱？", "acceptedAnswer": {"@type": "Answer", "text": "有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。"}}, {"@type": "Question", "name": "收费吗？", "acceptedAnswer": {"@type": "Answer", "text": "对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。"}}, {"@type": "Question", "name": "支持哪些 Android 版本？什么 App 都能操作吗？", "acceptedAnswer": {"@type": "Answer", "text": "Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。"}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "它和「在 Termux 里跑 Claude Code」有什么区别？", "acceptedAnswer": {"@type": "Answer", "text": "它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 约 190 MB（含 LibreOffice 引擎与工具链，和内置 Ubuntu 的 dsh-Go 约 195 MB 体积相当，优势在冷启动 / 内存 / 不需要 Linux 用户态），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。"}}, {"@type": "Question", "name": "需要 root 或电脑吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。"}}, {"@type": "Question", "name": "我的 API key 和对话数据会被上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "API key 与对话只发给你自己配置的模型服务商（9 个接入条目：DeepSeek、OpenAI、MiniMax、月之暗面 Kimi、通义千问、智谱 GLM、硅基流动 7 家厂商，加上自定义 OpenAI 兼容与本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。"}}, {"@type": "Question", "name": "它会不会乱点、误删或者乱花钱？", "acceptedAnswer": {"@type": "Answer", "text": "有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。"}}, {"@type": "Question", "name": "收费吗？", "acceptedAnswer": {"@type": "Answer", "text": "个人非商业使用免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布 —— 个人非商业用途可免费使用、修改、分享；公司或任何商业用途需另行获得授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。"}}, {"@type": "Question", "name": "支持哪些 Android 版本？什么 App 都能操作吗？", "acceptedAnswer": {"@type": "Answer", "text": "Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。"}}]}</script>
 <link rel="stylesheet" href="assets/site/style.css">
+  <noscript><style>[data-reveal]{opacity:1 !important;transform:none !important}.tl{opacity:1 !important;transform:none !important}</style></noscript>
 </head>
 <body>
 <a class="skip" href="#main">跳到主要内容</a>
@@ -101,7 +102,7 @@
       <a class="btn btn-ghost" href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub 源码</a>
     </div>
     <div class="mini">
-      <span>免 root</span><span>免电脑</span><span>免 Linux 容器</span><span>免账号</span><span>BYOK · 模型自由</span><span class="ember">对个人永久免费</span>
+      <span>免 root</span><span>免电脑</span><span>免 Linux 容器</span><span>免账号</span><span>BYOK · 模型自由</span><span class="ember">个人非商业使用免费</span>
     </div>
     <div class="hero-stats">
       <div class="hstat"><div class="n" data-count="29">29</div><div class="l">个独立 dex 插件包</div></div>
@@ -109,15 +110,15 @@
       <div class="hstat"><div class="n" data-count="28">28</div><div class="l">项能力</div></div>
       <div class="hstat"><div class="n ember">321–424<small>ms</small></div><div class="l">冷启动 · 真机实测</div></div>
       <div class="hstat"><div class="n">74<small>MB</small></div><div class="l">空闲内存 PSS</div></div>
-      <div class="hstat"><div class="n teal">¥0</div><div class="l">对个人永久免费</div></div>
+      <div class="hstat"><div class="n teal">¥0</div><div class="l">个人非商业使用免费</div></div>
     </div>
   </div>
   <div class="scroll-hint">SCROLL</div>
 </section>
 
 <div class="ticker" aria-hidden="true"><div class="ticker-track">
-  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>对个人永久免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
-  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>对个人永久免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
+  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>个人非商业使用免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
+  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>个人非商业使用免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
 </div></div>
 
 <!-- ==================== MISSION ==================== -->
@@ -133,7 +134,7 @@
         <h3>人人可用 · 零门槛</h3>
         <ul>
           <li>一部 Android 手机 + 一个 API key，即装即用</li>
-          <li>对个人永久免费：无订阅、无内购、无账号</li>
+          <li>个人非商业使用免费：无订阅、无内购、无账号</li>
           <li>不要求电脑、不要求 root、不要求 Linux 容器</li>
         </ul>
         <div class="foot teal">ANY PHONE · ANYWHERE · ¥0</div>
@@ -361,7 +362,7 @@
         <div class="card fi"><b>02</b><span><strong>生态全兼容</strong>：Claude Code / Codex / DSH 插件、npm、MCP、.anp 汇入同一个 hub，实测 <span class="mono">@mem0/deepseek-plugin</span>。</span></div>
         <div class="card fi"><b>03</b><span><strong>自我迭代 · 后台虚拟屏 · 闸门</strong>：会自己写插件；主屏照常用、隐藏屏干活；强大绝不等于失控。</span></div>
         <div class="card fi"><b>04</b><span><strong>AI 普惠 · 平权</strong>：“让每一个只有手机的人，也能拥有一支随叫随到的智能体军团。”</span></div>
-        <div class="card fi"><b>NOTE</b><span>本页是 720p 轻量版（11 MB）；1080p 原片在仓库 <span class="mono">promo/</span> 目录，可用脚本随时重渲染。</span></div>
+        <div class="card fi"><b>NOTE</b><span>本页是 720p 轻量版（11 MB）；1080p 原片与制作源文件未随仓库分发（源文件只在本机，未入库）。</span></div>
       </div>
     </div>
   </div>
@@ -395,7 +396,7 @@
     <div class="sec-head" data-reveal>
       <div class="kick gold">PITCH DECK // 路演材料</div>
       <h2 class="h2">24 页：产品、竞争格局与商业规划。</h2>
-      <p class="lead">从问题、市场时机到六张亮点页与真机实测；后半部分讲我们怎么看商业价值：<span class="ember">对群众完全免费开放</span>，收入来自高校 / 企业合作定制与广告投放。</p>
+      <p class="lead">从问题、市场时机到六张亮点页与真机实测；后半部分讲我们怎么看商业价值：<span class="ember">面向个人非商业使用免费开放</span>，收入来自高校 / 企业合作定制与广告投放。</p>
     </div>
     <div class="deck-grid">
       <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-1.jpg" width="960" height="540" decoding="async" alt="路演第 1 页：封面"></a>
@@ -406,8 +407,8 @@
       <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-6.jpg" width="960" height="540" decoding="async" alt="路演第 19 页：AI 普惠 · 平权"></a>
     </div>
     <div class="deck-cta" data-reveal>
-      <a class="btn btn-ghost" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg>下载路演 PDF（24 页 · 3.4 MB）</a>
-      <span class="note">商业模式：对群众完全免费开放 · 高校 / 企业合作与定制 · 克制广告投放（详见 PDF 第 16–21 页）。<br>其中市场规模、合作数与收入为偏保守的假设推演，非承诺。</span>
+      <a class="btn btn-ghost" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg>下载路演 PDF（24 页 · 8.6 MB）</a>
+      <span class="note">商业模式：个人非商业使用免费 · 高校 / 企业合作与定制 · 克制广告投放（详见 PDF 第 16–21 页）。<br>其中市场规模、合作数与收入为偏保守的假设推演，非承诺。</span>
     </div>
   </div>
 </section>
@@ -424,13 +425,13 @@
       <div class="card hot step" data-reveal>
         <div class="no">01</div>
         <h3>下载 APK</h3>
-        <p>从 GitHub Releases 下载最新版（v101.100，约 190 MB），每次构建都附带 SHA-256 校验。</p>
+        <p>从 GitHub Releases 下载最新版（v101.100，约 190 MB）；安装包的 SHA-256 记在 <span class="mono">update.json</span> / <span class="mono">SHA256SUMS</span> 里，更新器下载后逐包校验。</p>
         <a class="btn btn-primary" href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg>最新版 Releases</a>
       </div>
       <div class="card step" data-reveal>
         <div class="no">02</div>
         <h3>安装，填一个 API key</h3>
-        <p>设置页会带你过五个权限，并说明每个开了能干什么。模型 key 由你自带（BYOK），加密存进本机 Keystore，不经过任何服务器。</p>
+        <p>设置页会带你过 8 项权限（无障碍、所有文件访问、电池白名单、通知、截屏、安装 APK、悬浮窗、应用目录），并说明每个开了能干什么。模型 key 由你自带（BYOK），加密存进本机 Keystore，不经过任何服务器。</p>
       </div>
       <div class="card step" data-reveal>
         <div class="no">03</div>
@@ -439,7 +440,7 @@
       </div>
     </div>
     <div class="card dl-meta" data-reveal>
-      <span>最新版本 <b>v101.100</b></span><span>发布 <b>2026-12-20</b></span><span>SHA-256 <b>5f4051a8…</b></span><span>包名 <b>com.arsnova.agens</b></span><span>模型 <b>9 家 OpenAI 兼容 + 本地 Ollama</b></span>
+      <span>最新版本 <b>v101.100</b></span><span>发布 <b>2026-12-20</b></span><span>SHA-256 <b>5f4051a8…</b></span><span>包名 <b>com.arsnova.agens</b></span><span>模型 <b>9 个接入条目（7 家厂商 + 自定义 + 本地 Ollama）</b></span>
     </div>
     <div class="dl-links" data-reveal>
       <a href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener">GitHub 源码</a>
@@ -449,7 +450,7 @@
       <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/SECURITY.md" target="_blank" rel="noopener">安全披露 SECURITY</a>
       <a href="https://github.com/YSCTG/ArsNova-Agens/issues" target="_blank" rel="noopener">问题反馈 Issues</a>
     </div>
-    <p class="dl-note" data-reveal><b>许可：</b>代码以 PolyForm Noncommercial 1.0.0 发布 —— 对个人免费，商用需单独授权（v34.7 及更早版本为 MIT）。<b>合规提示：</b>本工具可操作界面与系统设置，请遵守法律法规与各 App 的用户协议；敏感界面会被自动拦截并交还主屏。<b>广告与数据：</b>对个人无订阅、无内购、无账号；不卖对话与个人数据。</p>
+    <p class="dl-note" data-reveal><b>许可：</b>代码以 PolyForm Noncommercial 1.0.0 发布 —— 个人非商业用途免费，公司 / 商业用途需单独授权（v34.7 及更早版本为 MIT）。<b>合规提示：</b>本工具可操作界面与系统设置，请遵守法律法规与各 App 的用户协议；敏感界面会被自动拦截并交还主屏。<b>广告与数据：</b>对个人用户无订阅、无内购、无账号；不卖对话与个人数据。</p>
   </div>
 </section>
 
@@ -463,9 +464,9 @@
     <div class="faq-list" data-reveal>
       <details class="faq" open><summary><span class="qn">01</span>它和「在 Termux 里跑 Claude Code」有什么区别？<i></i></summary><div class="fa">它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 约 190 MB（含 LibreOffice 引擎与工具链，和内置 Ubuntu 的 dsh-Go 约 195 MB 体积相当，优势在冷启动 / 内存 / 不需要 Linux 用户态），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。</div></details>
       <details class="faq"><summary><span class="qn">02</span>需要 root 或电脑吗？<i></i></summary><div class="fa">不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。</div></details>
-      <details class="faq"><summary><span class="qn">03</span>我的 API key 和对话数据会被上传吗？<i></i></summary><div class="fa">API key 与对话只发给你自己配置的模型服务商（9 家 OpenAI 兼容服务商或本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。</div></details>
+      <details class="faq"><summary><span class="qn">03</span>我的 API key 和对话数据会被上传吗？<i></i></summary><div class="fa">API key 与对话只发给你自己配置的模型服务商（9 个接入条目：DeepSeek、OpenAI、MiniMax、月之暗面 Kimi、通义千问、智谱 GLM、硅基流动 7 家厂商，加上自定义 OpenAI 兼容与本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。</div></details>
       <details class="faq"><summary><span class="qn">04</span>它会不会乱点、误删或者乱花钱？<i></i></summary><div class="fa">有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。</div></details>
-      <details class="faq"><summary><span class="qn">05</span>收费吗？<i></i></summary><div class="fa">对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。</div></details>
+      <details class="faq"><summary><span class="qn">05</span>收费吗？<i></i></summary><div class="fa">个人非商业使用免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布 —— 个人非商业用途可免费使用、修改、分享；公司或任何商业用途需另行获得授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。</div></details>
       <details class="faq"><summary><span class="qn">06</span>支持哪些 Android 版本？什么 App 都能操作吗？<i></i></summary><div class="fa">Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。</div></details>
     </div>
   </div>

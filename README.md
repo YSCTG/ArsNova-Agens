@@ -325,8 +325,9 @@ would otherwise pass. The download dialog's cancel button stops the download and
 
 **PolyForm Noncommercial 1.0.0** — see [LICENSE](LICENSE).
 
-Free to download, use, modify and share for **noncommercial** purposes.
-Commercial use requires a separate license; open an issue to ask.
+Free to download, use, modify and share for **personal, noncommercial** purposes.
+Using it for work at a company or for any commercial purpose requires a separate
+license — open an issue at https://github.com/YSCTG/ArsNova-Agens/issues to ask.
 Third-party components keep their own licenses — see [NOTICE.md](NOTICE.md).
 
 Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
@@ -565,7 +566,7 @@ Android 安装器只拦签名不同的包，同签名的替换它拦不住。下
 
 **PolyForm Noncommercial 1.0.0** —— 见 [LICENSE](LICENSE)。
 
-免费下载、使用、修改、分享，**但不能商用**。商用需要单独授权（开 issue 谈）。
+个人非商业用途可免费下载、使用、修改、分享；**不能在未获授权的情况下用于公司工作或任何商业用途**（PolyForm Noncommercial 1.0.0）。公司 / 商业授权请到 https://github.com/YSCTG/ArsNova-Agens/issues 开 issue 联系。
 随包分发的第三方组件按各自许可 —— 见 [NOTICE.md](NOTICE.md)。
 
 v34.7 及更早的版本是 MIT，且对已经拿到的人**永远有效**

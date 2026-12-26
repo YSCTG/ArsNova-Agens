@@ -1,12 +1,16 @@
-Required Notice: Copyright (c) 2026 YSCTG (https://github.com/YSCTG/dsh-native)
+Required Notice: Copyright (c) 2026 YSCTG (https://github.com/YSCTG/ArsNova-Agens)
 
 The licensor licenses this software to you under the PolyForm Noncommercial
 License 1.0.0, reproduced in full below.
 
 In short (not a substitute for the text):
-  - You may use, modify and share this software for noncommercial purposes.
-  - You may NOT use it for commercial purposes. Commercial use needs a
-    separate license from the copyright holder; open an issue to ask.
+  - You may use, modify and share this software for self-directed
+    noncommercial purposes (personal projects, study, hobby, research).
+  - You may NOT use it for commercial purposes. Using it for work at a
+    company, for company projects, or in any paid / revenue-generating
+    activity counts as commercial use and needs a separate license from
+    the copyright holder; open an issue at
+    https://github.com/YSCTG/ArsNova-Agens/issues to ask.
   - If you share it, you must pass these terms along.
   - Earlier releases (v34.7 and before) were published under the MIT license
     and remain MIT for anyone who obtained them; see LICENSE-MIT-1.0.md.

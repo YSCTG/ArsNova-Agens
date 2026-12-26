@@ -460,7 +460,11 @@ public final class Kernel {
         if (args == null) return name;
         String[] keys;
         if (cap != null && cap.startsWith("fs.")) {
-            keys = new String[]{"path", "file", "dir", "pattern"};
+            // fs_restore 没有 path，只有快照 id —— 别让确认框/授权范围显示成工具名（2026-12-27 Low）
+            keys = new String[]{"path", "file", "dir", "pattern", "id"};
+        } else if ("mcp.call".equals(cap)) {
+            // MCP 工具：对象就是工具名本身（以前从参数里挑一个字符串，确认框会显示错东西）
+            return name;
         } else if (cap != null && cap.startsWith("net.")) {
             keys = new String[]{"url", "host", "endpoint", "query"};
         } else if ("shell".equals(cap) || "adb.shell".equals(cap)) {

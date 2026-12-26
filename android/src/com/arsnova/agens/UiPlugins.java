@@ -60,7 +60,14 @@ public final class UiPlugins {
 
     /** 卸载：删目录；删的是示例就置标记，之后不再自动安装。 */
     public static void uninstall(Context c, String id) {
-        wipe(new File(root(c), id));
+        // 2026-12-27（Low）：id 来自磁盘上的插件清单，可能是 "../.." —— 与安装侧同一套校验，越界不删
+        if (id == null || !Market.safeName(id)) return;
+        File rootDir = root(c);
+        File dir = new File(rootDir, id);
+        try {
+            if (!dir.getCanonicalPath().startsWith(rootDir.getCanonicalPath() + File.separator)) return;
+        } catch (Throwable t) { return; }
+        wipe(dir);
         if (SAMPLE_ID.equals(id)) {
             Prefs.get(c).edit().putBoolean(GONE_KEY, true).apply();
         }

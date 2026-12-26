@@ -101,6 +101,7 @@ const SHOT_T = parseFloat(Q.get('t') || '2.4');
 window.__err = ''; window.addEventListener('error', (e) => { window.__err = String(e.message || e); });
 
 // ------------------------------------------------------------------ data
+const PKG_DEX = { devtools:'dev', pluginsui:'plugins' };   // 包 id ≠ APK 内 dex 文件名
 const PKGS = [
   { id:'core', zh:'基础交互', tools:['ask_user','notify','todo'], g:'teal', note:'问用户、发通知、待办清单 —— 最小的交互原语。' },
   { id:'fs', zh:'文件', tools:['fs_read','fs_write','fs_edit','fs_glob','fs_grep','fs_list','fs_restore','clip_read','clip_write'], g:'teal', note:'读写、编辑、搜索、快照恢复；工作区就是整台手机。' },
@@ -113,8 +114,8 @@ const PKGS = [
   { id:'goal', zh:'目标', tools:['goal_set','goal_get','goal_clear'], g:'ember', note:'长期目标：每一轮都带到模型眼前。' },
   { id:'schedule', zh:'定时任务', tools:['schedule_add','schedule_list','schedule_remove'], g:'ember', note:'周期任务在后台服务里跑；越界操作一律硬拒。' },
   { id:'loop', zh:'循环策略', tools:[], g:'ember', note:'Agent 循环的节拍与退出条件。' },
-  { id:'skills', zh:'技能', tools:[], g:'ember', note:'29 个内置流程，按需加载。' },
-  { id:'llm', zh:'模型接入', tools:[], g:'ember', note:'9 家 OpenAI 兼容服务商 + 本地 Ollama，8 档推理强度。' },
+  { id:'skills', zh:'技能', tools:[], g:'ember', note:'33 个内置流程，按需加载。' },
+  { id:'llm', zh:'模型接入', tools:[], g:'ember', note:'9 个接入条目（7 家厂商 + 自定义 OpenAI 兼容 + 本地 Ollama），8 档推理强度。' },
   { id:'ui', zh:'无障碍界面控制', tools:['ui_dump','ui_tap','ui_gesture','ui_input','ui_type'], g:'gold', note:'读屏（节点 + 坐标）、点按、滑动、输入 —— 它会看，也会动手。' },
   { id:'app', zh:'安卓应用与构建', tools:['app_list','app_launch','apk_install','app_new','app_build','app_run','game_new','game_build','adb'], g:'gold', note:'装/卸/启动应用，端上编译 APK；adb 走内置 ADB 自举（uid 2000）。' },
   { id:'guard', zh:'权限模式', tools:[], g:'gold', note:'三档模式 × 能力表 × 范围化授权 × 哈希审计链。' },
@@ -147,7 +148,7 @@ const LAYERS = [
   { key:'java', zh:'Java · 原生 Android', sub:'运行在系统里的原生进程，不塞 Linux、不跑虚拟机', col:0xff7a2a, css:'#ff8a3c', stat:'0 层翻译', note:'直接用 Java 长在 Android 里：免 root、免电脑、免容器。冷启动 321–424 ms，空闲 74 MB。' },
   { key:'dex', zh:'29 个 dex 插件包', sub:'一切皆插件：各自 DexClassLoader，宿主只留引擎与闸门', col:0xffd479, css:'#ffd479', stat:'29 个包', note:'每个包自带工具、设置节、提示词与技能；加一个能力 = 加一个包，不是改壳。' },
   { key:'tools', zh:'113 个工具 · 28 项能力', sub:'终端 / 文件 / 界面 / 浏览器 / Office / 虚拟屏', col:0x2ad4c8, css:'#2ad4c8', stat:'113 个工具', note:'每一条能力都过 Kernel.call 统一闸门：三档模式、范围化授权、SHA-256 审计链。' },
-  { key:'key', zh:'一个 API key', sub:'BYOK：9 家 OpenAI 兼容模型 + 本地 Ollama', col:0xf6f1e7, css:'#f6f1e7', stat:'¥0 对个人免费', note:'模型 key 加密存进本机 Keystore；对群众完全免费：没有订阅、没有内购、没有账号。' }
+  { key:'key', zh:'一个 API key', sub:'BYOK：9 个模型接入条目（7 家厂商 + 自定义 + 本地 Ollama）', col:0xf6f1e7, css:'#f6f1e7', stat:'¥0 对个人免费', note:'模型 key 加密存进本机 Keystore；对群众完全免费：没有订阅、没有内购、没有账号。' }
 ];
 
 // ------------------------------------------------------------------ three setup
@@ -430,7 +431,7 @@ function renderPanel(item){
   if (item.type === 'pkg') {
     const k = item.pkg;
     html = '<div class="pk" style="color:' + COL_CSS[k.g] + '">PACKAGE · ' + k.id.toUpperCase() + '</div>' +
-      '<h2>' + k.zh + '</h2><div class="sub">Pkg' + k.id + '.dex · 独立插件包</div>' +
+      '<h2>' + k.zh + '</h2><div class="sub">assets/pkgdex/' + (PKG_DEX[k.id] || k.id) + '.dex · 独立插件包</div>' +
       '<div class="big"><b>' + k.tools.length + '</b><span>个工具</span></div>' +
       '<p class="d">' + k.note + '</p>' +
       (k.tools.length ? '<div class="chips">' + k.tools.map((t) => '<i>' + t + '</i>').join('') + '</div>' : '<div class="chips"><i>声明式设置节 / 提示词 / 技能</i></div>') +

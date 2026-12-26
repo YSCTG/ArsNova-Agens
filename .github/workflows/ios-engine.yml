@@ -4,12 +4,9 @@ name: ios-engine
 #
 # 这里只编 ios/DSHEngine：它是纯 Swift、不依赖 iOS SDK 的部分（模型调用、工具协议、
 # 文件与文本原语）。SwiftUI 那一层需要 iOS SDK，本工作流不涉及。
+# 2026-12-27：iOS 旁支已停更（见 ios/README.md）——不再随 push 自动跑，只保留手动触发。
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'ios/**'
-      - '.github/workflows/ios-engine.yml'
 
 jobs:
   test:

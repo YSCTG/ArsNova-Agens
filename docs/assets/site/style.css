@@ -1,7 +1,7 @@
 /* ArsNova Agens — landing page (GitHub Pages) · same visual language as the promo film & pitch deck */
 :root{
   --bg:#05070f; --bg2:#070b16; --panel:rgba(10,14,26,.82); --line:rgba(255,255,255,.12);
-  --ink:#f6f1e7; --dim:#93a0b8; --faint:#5f6c86;
+  --ink:#f6f1e7; --dim:#93a0b8; --faint:#7c89a3;
   --ember:#ff6a1a; --ember2:#ffb059; --gold:#ffd479; --teal:#2ad4c8; --violet:#a78bfa; --red:#ff5a6a; --green:#4fd6b0;
   --sans:"Microsoft YaHei","PingFang SC","HarmonyOS Sans SC","Noto Sans SC","Source Han Sans SC",system-ui,-apple-system,"Segoe UI",sans-serif;
   --mono:"JetBrains Mono","Cascadia Mono",Consolas,"SFMono-Regular",Menlo,"Courier New",monospace;

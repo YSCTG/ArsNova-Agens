@@ -6,13 +6,10 @@ name: ios-app
 # 这条工作流解决的是之前"界面从没编译过"的问题：SwiftUI 的错误在
 # xcodebuild 里会直接以红字给出，截图能证明界面真的画出来了。
 
+# 2026-12-27：iOS 旁支已停更（代码编不过，见 ios/README.md），不再是受支持的构建。
+# 去掉 push 触发，只在需要考古时手动 workflow_dispatch。
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - 'ios/App/**'
-      - 'ios/DSHEngine/**'
-      - '.github/workflows/ios-app.yml'
 
 jobs:
   build-and-screenshot:

@@ -80,6 +80,27 @@
 - **子智能体 / 市场工具**：`subTools().call` 走 `executeGuarded`（钩子 / 超时 / 取消对子智能体生效），递归防线按能力剔除全部 `agent.spawn` 工具；删除 `Agent.execute` 里永远到不了的 `mkt_*` 无闸门分支，`docs/PLUGIN-MARKET.md` 说明 python 工具不向模型暴露。
 - **文档与对外口径**：`NOTICE.md` 重写（LibreOffice/LOK MPL-2.0、esbuild、cordis/cosmokit、npm、abt.zip 等）；README 中英数字校准（33 技能/默认常驻 12、6 个 browser 工具、9 套 Office 预设、113 工具、29 项自检、权限清单、冷启动/PSS 与 APK 体积分列测量版本、MCP stdio）；对比表与 FAQ / 隐私 FAQ / JSON-LD 改为可证伪表述（去掉「全网唯一」「约 1 GB」「AGPL-3.0」「唯一的网络出口」等）；`UPDATE-HOSTING.md` 补 `sha256` 与校验步骤；`docs/packages.md` 校正能力列与 dex 列；`docs/04` / `06-build` / `08-handoff` 口径同步；`SECURITY.md` 补私密报告不可用时的联系兜底（GraphQL 无对应开关，需仓库网页设置开启）；落地页 3D 页与演示区加响应式、触屏捏合缩放 / 双指平移、`aria-*`、`prefers-reduced-motion`；重出 deck PDF / 缩略图 / 桌面副本（同批文案收窄）。
 
+### Security（2026-12-26 总检查报告 · Low / Info）
+
+- **包 dex 缓存 / 轨迹**：`PkgDex.LOADED` 换 `ConcurrentHashMap`、`loadOptional` 加锁；缓存 dex 先写临时文件再原子改名（长度不符的旧缓存也会重写，不再永久复用半截 dex）；`trace()` 改写到应用私有目录 `files/logs/dex-trace.log`（不再固定写 `/sdcard/Download/pdftest.log`）。
+- **后台确认看前台**：`MainActivity` 新增 `uiActive`（`onResume` 置真 / `onPause` 置假），`SessionUi.fg()` 与后台 `confirm()` 都要求 App 在前台 —— App 在锁屏 / 切走 / 停在设置页时后台会话的确认一律拒绝，不再把普通确认当「默认同意」放行。
+- **外部指令令牌**：`extToken` 改用 `java.security.SecureRandom` 生成 32 位十六进制（原 `java.util.Random` 16 位）。
+- **确认框 / 授权对象**：`Kernel.gateTarget` 给 `mcp.call` 返回工具名本身（不再从参数里挑字符串），`fs.*` 候选键加入快照 `id`（`fs_restore(id)` 不再显示工具名）；`vdisplay_close(all)` 固定为 `all`。
+- **卸载越界**：`UiPlugins.uninstall` / `RemoteUi.uninstall` 与安装侧同一套校验（`Market.safeName(id)` + canonical 前缀），`id="../.."` 不再清空 `files/`。
+- **vdisplay helper 本地 socket**：`src-vshelper` 的 `serve()` 改为先验 token 再置 `clientConnected`（未认证连接 5 秒 `SoTimeout`、3 次错误即断、不触发 `shutdown()`、不再占住单线程饿死宿主）；只有认证过的宿主断开才 `shutdown()`。
+- **StartupActivity（导出的 launcher）**：`--ez showkey` 与 MainActivity 调试入口一样要过 `extAllowed`（外部指令令牌）；WebView 关闭 `setAllowFileAccessFromFileURLs` / `setAllowUniversalAccessFromFileURLs`（保留同目录本地资源读取）。
+
+### Fixed（2026-12-26 总检查报告 · Low / Info）
+
+- **发布链**：`tools/release.ps1` 的 `SHA256SUMS` 先写 `build\release\SHA256SUMS` 暂存，线上 digest 核对通过后才覆盖仓库文件；发版前核对 `versionCode` 严格大于 `update.json.versionCode`（新清单写入 `versionCode`，`update.json` 已补 `387`）与 `AbTools.java` 的 abt.zip tag 等于发版 tag；`-Verify` 同样核对 versionCode / AbTools tag，`-Verify -Download` 对下载包跑 `apksigner verify --print-certs` 核对发布证书；`consistency-check.ps1` 增 versionCode 与资产清单断言。
+- **供应链清单与仓库卫生**：新增 `android/assets/SHA256SUMS`（abt.zip / npm_site / py_* / tools.zip / esbuild / cordis / weboffice 等 14 项），`build-apk.ps1` 构建开头逐项校验、`consistency-check.ps1` 复核；`git rm` 根目录过期副本 `abt.zip`、旧名 `DSHNative-unsigned.ipa`、从未进 classpath 的 `libs/json.jar`；`.gitignore` 补 `deck/`、`promo/`。
+- **iOS 旁支标停更**：`.github/workflows/ios-*.yml`（含 `ping.yml`）去掉 `push` 触发，只留手动 `workflow_dispatch`；新增 `ios/README.md` 说明已停止维护、当前编不过、受支持的是 Android 侧。
+- **许可口径**：`LICENSE` 旧仓库 URL 改为 `YSCTG/ArsNova-Agens`，摘要明确「公司工作 / 商业用途属于商用、需单独授权」；README 中英与落地页（meta / hero / hstat / 信任列表 / FAQ / JSON-LD / 下载说明）把「对个人永久免费」改为「个人非商业使用免费（公司 / 商业用途需授权）」，并补 PolyForm Noncommercial 说明；deck 18 / 18b / 23 同步。
+- **文档口径**：`docs/README.md` 能力 27 → 28、CHANGELOG 索引、包内 / 宿主行数（14,544 / 34,305，另 36 行胶水）；`docs/08-handoff.md` / `AGENT-HANDOFF.md` 重算行数 / 类数 / 最大文件（48,885 行 / 160 类；MainActivity 5,850、Agent 2,285…）、能力分组与工具数、`RemoteCtxBridge` 说明（goal/schedule 已改回宿主）、selftest 7 → 9 项、档位表补 VD；`docs/07-contributing.md` dex trace 路径；`docs/06-build.md` 补真实体积构成（LOK 压缩后 ~71 MB + tools.zip 65 MB …）、依赖表、资产清单与构建守卫、release 新核对项、`-Verify -Download` 证书核对、版本号规则与**回滚指引**（不能降级安装，回滚 = 发更高 versionCode 的修复版）；`docs/插件格式.md`、`UPDATE-HOSTING.md`、`ARCHITECTURE.md`、`交接.md`、`docs/架构方案.md` 加历史 / 现状提示横幅。
+- **落地页 / 3D / 包详情**：模型表述改为「9 个接入条目（7 家厂商 + 自定义 OpenAI 兼容 + 本地 Ollama）」；删掉「1080p 原片在仓库 promo/」改为源文件未随仓库分发；「五个权限」→ 8 项权限并列出；下载说明改为 SHA-256 由 `update.json` / `SHA256SUMS` 提供并逐包校验；PDF 大小标注 3.4 → 8.6 MB；包详情 dex 路径改为真实 `assets/pkgdex/<id>.dex`（`dev` / `plugins` 映射）；`packages.json` 与 3D 页「29 个内置流程」→ 33、「端上自检 19/19」→ 29 项；`--faint` 对比度 4.1 → 约 5.5:1（`#7c89a3`）；`<noscript>` 回退让 `[data-reveal]` / `.tl` 在无 JS 时可见；重新生成 `arsnova-3d.html` 与桌面副本。
+- **路演 deck / 宣传片**：deck 05（模型接入表述）、12（如实写明文件访问以 app 身份、闸门管动作；常规模式危险项去掉已删除的「改系统设置」）、18（个人非商业用途免费；西南财经「洽谈中（尚未签约）」）、18b、23（33 个内置技能、端上自检 29 项、3 分 43 秒、来源未入库；许可说明）→ 重新 `build_html` / 渲染 / `build_pptx`，PPTX 校验 PASSED，重拷 web PDF、缩略图、桌面 PPTX/PDF；promo `narration.json` 声线字段改为 Fish Audio 实际值（几何女声 / `s2.1-pro-free`）、seg19 旁白改为「内置 ADB 终端…」、`tts_fish.py` 不再硬编码本地代理（改由 `FISH_PROXY` 提供）、README 记勘误（成片旁白重录待有 `FISH_API_KEY` 时进行）。
+- **未做（产品 / 社区抉择）**：GitHub Discussions 开启、CLA / DCO、宣传片重录 / 字幕（需重渲染视频）、`extras/pc-bridge` 配对串经公共 ntfy 的已知限制（README 已披露）。
+
 ## [101.100] — 2026-12-20
 
 ### Fixed（审计剩余 High / Medium）

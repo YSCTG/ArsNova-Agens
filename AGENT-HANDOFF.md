@@ -16,7 +16,7 @@
 git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
 ```
 
-**接手前先做这一件事**：跑一次构建，确认你环境能出 APK（约 5–8 分钟）。
+**接手前先做这一件事**：跑一次构建，确认你环境能出 APK（约 6–7 分钟；本机 2026-12-27 实测 396 秒）。
 
 ---
 
@@ -66,12 +66,12 @@ node selftest.mjs      # 9 项，不需要手机，必须全绿
 ## 3 · 仓库地图
 
 ```
-android/src/com/arsnova/agens/   155 个类 / 46,422 行（口径见下）
-  ├─ MainActivity.java   5,615  窗口 + 对话驱动
-  ├─ Agent.java          2,112  循环、工具调度、压缩
-  ├─ SettingsActivity    1,553  设置外壳（各节来自包）
+android/src/com/arsnova/agens/   159 个类 / 48,849 行（另 + org/libreoffice/Bootstrap.java 36 行；口径见下）
+  ├─ MainActivity.java   5,850  窗口 + 对话驱动
+  ├─ Agent.java          2,285  循环、工具调度、压缩
+  ├─ SettingsActivity    1,563  设置外壳（各节来自包）
   ├─ Kernel.java               注册表、工具分发、allowed 闸门
-  ├─ Policy.java               29 条能力注册（28 个语义，ui.read/ui.inspect 同义；2026-12-20 加 adb.shell）
+  ├─ Policy.java               28 条能力注册（ui.read/ui.inspect 同义；2026-12-26 删 sys.settings/sys.input、加 schedule.add）
   ├─ PkgDex.java               dex 加载 + 内容哈希缓存
   └─ Pkg*.java         32 个    29 个 dex 入口 + PkgDex/Pkgs/PkgExt（非入口）
   └─ android/src-vshelper/     后台虚拟屏特权 helper 源码（app_process 里跑，单独编成 assets/vscreen/helper.dex）

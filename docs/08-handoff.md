@@ -8,7 +8,7 @@
 
 ## 一、一句话
 
-**跑在 Android 手机上的 Agent 运行时**：真终端、真文件、真界面操作、可插拔的能力包、外加一台可选的远程电脑。
+**跑在 Android 手机上的 Agent 运行时**：真终端、真文件、真界面操作、可插拔的能力包。（可选的电脑协同已于 2026-12-18 移出默认发行版，见 `extras/pc-bridge/`。）
 
 不是聊天套壳。对话是控制台，真正干活的是 113 个工具调用。
 
@@ -22,8 +22,8 @@
 
 | 层 | 职责 | 体量 |
 |---|---|---|
-| 宿主 | 窗口、Agent 循环、策略闸门、包加载器、运行时（Python/Node/Shell/WebOffice） | 32,240 行 / 120 个类 |
-| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 约 14.5k 行 / 35 个类 / 29 个 dex |
+| 宿主 | 窗口、Agent 循环、策略闸门、包加载器、运行时（Python/Node/Shell/WebOffice） | 34,305 行 / 124 个类（另有 `org/libreoffice/Bootstrap.java` 36 行胶水） |
+| 能力包 | 全部工具、全部界面渲染、设置节、提示词片段 | 14,544 行 / 35 个类 / 29 个 dex |
 
 宿主里**没有任何工具定义**。`kernel, policy, loop, loader, bridges` 故意留在宿主 —— 如果循环本身是可替换的包，一个包就能关掉闸门、改审计、自己调度自己，那就没有可信的执行者了。
 
@@ -37,7 +37,7 @@
 
 ### 3. 无 Gradle、无 AndroidX、无第三方 SDK
 
-手搓链：`aapt2 → javac → d8 → zipalign → apksigner`，单次 5–8 分钟。
+手搓链：`aapt2 → javac → d8 → zipalign → apksigner`，单次约 6–7 分钟（本机实测 396 秒）。
 
 代价是全靠约定维持秩序；收益是构建过程完全可见、没有插件黑盒。
 
@@ -76,9 +76,9 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 | `LlmBridge` | `llm` | 模型调用与 key |
 | `DshBridge` | `import` | Cordis 插件的装/卸/postinstall |
 | `OfficeBridge` | `office` | 文档引擎（4,170 行在包里） |
-| `SelfCheckBridge` | `dev` | 端上自检（1,892 行） |
+| `SelfCheckBridge` | `dev` | 端上自检（`SelfCheck` + `Tests` 共 1,803 行） |
 | `SetupBridge` | `llm` | 首启配 key 那一屏 |
-| `RemoteCtxBridge` | 宿主（托管包 IPC） | 远程上下文（goal/schedule 跑在 `:plugin` 进程） |
+| `RemoteCtxBridge` | 宿主（托管包 IPC） | 隔离进程插件跑在 `:plugin` 进程（goal/schedule 已改回宿主，不再走这里） |
 | `ChatUi` / `Skin.ui` | `chat` / `appearance` | 界面渲染 |
 
 **门面技巧**：`Office.java` 只有 15 行，保留原静态签名、内部转发给桥。
@@ -119,11 +119,13 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 按能力分组的工具数：
 
 ```
-fs.read 25 · agent.spawn 20 · fs.write 17 · net.fetch 10 · shell 9
-vdisplay.act 4 · vdisplay.session 4 · vdisplay.read 3 · ui.inspect 4 · code.install 4 · ui.act 4
-pkg.install 2 · mcp.call 2 · app.launch 1 · vdisplay.capture 1 · schedule.add 1 · code.exec 1
-app.list · notify · net.listen · screen.capture · agent.render（各 1）
+fs.read 20 · agent.spawn 20 · fs.write 17 · net.fetch 10 · shell 9
+ui.inspect 4 · code.install 4 · ui.act 4 · vdisplay.session 4 · vdisplay.act 4
+mcp.call 3 · vdisplay.read 3 · pkg.install 2 · vdisplay.capture 1
+app.list · notify · net.listen · clip.read · clip.write · app.launch · code.exec · screen.capture · agent.render · schedule.add（各 1）
 ```
+
+（按源码 `capability()` 字面声明统计：113 个固定工具 + 动态生成的 Cordis 工具模板；`adb` 等按参数改判能力的工具记在其默认能力下。）
 
 各包工具数：`agent 13`、`vdisplay 12`、`shell 10`、`team 10`、`app 9`、`fs 9`、`web 8`、
 `media 6`、`ui 5`、`dev 5`、`import 5`、`author 4`、`core 3`、`goal 3`、`schedule 3`、`lab 2`。
@@ -250,19 +252,19 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 
 | 项 | 数字 |
 |---|---|
-| Java | 46,422 行 / 155 个类 |
-| 包内 | 14,182 行 / 35 个类 |
-| 宿主 | 32,240 行 / 120 个类 |
-| 最大文件 | `MainActivity` 5,615 / `Agent` 2,112 / `OfficeImpl` 1,610 / `SettingsActivity` 1,553 |
+| Java | 48,885 行 / 160 个类（`android/src`，含 `org/libreoffice/Bootstrap.java`） |
+| 包内 | 14,544 行 / 35 个类 |
+| 宿主 | 34,305 行 / 124 个类 |
+| 最大文件 | `MainActivity` 5,850 / `Agent` 2,285 / `OfficeImpl` 1,610 / `SettingsActivity` 1,563 |
 | 工具 | 113 |
 | 能力 | 28 |
 | 包 dex | 29 |
 | APK | 189.7 MB，17 个 `.so`，ABI 仅 `arm64-v8a` |
 | 版本 | versionName `101.100` / versionCode `387` |
-| 构建 | 5–8 分钟 |
+| 构建 | 约 6–7 分钟（本机 2026-12-27 实测 396 秒） |
 
 > **口径**：三个行数都是逐文件 `-split "\n"` 累计（每个文件末尾的空行算一行）；
-> 按 `Get-Content` 数行是 46,267 / 14,147 / 32,120。
+> 按 `Get-Content`（`wc -l`）数行是 48,725 / 14,509 / 34,181（另加 `Bootstrap.java` 35 行）。
 > **能力**：`Policy.java` 里现有 28 条 `put(`（2026-12-26：删 `sys.settings` / `sys.input`，加 `schedule.add`），
 > 与上表「28 个能力」同口径；其中 `ui.read` 与 `ui.inspect` 行为相同，按语义算是 27 个。
 > 后台/无人值守硬拒名单见 `Policy.neverAuto`。
@@ -313,16 +315,16 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 
 | 文件 | 行数 | 是什么 |
 |---|---:|---|
-| `MainActivity.java` | 5,615 | 窗口组装 + 对话驱动 |
-| `Agent.java` | 2,112 | 循环、工具调度、压缩、守卫 |
-| `SettingsActivity.java` | 1,553 | 设置外壳（各节来自包） |
+| `MainActivity.java` | 5,850 | 窗口组装 + 对话驱动 |
+| `Agent.java` | 2,285 | 循环、工具调度、压缩、守卫 |
+| `SettingsActivity.java` | 1,563 | 设置外壳（各节来自包） |
 | `Kernel.java` | — | 注册表、包枚举、工具分发、`allowed` |
 | `Policy.java` | — | 能力表、三档决策、资源级授权 |
 | `PkgDex.java` | — | dex 加载与内容哈希缓存 |
 | `OfficeImpl.java` | 1,610 | 文档引擎（office.dex） |
-| `PkgImport.java` | 1,231 | 生态兼容（Cordis/npm/`.anp`） |
+| `PkgImport.java` | 1,298 | 生态兼容（Cordis/npm/`.anp`） |
 | `PkgChat.java` | 910 | 对话渲染（chat.dex） |
-| `Tests.java` / `SelfCheck.java` | 906 / 859 | 端上自检（dev.dex） |
+| `Tests.java` / `SelfCheck.java` | 930 / 873 | 端上自检（dev.dex） |
 
 包内实现分布在 29 个在用的 `Pkg*.java`（`PkgRelay` 已移到 `extras/pc-bridge/`）与 `Extra` 里声明的引擎类中。
 后台虚拟屏的特权 helper 源码单独放在 `android/src-vshelper/`（不进宿主 javac 源集，由构建脚本单独编成 `assets/vscreen/helper.dex`）。
@@ -337,7 +339,7 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 | **桥 / Bridge** | 宿主接口 + 静态持有者，包在 `install()` 里注册实现 |
 | **能力 / Capability** | 工具声明的权限单位，决定档位与默认决策 |
 | **范围 / Scope** | 资源级授权的对象范围（目录、主机），带 8 小时 TTL |
-| **档位 / Tier** | APP / A11Y / ADB |
+| **档位 / Tier** | APP / A11Y / ADB / VD（虚拟屏；ADB 档当前表内无能力，ROOT 仅保留枚举） |
 | **工作区 / Workspace** | 手机上的一个目录，被当作 Agent 的全权区域 |
 | **HANDOFF.md** | 手机与电脑共享工作区里的交接文件 |
 | **`Ext.*`** | 扩展点：`SIDEBAR` `SETTINGS` `PANEL` `TOOL` `PROMPT` `TOOLSTYLE` `STATUS` |
@@ -351,7 +353,7 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 - **编译通过不算数**，要真机走一遍
 - 界面改动 → 截图
 - 工具回归 → 看日志里的注册/拒绝记录
-- 配对链 → `node selftest.mjs`（7 项，不需要手机）
+- 配对链（extras/pc-bridge，已移出默认发行版）→ `node selftest.mjs`（9 项，不需要手机）
 - 发布产物 → 从 release 下回来重算哈希
 
 这套习惯本身就是项目的一部分：踩过的坑大多是"编译全绿但在某条路径上炸"，

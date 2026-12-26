@@ -111,7 +111,7 @@ App 会继续跑旧 dex，表现为 `AbstractMethodError`，而且只有触发�
 
 ```bash
 adb logcat -s ARN:* ARNSTART:*        # 应用日志
-adb shell < 查 /sdcard/Download/pdftest.log 里的 dex trace
+adb shell run-as com.arsnova.agens cat files/logs/dex-trace.log   # dex 装载追踪（debug 包；诊断日志仍在 /sdcard/Download/pdftest.log）
 ```
 
 自检：`dev_selfcheck` 工具，或设置里跑一次 —— 29 项端上断言。

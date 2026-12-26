@@ -5,11 +5,9 @@ name: ios-env-probe
 #
 # 注意：macos-latest 是 arm64 池，实测经常 "not acquired by Runner of type hosted"
 # （容量不足）。这里改成 Intel 池 macos-13，作为可行的替代。
+# 2026-12-27：一次性环境探测，不再随 push 触发。
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/ios-env.yml'
 
 jobs:
   probe:

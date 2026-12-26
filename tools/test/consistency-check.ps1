@@ -51,6 +51,35 @@ if ($abt -match 'EXPECT_SHA256\s*=\s*"([0-9a-fA-F]{64})"') {
     Check 'AbTools.EXPECT_SHA256 constant' $false 'not found'
 }
 
+# 4) bundled-asset manifest (android/assets/SHA256SUMS) — tracked files must match; gitignored tools.zip is optional here
+$amPath = Join-Path $Root 'android/assets/SHA256SUMS'
+if (Test-Path $amPath) {
+    $amBad = 0; $amChecked = 0
+    foreach ($ln in (Get-Content $amPath -Encoding UTF8)) {
+        $t = "$ln".Trim()
+        if ($t -eq '' -or $t.StartsWith('#')) { continue }
+        $parts = $t -split '\s+', 2
+        if ($parts.Count -ne 2) { Check "assets/SHA256SUMS line" $false $t; $amBad++; continue }
+        $want = $parts[0].ToLowerInvariant(); $rel = $parts[1].Trim()
+        $fp = Join-Path $Root ("android/assets/" + $rel)
+        if (-not (Test-Path $fp)) {
+            if ($rel -eq 'tools.zip') { continue }
+            Check "asset $rel present" $false 'missing'; $amBad++; continue
+        }
+        $got = (Get-FileHash -Algorithm SHA256 -Path $fp).Hash.ToLowerInvariant()
+        if ($got -ne $want) { Check "asset $rel sha256" $false "file=$got manifest=$want"; $amBad++ }
+        else { $amChecked++ }
+    }
+    Check "bundled asset manifest ($amChecked files match)" ($amBad -eq 0) "$amBad mismatched"
+} else {
+    Check 'android/assets/SHA256SUMS present' $false 'missing'
+}
+# versionCode in update.json must match AndroidManifest (when present)
+if ($upd.PSObject.Properties.Name -contains 'versionCode') {
+    $mVe = if ($man -match 'android:versionCode="(\d+)"') { [int]$Matches[1] } else { -1 }
+    Check 'update.json.versionCode == manifest versionCode' ([int]$upd.versionCode -eq $mVe) "update.json=$($upd.versionCode) manifest=$mVe"
+}
+
 if ($script:fail -gt 0) {
     Write-Host ""
     Write-Host "  $($script:fail) consistency check(s) FAILED" -ForegroundColor Red

@@ -1,5 +1,8 @@
 # 让「检查更新」在国内真正可用
 
+> **现状提示（2026-12-27 标注）**：本文是 2026-11 的「把 APK 换个地方放 / 镜像」思路记录，部分数字（如 74 MB）已过时。现行做法：`update.json` 的 `apk` 指 GitHub Releases 直链，更新器取清单走 jsDelivr / raw / gh-proxy.org 并回退 GitHub API（读 asset digest），`sha256` 必填；一致性核对用 `pwsh -NoProfile -File tools/release.ps1 -Verify -Download`。`apk_mirrors` 仍兼容，但不是主路径。
+
+
 GitHub 的 release 资产（74 MB 的 APK）在手机上经常**卡死**：小请求（JSON）多半能过，长连接的大下载会被掐。
 实测记录：
 

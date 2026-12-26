@@ -1,5 +1,8 @@
 # 能力包内核（Kernel）
 
+> **历史设计文档（可能过时，2026-12-27 标注）**：描述「内核 + 能力包」拆分初期的思路与数字。当前架构与代码地图以 [docs/02-architecture.md](docs/02-architecture.md)、[docs/08-handoff.md](docs/08-handoff.md) 为准。
+
+
 这一版起，ArsNova Agens 的能力不再是"一个 3000 行文件里的 if 链"，而是**内核 + 能力包**。
 
 ## 为什么改

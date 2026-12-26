@@ -1,0 +1,17 @@
+# Bundled asset hash manifest (sha256sum -c compatible: <sha256>  <path relative to android/assets>)
+# Verified by build-apk.ps1 (1b2) and tools/test/consistency-check.ps1.
+# If you deliberately replace one of these files, update its line here in the same commit.
+66bfca03ed6daf4465f8b8c93121848a3826ad97911a9cbca092bca6527db09e  abt.zip
+9299b6921c0b62e26384aa4be494c50bb7f9856ddee6872e2081ecb3e8a7d4b0  npm_site.zip
+876df257da5882a1f942dba78cba7a53aaa96aed06f38ed1c5e7d4c501072095  py_libs.zip
+a6f3b1eae56df57fc3b8455a76c1008e834176240ea3a1f4389c4e16acd6fc0a  py_site.zip
+8b3c0a4bdc05465fcc7e38b685ee455dbcfd2f4ed576e9db93bfef4a8b98f23a  py_stdlib.zip
+84efbbd2cbf21bbfec2aaf304bee79cb2a4a05fe2ea7b861a87f7b8f213ac27d  esbuild/esbuild
+4ec765c8bdd6f84dfb90b5d01a5021ded688f8a10748366ac2dccd25c5e11166  weboffice.zip
+ce1d09f100ced327f9ba61aee4af469b3142f0c975171acd05b0d6c43558db86  scaffold.zip
+5fa3c76db22938d9682e9e70fef9466466a84a16d44105134309d127b4303036  startup.zip
+bb92c6ac31c92f4f553bffd6bf093db02c858c23e111b0b4df9bafa3fdbe00d1  cacert.pem
+128b6b737a69d7ae3acff98b1cf0ba3374d551015723e7f27a0351d81e1d2cb5  cordis/host.mjs
+6a9394c0877ff45218818c6e815edd038f8057e1a1deb390a8d43ec81c57691e  cordis/lib/index.js
+ba44c0871656e4c7cac2c3c8a2ff644e0d2eb9d6bda7f6355866d686d513268e  cordis/node_modules/@deepseek-ai/cosmokit/lib/index.js
+b69eee12ad9128531d782f40885772cb8d8b9ed5c5d8322594ca8f10d43aaae8  tools.zip

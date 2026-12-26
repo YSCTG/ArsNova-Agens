@@ -123,6 +123,32 @@ if ((Test-Path $AbZip) -and (Test-Path $AbToolsSrc)) {
     }
 }
 
+# ---- 1b2. bundled-asset manifest (Low, 2026-12-27) ----
+# android/assets/SHA256SUMS lists every prebuilt binary/blob we ship (esbuild, npm_site,
+# py_*, cordis, tools.zip, ...). Mismatch = stop; gitignored tools.zip is covered by 1c below.
+$AssetManifest = Join-Path $Proj "assets\SHA256SUMS"
+if (-not (Test-Path $AssetManifest)) { throw "missing android/assets/SHA256SUMS (bundled asset hash manifest)" }
+$assetChecked = 0
+foreach ($ln in (Get-Content $AssetManifest -Encoding UTF8)) {
+    $t = "$ln".Trim()
+    if ($t -eq '' -or $t.StartsWith('#')) { continue }
+    $parts = $t -split '\s+', 2
+    if ($parts.Count -ne 2) { throw "bad line in assets/SHA256SUMS: $t" }
+    $want = $parts[0].ToLowerInvariant()
+    $rel = $parts[1].Trim()
+    $fp = Join-Path (Join-Path $Proj "assets") ($rel -replace '/', '\')
+    if (-not (Test-Path $fp)) {
+        if ($rel -eq 'tools.zip') { continue }   # gitignored; 1c 已经报缺件
+        throw "bundled asset missing: assets/$rel (listed in assets/SHA256SUMS)"
+    }
+    $got = (Get-FileHash -Algorithm SHA256 -Path $fp).Hash.ToLowerInvariant()
+    if ($got -ne $want) {
+        throw "bundled asset SHA-256 mismatch: assets/$rel  file=$got  manifest=$want (update assets/SHA256SUMS when replacing it deliberately)"
+    }
+    $assetChecked++
+}
+Write-Host "  [ok] bundled asset manifest: $assetChecked files match assets/SHA256SUMS"
+
 # ---- 1c. bundled-asset guard (supply chain) ----
 # tools.zip / LibreOffice engine / lodex are gitignored (fetched by tools/fetch-*).
 # A clean clone that forgot to fetch them used to build a silently reduced APK and report [OK].

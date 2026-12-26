@@ -135,6 +135,22 @@ if ($PSCmdlet.ParameterSetName -eq 'Verify') {
     if (-not $u.apk)   { Die 'update.json 里没有 apk 字段' }
     if (-not $u.sha256 -or $u.sha256.Length -ne 64) { Die 'update.json 的 sha256 不是 64 位十六进制' }
 
+    # 2026-12-27（Low）：update.json 若带 versionCode（新清单都带），必须与 AndroidManifest 一致
+    $abtPath = Join-Path $Root 'android\src\com\arsnova\agens\AbTools.java'
+    $mVe = $null
+    if (Test-Path $Manifest) {
+        $mLine = Select-String -Path $Manifest -Pattern 'android:versionCode="(\d+)"' | Select-Object -First 1
+        if ($mLine) { $mVe = [int]$mLine.Matches[0].Groups[1].Value }
+    }
+    if ($mVe -and ($u.PSObject.Properties.Name -contains 'versionCode')) {
+        if ([int]$u.versionCode -ne $mVe) {
+            Bad "versionCode 不一致：update.json $($u.versionCode)，AndroidManifest $mVe"
+            $fail = $true
+        } else { Ok "versionCode 一致：$mVe" }
+    } elseif ($mVe) {
+        Info 'update.json 没有 versionCode 字段（旧清单）；下次 release.ps1 发版会自动写入'
+    }
+
     # 从下载地址里拆出 tag 与文件名
     $mm = [regex]::Match($u.apk, 'releases/download/(?<tag>[^/]+)/(?<file>[^/?#]+)')
     if (-not $mm.Success) { Die "apk 地址不是 release 直链，没法核对：$($u.apk)" }
@@ -147,6 +163,15 @@ if ($PSCmdlet.ParameterSetName -eq 'Verify') {
         Bad "版本不一致：update.json 说 $($u.version)，apk 地址里的 tag 是 $tag"
         $fail = $true
     } else { Ok "版本一致：$($u.version) ↔ $tag" }
+
+    # 2026-12-27（Low）：AbTools.java 的兜底下载 tag 也必须跟着版本走（以前 release.ps1 不查）
+    if (Test-Path $abtPath) {
+        $abtSrc = Get-Content $abtPath -Raw -Encoding UTF8
+        if ($abtSrc -match 'releases/download/(v[0-9][0-9.]*)/abt\.zip') {
+            if ($Matches[1] -ne $tag) { Bad "AbTools.java 的 abt.zip 地址 tag（$($Matches[1])）与发布 tag（$tag）不一致"; $fail = $true }
+            else { Ok "AbTools.java abt.zip tag 一致：$($Matches[1])" }
+        } else { Bad 'AbTools.java 里读不到 abt.zip 的 release tag'; $fail = $true }
+    }
 
     $asset = Get-Asset $tag $file
     if (-not $asset) { Die "线上找不到资产 $file（tag $tag）" }
@@ -193,6 +218,21 @@ if ($PSCmdlet.ParameterSetName -eq 'Verify') {
             Bad "下载回来的包与清单不符：$realSize / $realHash"
             $fail = $true
         } else { Ok "下载回来的包与清单一致（$realSize / $realHash）" }
+        # 2026-12-27（Low）：下载回来的包也核签名证书 —— 哈希一致只能说明"就是清单写的那个包"，
+        # 清单/线上同时被换掉时只有证书能说明它是不是发布密钥签的
+        if ($ApkSigner -and (Test-Path $ApkSigner)) {
+            $signOut2 = (& $ApkSigner verify --print-certs $out 2>&1 | Out-String)
+            if ($LASTEXITCODE -ne 0) {
+                Bad "下载回来的 APK 签名校验失败：$($signOut2.Trim())"
+                $fail = $true
+            } elseif ($signOut2 -match 'certificate SHA-256 digest:\s*([0-9a-fA-F]{64})') {
+                $cert2 = $Matches[1].ToLower()
+                if ($cert2 -ne $ExpectedCert) {
+                    Bad "下载回来的 APK 不是发布密钥签的（$cert2 ≠ $ExpectedCert）"
+                    $fail = $true
+                } else { Ok "下载回来的 APK 签名证书 = 发布密钥（$($cert2.Substring(0, 12))…）" }
+            } else { Bad '读不出版本签名证书（apksigner --print-certs 无输出）'; $fail = $true }
+        } else { Info '找不到 apksigner，跳过下载包的签名证书核对' }
     }
 
     Write-Host ''
@@ -213,6 +253,13 @@ if ($Tag -ne "v$version") {
     Die '版本位要一起改：AndroidManifest.xml / update.json / AbTools.java'
 }
 if ($Title -eq '') { $Title = "ArsNova Agens $version" }
+
+# 2026-12-27（Low）：AbTools.java 的兜底下载 tag 也要跟着版本走（以前只有 consistency-check.ps1 查）
+$abtSrcCreate = Get-Content (Join-Path $Root 'android\src\com\arsnova\agens\AbTools.java') -Raw -Encoding UTF8
+if ($abtSrcCreate -match 'releases/download/(v[0-9][0-9.]*)/abt\.zip') {
+    if ($Matches[1] -ne $Tag) { Die "AbTools.java 的 abt.zip 地址 tag（$($Matches[1])）与发版 tag（$Tag）不一致 —— 先改 AbTools.URLS" }
+    Ok "AbTools.java abt.zip tag = $Tag"
+} else { Die 'AbTools.java 里读不到 abt.zip 的 release tag' }
 
 $localHash = (Get-FileHash -Path $Apk -Algorithm SHA256).Hash.ToLower()
 $localSize = (Get-Item $Apk).Length
@@ -281,12 +328,28 @@ if ($curU.version -and (Cmp-Ver $version $curU.version) -le 0) {
 }
 Ok "版本递增：$($curU.version) → $version"
 
-# 先在本地产出 SHA256SUMS（上传的就是这个文件，不能事后改）
-Set-Content -Path $Sums -Value ("$localHash  $file") -Encoding ascii
-Info "已写 SHA256SUMS（本地）"
+# 2026-12-27（Low）：versionCode 也要递增 —— 安装前比较的是 versionCode，只改 versionName
+# 漏 bump 的话用户下完 ~190 MB 才被 UpdateFlow 拒装。
+$manVeSrc = Select-String -Path $Manifest -Pattern 'android:versionCode="(\d+)"' | Select-Object -First 1
+if (-not $manVeSrc) { Die '读不出 AndroidManifest.xml 的 versionCode' }
+$newVe = [int]$manVeSrc.Matches[0].Groups[1].Value
+if ($curU.PSObject.Properties.Name -contains 'versionCode') {
+    $prevVe = [int]$curU.versionCode
+    if ($newVe -le $prevVe) { Die "versionCode 没有递增：新 $newVe ≤ 上一版 $prevVe（用户下完会被拒装）" }
+    Ok "versionCode 递增：$prevVe → $newVe"
+} else {
+    Info 'update.json 没有 versionCode 字段（旧清单），跳过递增核对；本次会写入 versionCode'
+}
+
+# 2026-12-27（Low）：SHA256SUMS 先写到 build\ 暂存，线上摘要核对通过后才覆盖仓库里的那份 ——
+# 以前先改仓库文件，release 失败就会留下与 update.json 不一致的工作区。
+$SumsStage = Join-Path $Root 'build\release\SHA256SUMS'
+New-Item -ItemType Directory -Force -Path (Split-Path -Parent $SumsStage) | Out-Null
+Set-Content -Path $SumsStage -Value ("$localHash  $file") -Encoding ascii
+Info '已写暂存 SHA256SUMS（build\release\SHA256SUMS）'
 
 Write-Host '  上传（190 MB，视网络 1–5 分钟）…' -ForegroundColor Cyan
-$ghArgs = @('release', 'create', $Tag, $Apk, $Sums)
+$ghArgs = @('release', 'create', $Tag, $Apk, $SumsStage)
 # AbTools 的兜底下载地址指向 release 里的 abt.zip：有就一起挂上（主路径仍是 APK 内置 assets/abt.zip）
 $AbZip = Join-Path $Root 'android\assets\abt.zip'
 if (Test-Path $AbZip) { $ghArgs += $AbZip; Info '同时上传 abt.zip（AbTools 兜底地址）' }
@@ -312,6 +375,10 @@ if ($onlineHash -ne $localHash -or [int64]$asset.size -ne [int64]$localSize) {
 }
 Ok "线上摘要与本地一致：$onlineHash"
 
+# 线上事实已确认，才落到仓库：SHA256SUMS 与 update.json 一起写
+Set-Content -Path $Sums -Value ("$localHash  $file") -Encoding ascii
+Ok '已写仓库 SHA256SUMS'
+
 # 回写清单（此时线上事实已确认，改动才是安全的）
 $notesText = $Title
 if ($Notes -and (Test-Path $Notes)) {
@@ -319,8 +386,9 @@ if ($Notes -and (Test-Path $Notes)) {
     if ($first) { $notesText = $first.Trim() -replace '^#+\s*', '' }
 }
 $doc = [ordered]@{
-    version = $version
-    apk     = "https://github.com/$Slug/releases/download/$Tag/$file"
+    version     = $version
+    versionCode = $newVe
+    apk         = "https://github.com/$Slug/releases/download/$Tag/$file"
     notes   = $notesText
     sha256  = $onlineHash
     size    = [int64]$asset.size

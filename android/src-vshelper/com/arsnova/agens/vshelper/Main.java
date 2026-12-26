@@ -159,12 +159,31 @@ public final class Main {
     // ---------------------------------------------------------------- 连接
 
     private static void serve(Socket s) throws Exception {
-        clientConnected = true;
+        // 2026-12-27（Low）：以前一 accept 就置 clientConnected=true 且单线程阻塞 serve、断开就 shutdown ——
+        // 任意本地 App 连上来不说话就能阻止 45s 空闲自毁，或连一下就触发 shutdown 饿死宿主。
+        // 现在：未带正确 token 的连接最多占 5 秒、3 次错误即断、不触发 shutdown；只有认证过的宿主断开才 shutdown。
+        boolean wasClient = false;
         try {
+            try { s.setSoTimeout(5000); } catch (Throwable ignored) {}
             BufferedReader in = new BufferedReader(new InputStreamReader(s.getInputStream(), "UTF-8"));
             BufferedWriter out = new BufferedWriter(new OutputStreamWriter(s.getOutputStream(), "UTF-8"));
             String line;
+            int bad = 0;
             while (!stop && (line = in.readLine()) != null) {
+                boolean ok;
+                try { ok = token.equals(new JSONObject(line).optString("token", "")); } catch (Throwable t) { ok = false; }
+                if (!ok) {
+                    out.write(err("token").toString());
+                    out.write('\n');
+                    out.flush();
+                    if (++bad >= 3) break;
+                    continue;
+                }
+                if (!clientConnected) {
+                    clientConnected = true;
+                    wasClient = true;
+                    try { s.setSoTimeout(0); } catch (Throwable ignored) {}
+                }
                 String resp = handle(line);
                 out.write(resp);
                 out.write('\n');
@@ -173,10 +192,12 @@ public final class Main {
         } catch (Throwable ignored) {
         } finally {
             try { s.close(); } catch (Throwable ignored) {}
-            clientConnected = false;
+            if (wasClient) {
+                clientConnected = false;
+                // 认证过的宿主断开 = 宿主没了/关了：把屏释放掉再退出
+                shutdown();
+            }
         }
-        // 宿主断开 = 宿主没了/关了：把屏释放掉再退出
-        shutdown();
     }
 
     private static String handle(String line) {

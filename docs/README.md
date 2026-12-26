@@ -20,7 +20,7 @@ ArsNova Agens 是一个**跑在 Android 手机上的原生 Agent 运行时**。�
 | [06 · 构建与发布](06-build.md) | 无 Gradle 的构建链、版本位、发布、产物校验 |
 | [07 · 二次开发](07-contributing.md) | 加一个工具 / 一个包 / 搬一块界面进来的完整清单 |
 | [08 · 技术交接](08-handoff.md) | 接手必读：硬约束、桥、链路、能力模型、踩坑清单、代码地图、术语 |
-| [更新记录 CHANGELOG](../CHANGELOG.md) | 各版本改了什么（101.96 / 101.99 / Unreleased） |
+| [更新记录 CHANGELOG](../CHANGELOG.md) | 各版本改了什么（101.96 / 101.99 / 101.100 / Unreleased） |
 | [安全披露 SECURITY](../SECURITY.md) | 怎么私密报告漏洞、范围与已知取舍 |
 
 ---
@@ -43,7 +43,7 @@ ArsNova Agens 是一个**跑在 Android 手机上的原生 Agent 运行时**。�
 |---|---|
 | dex 包 | 29（每个包独立 `DexClassLoader`） |
 | 工具 | 113，**全部**由包提供（宿主里没有工具定义） |
-| 能力 | 27，三档权限下有不同默认决策 |
+| 能力 | 28，三档权限（+ 虚拟屏 VD 档）下有不同默认决策 |
 | 依赖 | 无 Gradle、无 AndroidX、无第三方 SDK |
 | 构建 | `aapt2 → javac → d8 → zipalign → apksigner` |
-| 包内 / 宿主 | 约 14.4k / 31.7k 行 Java |
+| 包内 / 宿主 | 约 14.5k / 34.3k 行 Java（14,544 / 34,305 行；另有 `org/libreoffice/Bootstrap.java` 36 行） |

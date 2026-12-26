@@ -112,7 +112,7 @@
       : '<div class="tools"><i>声明式设置节 / 提示词 / 技能</i></div>';
     detail.innerHTML =
       '<div class="row"><span class="id" style="color:' + col + '">PACKAGE · ' + p.id.toUpperCase() + '</span>' +
-      '<h4>' + p.zh + '</h4><span class="cnt">' + (p.tools ? p.tools.length : 0) + ' 个工具 · Pkg' + p.id + '.dex</span></div>' +
+      '<h4>' + p.zh + '</h4><span class="cnt">' + (p.tools ? p.tools.length : 0) + ' 个工具 · assets/pkgdex/' + (p.dex || p.id) + '.dex</span></div>' +
       '<p>' + p.note + '</p>' + tools;
   }
   if (grid && detail && window.fetch) {

@@ -1171,8 +1171,8 @@ Runtime rt = Runtime.getRuntime();
         String t = p.getString("ext_token", "");
         if (t == null || t.isEmpty()) {
             StringBuilder sb = new StringBuilder();
-            java.util.Random r = new java.util.Random();
-            for (int i = 0; i < 16; i++) sb.append("0123456789abcdef".charAt(r.nextInt(16)));
+            java.security.SecureRandom r = new java.security.SecureRandom();   // 2026-12-27：外部指令令牌不能用非密码学随机
+            for (int i = 0; i < 32; i++) sb.append("0123456789abcdef".charAt(r.nextInt(16)));
             t = sb.toString();
             p.edit().putString("ext_token", t).apply();
         }
@@ -2714,12 +2714,15 @@ Runtime rt = Runtime.getRuntime();
      * 只有它自己的会话在前台时才转给 Activity。后台需要确认的动作一律按"拒绝"处理，
      * 避免没人看着的时候执行危险命令。
      */
+    /** 主界面是否在前台（onResume..onPause）：后台会话的 fg() / confirm 都要看它（2026-12-27 Low）。 */
+    private volatile boolean uiActive = false;
+
     private final class SessionUi implements Agent.Listener {
         private final String sid;
 
         SessionUi(String sid) { this.sid = sid; }
 
-        private boolean fg() { return session != null && sid != null && sid.equals(session.id); }
+        private boolean fg() { return uiActive && session != null && sid != null && sid.equals(session.id); }
         /** 主界面在看这个会话才算前台；切到别的会话 = 后台（极危能力由 Agent.gate 直接拒）。 */
         @Override public boolean foreground() { return fg(); }
 
@@ -2783,7 +2786,13 @@ Runtime rt = Runtime.getRuntime();
             // 用户在另一个会话里看着，不会愿意自己的任务因为切屏而中断。
             boolean destructive = title != null
                     && (title.contains("不可回滚") || title.contains("危险") || title.contains("删除"));
-            android.util.Log.i("ARN", "后台确认 " + (destructive ? "拒绝" : "放行") + "：" + title);
+            if (!uiActive) {
+                // 2026-12-27（Low）：App 已不在前台（锁屏 / 切到别的 App / 停在设置页）—— 没人看着，
+                // 连普通确认也不放行（以前返回 true 等于替用户点了「同意」，计划确认被假同意）。
+                android.util.Log.i("ARN", "App 不在前台，确认一律拒绝：" + title);
+                return false;
+            }
+            android.util.Log.i("ARN", "后台会话确认 " + (destructive ? "拒绝" : "放行") + "：" + title);
             return !destructive;
         }
 
@@ -5787,6 +5796,12 @@ Runtime rt = Runtime.getRuntime();
      * 空闲时释放它能显著降低被杀概率。
      */
     @Override
+    protected void onPause() {
+        uiActive = false;
+        super.onPause();
+    }
+
+    @Override
     protected void onStop() {
         super.onStop();
         try {
@@ -5806,6 +5821,7 @@ Runtime rt = Runtime.getRuntime();
     }
 
     protected void onResume() {
+        uiActive = true;
         // 页面可能被系统回收后重建：静态宿主回调要重新挂上，
         // 内置的抽屉行也要确认还在（销毁时 releaseScope 会清掉它们）。
         ExtRenderer.setHost(hostActions);

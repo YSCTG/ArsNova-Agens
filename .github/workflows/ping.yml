@@ -3,11 +3,9 @@ name: ping
 # 对照实验：确认这个仓库的 Actions 到底能不能跑起来。
 # 如果 ubuntu 也一直排队 → 账号级问题（计费/权限）；
 # 如果 ubuntu 秒起而 macOS 不动 → 只是 macOS 容量问题。
+# 2026-12-27：一次性对照实验，不再随 push 触发。
 on:
   workflow_dispatch:
-  push:
-    paths:
-      - '.github/workflows/ping.yml'
 
 jobs:
   linux:

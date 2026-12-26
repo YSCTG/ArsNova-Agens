@@ -84,7 +84,9 @@ public class StartupActivity extends Activity {
         catch (Throwable ignored) {}
 
         // 调试入口：--ez showkey true 强制显示配 key 那一屏（不删 key，只为验收界面）
-        if (getIntent() != null && getIntent().getBooleanExtra("showkey", false)) {
+        // 2026-12-27（Low）：调试入口和 MainActivity 的调试入口一样要带外部指令令牌（或设置里开「允许无令牌外部调用」）
+        if (getIntent() != null && getIntent().getBooleanExtra("showkey", false)
+                && MainActivity.extAllowed(this, getIntent())) {
             android.util.Log.i("ARNSTART", "调试：强制显示配 key 屏");
             askKey();
             return;
@@ -112,8 +114,9 @@ public class StartupActivity extends Activity {
         s.setDomStorageEnabled(true);
         s.setMediaPlaybackRequiresUserGesture(false);   // 动画要自动出声
         s.setAllowFileAccess(true);
-        s.setAllowFileAccessFromFileURLs(true);
-        s.setAllowUniversalAccessFromFileURLs(true);
+        // 2026-12-27（Low）：启动页只需要读同目录的本地资源 —— 关掉跨文件/跨源访问（与隐藏浏览器同一套边界）
+        s.setAllowFileAccessFromFileURLs(false);
+        s.setAllowUniversalAccessFromFileURLs(false);
         web.setBackgroundColor(0xFFF4F3F1);
         web.setVerticalScrollBarEnabled(false);
         web.setOverScrollMode(View.OVER_SCROLL_NEVER);
