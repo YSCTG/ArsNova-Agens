@@ -2958,34 +2958,43 @@ Runtime rt = Runtime.getRuntime();
         synchronized (agentPool) {
             Agent a = agentPool.get(ss.id);
             if (a != null) return a;
-            // 模型每次新建都读当前配置：设置页/配 key 改了之后不用重启 Activity 就生效
-            String nowModel = LlmCfg.model(MainActivity.this);
-            if (nowModel != null && !nowModel.isEmpty()) model = nowModel;
-            a = new Agent(MainActivity.this,
-                    apiKey(),
-                    model,
-                    prefs.getString("base_url", DEFAULT_BASE),
-                    mode,
-                    ss,
-                    root,
-                    new SessionUi(ss.id));
-            agentPool.put(ss.id, a);
-            trimAgentPool();
-            final Agent created = a;
-            final String forSid = ss.id;
-            final String note0 = created.toolCount() + " 个工具 · " + tierLabel();
-            final boolean warn = a11yEnabledButNotConnected();
-            ui.post(new Runnable() {
-                @Override public void run() {
-                    // 只有它仍然是当前会话才提示（后台会话不往当前对话流里塞提示）
-                    if (session != null && forSid.equals(session.id)) {
-                        if (agent == null) agent = created;
-                        addNotice(note0 + (warn ? " · 无障碍已开但尚未连上，开新会话后生效" : ""));
-                    }
-                }
-            });
-            return a;
         }
+        // 2026-12-26（代码 Medium）：Agent 构造会同步联网做 MCP 工具发现（单台 server 可阻塞 40s+）——
+        // 以前整个 new Agent 放在 synchronized(agentPool) 里，UI 线程的 trimAgentPool / resetAgents /
+        // onAbort 全被卡住。现在锁外构造，锁内只做一次查重 + 放入。
+        String nowModel = LlmCfg.model(MainActivity.this);
+        String useModel = (nowModel != null && !nowModel.isEmpty()) ? nowModel : model;
+        Agent a = new Agent(MainActivity.this,
+                apiKey(),
+                useModel,
+                prefs.getString("base_url", DEFAULT_BASE),
+                mode,
+                ss,
+                root,
+                new SessionUi(ss.id));
+        Agent prev = null;
+        synchronized (agentPool) {
+            prev = agentPool.get(ss.id);
+            if (prev == null) {
+                agentPool.put(ss.id, a);
+                trimAgentPool();
+            }
+        }
+        if (prev != null) return prev;   // 另一线程同时建好了：用它的，丢掉这个
+        final Agent created = a;
+        final String forSid = ss.id;
+        final String note0 = created.toolCount() + " 个工具 · " + tierLabel();
+        final boolean warn = a11yEnabledButNotConnected();
+        ui.post(new Runnable() {
+            @Override public void run() {
+                // 只有它仍然是当前会话才提示（后台会话不往当前对话流里塞提示）
+                if (session != null && forSid.equals(session.id)) {
+                    if (agent == null) agent = created;
+                    addNotice(note0 + (warn ? " · 无障碍已开但尚未连上，开新会话后生效" : ""));
+                }
+            }
+        });
+        return a;
     }
 
     /** 当前会话的 Agent（UI 线程用）：等价于 agentFor(session)，并把字段 agent 指过去。 */
@@ -5803,6 +5812,8 @@ Runtime rt = Runtime.getRuntime();
         ExtRenderer.setHostOwner("main");
         Builtins.registerOnce();
         LokEngine.HOST = this;
+        // 2026-12-26（代码 Medium）：onStop 空闲时 Browser.release() 放掉隐藏 WebView，回到前台后重建
+        try { Browser.init(this); } catch (Throwable ignored) {}
         retryImport();
         super.onResume();
         refreshMeta();
@@ -5811,6 +5822,7 @@ Runtime rt = Runtime.getRuntime();
     @Override
     protected void onDestroy() {
         ExtRenderer.releaseHost();   // 摘掉宿主回调并释放本页贡献
+        try { LokEngine.HOST = null; } catch (Throwable ignored) {}   // 不静态持有 Activity（防泄漏）
         // 多会话：池子里可能还有在跑的实例，一并取消，避免退出后留下孤儿线程
         synchronized (agentPool) {
             for (Agent a : agentPool.values()) if (a != null) a.cancel();

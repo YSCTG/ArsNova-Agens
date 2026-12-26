@@ -196,7 +196,16 @@ public final class Python {
         if (err != null) return new Result(-1, err, 0);
         ensureSite(c);      // 预装的第三方包（幂等，有自己的标记）
         long t0 = System.currentTimeMillis();
-        File script = new File(home(c), "tmp/run_" + System.currentTimeMillis() + ".py");
+        File tmpDir = new File(home(c), "tmp");
+        //noinspection ResultOfMethodCallIgnored
+        tmpDir.mkdirs();
+        // 2026-12-26（代码 Medium）：按毫秒命名在并发同毫秒调用时会互相覆盖/提前删除 —— 用唯一临时文件
+        File script;
+        try {
+            script = File.createTempFile("run_", ".py", tmpDir);
+        } catch (Exception ex) {
+            return new Result(-1, "运行失败：" + ex.getMessage(), System.currentTimeMillis() - t0);
+        }
         Process proc = null;
         try {
             FileOutputStream os = new FileOutputStream(script);

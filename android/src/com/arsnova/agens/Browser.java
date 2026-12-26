@@ -23,15 +23,19 @@ public final class Browser {
 
     private static WebView view;
     private static volatile String lastUrl = "";
+    /** 最近一次 init 的 Activity：隐藏 WebView 被 onStop 释放后靠它按需重建（2026-12-26 修复）。 */
+    private static volatile Activity hostActivity;
 
     private Browser() {}
 
     /** 在 Activity 里建一个不显示的 WebView。重复调用无副作用。 */
     public static void init(final Activity a) {
+        if (a != null) hostActivity = a;
         if (view != null) return;
         a.runOnUiThread(new Runnable() {
             @Override public void run() {
                 try {
+                    if (view != null) return;
                     // 必须挂到视图树里：没有窗口的 WebView 很多机型不会真正开始加载，
                     // onPageFinished 永远不来，调用方就卡到超时。
                     WebView w = new WebView(a);
@@ -49,6 +53,21 @@ public final class Browser {
                 } catch (Throwable ignored) {}
             }
         });
+    }
+
+    /**
+     * 隐藏 WebView 被 {@link #release()} 放掉后按需重建。
+     * 2026-12-26（代码 Medium）：以前只在 onCreate init 一次 —— 切一次设置或按 Home（onStop release）后
+     * browser_* 工具全部永久报「浏览器还没打开」。现在入口处懒创建（最多等 ~2s 让主线程建好）。
+     */
+    private static void ensureView() {
+        if (view != null) return;
+        Activity a = hostActivity;
+        if (a == null) return;
+        init(a);
+        for (int i = 0; i < 20 && view == null; i++) {
+            try { Thread.sleep(100); } catch (InterruptedException ignored) { break; }
+        }
     }
 
     /**
@@ -112,16 +131,18 @@ public final class Browser {
 
     /** 打开页面并等加载完成。返回错误文本，成功为 null。 */
     public static String open(final String url, int timeoutSec) {
-        if (wv() == null) return "浏览器还没打开（先调 browser_open）";
+        ensureView();
+        final WebView w = wv();
+        if (w == null) return "浏览器还没打开（先调 browser_open；若刚从后台回来，重试一次）";
         if (timeoutSec <= 0 || timeoutSec > 120) timeoutSec = 30;
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<String> err = new AtomicReference<>();
         final CountDownLatch inited = new CountDownLatch(1);
 
-        view.post(new Runnable() {
+        w.post(new Runnable() {
             @Override public void run() {
                 try {
-                    view.setWebViewClient(new WebViewClient() {
+                    w.setWebViewClient(new WebViewClient() {
                         @Override public void onPageFinished(WebView v, String u) {
                             lastUrl = u;
                             android.util.Log.i("ARN", "page finished: " + u);
@@ -142,13 +163,13 @@ public final class Browser {
                     //   · 页面自身的渲染、<script src>、图片加载不受影响（预览本地 HTML 照常）。
                     try {
                         boolean local = url != null && url.startsWith("file://");
-                        android.webkit.WebSettings ws = view.getSettings();
+                        android.webkit.WebSettings ws = w.getSettings();
                         ws.setAllowFileAccess(local);
                         ws.setAllowContentAccess(false);
                         ws.setAllowFileAccessFromFileURLs(false);
                         ws.setAllowUniversalAccessFromFileURLs(false);
                     } catch (Throwable ignored) {}
-                    view.loadUrl(url);
+                    w.loadUrl(url);
                 } catch (Throwable t) {
                     err.set("打不开：" + t.getMessage());
                     done.countDown();
@@ -168,13 +189,14 @@ public final class Browser {
 
     /** 执行一段 JS，把结果当字符串拿回来。 */
     public static String js(final String code, int timeoutSec) {
+        ensureView();
         final WebView w = wv();
-        if (w == null) return "错误：浏览器还没打开（先调 browser_open）";
+        if (w == null) return "错误：浏览器还没打开（先调 browser_open；若刚从后台回来，重试一次）";
         if (timeoutSec <= 0 || timeoutSec > 60) timeoutSec = 20;
         final CountDownLatch done = new CountDownLatch(1);
         final AtomicReference<String> out = new AtomicReference<>("");
 
-        view.post(new Runnable() {
+        w.post(new Runnable() {
             @Override public void run() {
                 try {
                     w.evaluateJavascript(code, new android.webkit.ValueCallback<String>() {
@@ -267,7 +289,7 @@ public final class Browser {
     public static String currentUrl() { return lastUrl; }
 
     /** 给 Preview 用：拿那个隐藏的 WebView 做整页截图。 */
-    public static WebView viewForCapture() { return view; }
+    public static WebView viewForCapture() { ensureView(); return view; }
 
     /** 当前页面标题 + URL，方便判断加载到哪了。 */
     public static String where() {

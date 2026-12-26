@@ -475,15 +475,25 @@ public final class SelfCheck {
             int after = History.chars(msgs);
             boolean shorten = after < before / 2;
             boolean keptSys = "system".equals(msgs.optJSONObject(0).optString("role"));
-            out.add(new Item("上下文压缩", changed && shorten && keptSys,
-                    before + " → " + after + " 字符"));
+            JSONObject fu1 = msgs.length() > 1 ? msgs.optJSONObject(1) : null;
+            boolean keptFirstUser = fu1 != null && "user".equals(fu1.optString("role"))
+                    && fu1.optString("content", "").contains("第0轮提问");
+            out.add(new Item("上下文压缩", changed && shorten && keptSys && keptFirstUser,
+                    before + " → " + after + " 字符"
+                            + (keptFirstUser ? " · 首条用户消息在" : " · 首条用户消息丢了")));
 
-            // 压缩后重建的状态：插在系统提示后面，且再压一次也还在
+            // 压缩后重建的状态：插在系统提示[1]之后（不覆盖第一条用户消息），再压一次状态与首条用户消息都还在
             JSONObject st = new JSONObject();
             st.put("role", "system");
             st.put("content", Agent.buildStateNote("把界面换成纸色",
                     java.util.Arrays.asList("/sdcard/a.txt", "/sdcard/b.txt")));
-            msgs.put(1, st);
+            JSONArray withState = new JSONArray();
+            for (int i = 0; i < msgs.length(); i++) {
+                withState.put(msgs.opt(i));
+                if (i == 0) withState.put(st);
+            }
+            while (msgs.length() > 0) msgs.remove(msgs.length() - 1);
+            for (int i = 0; i < withState.length(); i++) msgs.put(withState.opt(i));
             for (int i = 0; i < 20; i++) {
                 JSONObject u = new JSONObject();
                 u.put("role", "user");
@@ -501,9 +511,13 @@ public final class SelfCheck {
             String stText = keptState ? keep.optString("content", "") : "";
             boolean hasGoal = stText.contains("把界面换成纸色");
             boolean hasFile = stText.contains("/sdcard/a.txt");
-            out.add(new Item("压缩后状态保留", keptState && hasGoal && hasFile,
+            JSONObject fu2 = msgs.length() > 2 ? msgs.optJSONObject(2) : null;
+            boolean firstStill = fu2 != null && "user".equals(fu2.optString("role"))
+                    && fu2.optString("content", "").contains("第0轮提问");
+            out.add(new Item("压缩后状态保留", keptState && hasGoal && hasFile && firstStill,
                     keptState
-                            ? ("目标" + (hasGoal ? "在" : "丢了") + "，改过文件" + (hasFile ? "在" : "丢了"))
+                            ? ("目标" + (hasGoal ? "在" : "丢了") + "，改过文件" + (hasFile ? "在" : "丢了")
+                               + "，首条用户消息" + (firstStill ? "在" : "丢了"))
                             : "状态消息被压掉了"));
         } catch (Throwable e) {
             out.add(new Item("上下文压缩", false, e.toString()));

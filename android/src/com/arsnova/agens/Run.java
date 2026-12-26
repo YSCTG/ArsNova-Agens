@@ -133,7 +133,8 @@ public final class Run {
     }
 
     public static String runProcess(ProcessBuilder pb, int timeoutMs, String label) {
-        StringBuilder sb = new StringBuilder();
+        final StringBuilder sb = new StringBuilder();
+        final boolean[] cut = { false };
         Process proc = null;
         try {
             proc = pb.start();
@@ -146,9 +147,13 @@ public final class Run {
                         java.io.BufferedReader br = new java.io.BufferedReader(
                                 new java.io.InputStreamReader(p.getInputStream(), "UTF-8"));
                         String line;
+                        // 2026-12-26（代码 Medium）：超过 60000 字符后以前直接 break 弃读，子进程写满管道
+                        // 就永久阻塞、被误判成超时强杀。现在继续 drain，只是不再往 buf 里追加（保留前 60000 字符）。
                         while ((line = br.readLine()) != null) {
-                            buf.append(line).append('\n');
-                            if (buf.length() > 60000) break;   // 别把上下文撑爆
+                            synchronized (buf) {
+                                if (buf.length() <= 60000) buf.append(line).append('\n');
+                                else cut[0] = true;
+                            }
                         }
                     } catch (Throwable ignored) {}
                 }
@@ -157,10 +162,16 @@ public final class Run {
             boolean done = proc.waitFor(timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (!done) {
                 proc.destroyForcibly();
-                return "（" + label + " 超时 " + (timeoutMs / 1000) + " 秒，已终止）\n" + sb;
+                String pre;
+                synchronized (buf) { pre = buf.toString(); }
+                return "（" + label + " 超时 " + (timeoutMs / 1000) + " 秒，已终止）\n" + pre;
             }
             reader.join(2000);
-            String out = sb.toString().trim();
+            String out;
+            boolean wasCut;
+            synchronized (buf) { out = buf.toString(); wasCut = cut[0]; }
+            if (wasCut) out = out + "\n…（输出超过 60000 字符，余下已截断）";
+            out = out.trim();
             if (out.isEmpty()) out = "（无输出，退出码 " + proc.exitValue() + "）";
             return out;
         } catch (Exception e) {

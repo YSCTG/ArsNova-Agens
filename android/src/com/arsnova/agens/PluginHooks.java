@@ -256,6 +256,7 @@ public final class PluginHooks {
         if (timeout <= 0 || timeout > 30000) timeout = 5000;
         try {
             ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", h.optString("command", "true"));
+            pb.redirectErrorStream(true);   // 2026-12-26：hook 写 >64KB stderr 不合并会卡在管道上
             pb.directory(new File(Plugin.root(c), p.id));
             File td = Tools.dir(c);
             if (td.isDirectory()) {
@@ -331,6 +332,7 @@ public final class PluginHooks {
         try {
             lastRan++;
             ProcessBuilder pb = new ProcessBuilder("/system/bin/sh", "-c", h.optString("command", "true"));
+            pb.redirectErrorStream(true);   // 2026-12-26：hook 写 >64KB stderr 不合并会卡在管道上
             pb.directory(new File(Plugin.root(c), p.id));
             File td = Tools.dir(c);
             if (td.isDirectory()) {

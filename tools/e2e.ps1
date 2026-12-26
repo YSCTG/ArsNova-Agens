@@ -1,20 +1,20 @@
 # ============================================================
-#  DSHS end-to-end verification on the emulator.
+#  ArsNova Agens end-to-end verification on the emulator.
 #  Boots AVD (if needed) -> installs APK -> seeds key/base through
 #  the real dialog -> runs turns against the local mock server ->
 #  asserts transcript, audit chain, and the accessibility tier.
 #
 #  Prereq: mock server running (tools/mock_ds.py 8899)
-#  Run:    cd dshs ; powershell -File tools\e2e.ps1
+#  Run:    cd dshs ; pwsh -NoProfile -File tools\e2e.ps1
 # ============================================================
 
 $ErrorActionPreference = 'Stop'
 . (Join-Path $PSScriptRoot "env.ps1")
 
 $Root = Split-Path -Parent $PSScriptRoot
-$Apk  = Join-Path $Root "DSHS.apk"
+$Apk  = Join-Path $Root "ArsNovaAgens.apk"
 $Out  = Join-Path $Root "build\e2e"
-$Pkg  = "com.dshs"
+$Pkg  = "com.arsnova.agens"
 New-Item -ItemType Directory -Force -Path $Out | Out-Null
 
 $script:fail = 0
@@ -103,7 +103,7 @@ Start-Sleep -Milliseconds 500
 Check (TapText "保存") "tapped save" ""
 Start-Sleep -Seconds 2
 
-$prefs = (& $ADB shell "cat /data/data/$Pkg/shared_prefs/dshs.xml" 2>&1) -join "`n"
+$prefs = (& $ADB shell "cat /data/data/$Pkg/shared_prefs/arsnova.xml" 2>&1) -join "`n"
 Check ($prefs -match 'sk-e2e-test') "api_key persisted" $prefs
 Check ($prefs -match 'http://10\.0\.2\.2:8899') "base url persisted exactly" $prefs
 Check ($prefs -notmatch 'comhttp') "base url not concatenated onto default" $prefs
@@ -133,7 +133,7 @@ Note "[6/7] turn 2: ui_dump (a11y tier)"
 (& $ADB shell settings put secure accessibility_enabled 1 2>&1) | Out-Null
 Start-Sleep -Seconds 4
 $bound = (& $ADB shell dumpsys accessibility 2>&1) -join "`n"
-Check ($bound -match 'Bound services:\{Service\[label=DSHS') "a11y service actually bound" ""
+Check ($bound -match 'Bound services:\{Service\[label=ArsNova') "a11y service actually bound" ""
 Check ($bound -notmatch 'Crashed services:\{\{') "a11y service not marked crashed" ""
 
 # 工具清单在会话内冻结，要开新会话才拿得到 ui_*；不 force-stop，免得把绑定弄断
@@ -160,7 +160,7 @@ if ($script:fail -eq 0) {
     Write-Host "E2E PASS" -ForegroundColor Green
 } else {
     Write-Host ("E2E FAIL ({0})" -f $script:fail) -ForegroundColor Red
-    Write-Host "--- logcat (dshs / crashes) ---"
-    (& $ADB logcat -d -t 300 2>&1) | Select-String -Pattern "dshs|AndroidRuntime|FATAL" | Select-Object -Last 40
+    Write-Host "--- logcat (crash) ---"
+    (& $ADB logcat -d -t 300 2>&1) | Select-String -Pattern "com\.arsnova\.agens|AndroidRuntime|FATAL" | Select-Object -Last 40
     exit 1
 }

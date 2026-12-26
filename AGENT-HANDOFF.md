@@ -24,13 +24,13 @@ git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
 
 | 项 | 值 |
 |---|---|
-| 工作区 | `C:\Users\1\Documents\deepseek-harness\default-workspace\dshs` |
+| 工作区 | `<repo>` |
 | 工具链 | `...\dsh-mobile\toolchain\android-sdk` · `jdk-17.0.21.1+2` |
 | 环境变量 | 先 `. .\tools\env.ps1`（设置 `ANDROID_*`，并把 `TMP` 指到 `build\tmp`） |
-| adb | `. .\tools\env.ps1` 后用 `$ADB`；实机序列号 `3BPUT24426007972` |
+| adb | `. .\tools\env.ps1` 后用 `$ADB`；实机序列号 `<serial>` |
 | 构建 | `.\build-apk.ps1` → `ArsNovaAgens.apk`（约 190 MB） |
 | 版本 | `versionName 101.100` / `versionCode 387` |
-| Python（做 docx 等） | `C:\Users\1\.dsh\dsh-runtimes\dsh-primary-runtime\dependencies\python\python.exe` |
+| Python（做 docx 等） | `python（本机解释器，按环境自定）` |
 | 分支 / 远端 | `master` · `https://github.com/YSCTG/ArsNova-Agens.git` |
 
 **为什么 `TMP` 要改**：沙箱拒写 `%TEMP%`，adb 守护进程和模拟器都要写那里，不改就起不来。
@@ -41,8 +41,8 @@ git clone https://github.com/YSCTG/ArsNova-Agens.git && cd ArsNova-Agens
 
 ```powershell
 . .\tools\env.ps1                                  # 1. 环境
-.\build-apk.ps1                                    # 2. 构建（末尾打印 sha256）
-adb -s 3BPUT24426007972 install -r ArsNovaAgens.apk # 3. 安装（永远用 -r）
+pwsh -NoProfile -File .\build-apk.ps1                              # 2. 构建（末尾打印 sha256；需 PowerShell 7）
+adb -s <serial> install -r ArsNovaAgens.apk # 3. 安装（永远用 -r）
 ```
 
 **不要用 `adb uninstall`** —— 会清掉用户的会话、key 和授权记录。永远 `install -r`。
@@ -50,8 +50,8 @@ adb -s 3BPUT24426007972 install -r ArsNovaAgens.apk # 3. 安装（永远用 -r�
 装完自检：
 
 ```powershell
-adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
-adb -s 3BPUT24426007972 shell "pidof com.arsnova.agens || echo 挂了"
+adb -s <serial> shell am start -n com.arsnova.agens/.MainActivity
+adb -s <serial> shell "pidof com.arsnova.agens || echo 挂了"
 ```
 
 电脑协同（2026-12-18 起移出默认发行版，不进 APK；源码/文档在 `extras/pc-bridge/`）：
@@ -189,10 +189,10 @@ p.tools.add(new MyTool());
 ### 发版（顺序是钉死的）
 
 ```powershell
-.\build-apk.ps1                                     # 出包，记末尾 sha256
-.\tools\release.ps1 -Tag v101.99 -Notes notes.md    # 上传 → 核线上 digest → 回写 update.json
+pwsh -NoProfile -File .\build-apk.ps1                                     # 出包，记末尾 sha256（需 PowerShell 7）
+pwsh -NoProfile -File .\tools\release.ps1 -Tag v101.99 -Notes notes.md    # 上传 → 核线上 digest → 回写 update.json
 git add update.json SHA256SUMS; git commit; git push
-.\tools\release.ps1 -Verify -Download               # 下回来重算，和清单比对
+pwsh -NoProfile -File .\tools\release.ps1 -Verify -Download               # 下回来重算，和清单比对
 ```
 
 **`build-apk.ps1` 不再改 `update.json`**（2026-12-08 就是这里出的事：本地构建把清单里的
@@ -240,7 +240,7 @@ git add update.json SHA256SUMS; git commit; git push
 
 ## 8 · 设备与 adb（这块最容易浪费时间）
 
-实机 `3BPUT24426007972`（华为 ADA-AL10U）**经常掉线**。开工前先：
+实机 `<serial>`（华为 ADA-AL10U）**经常掉线**。开工前先：
 
 ```powershell
 adb devices -l
@@ -343,16 +343,16 @@ adb devices -l
 
 # 构建 / 安装 / 启动
 .\build-apk.ps1
-adb -s 3BPUT24426007972 install -r ArsNovaAgens.apk
-adb -s 3BPUT24426007972 shell am force-stop com.arsnova.agens
-adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.MainActivity
+adb -s <serial> install -r ArsNovaAgens.apk
+adb -s <serial> shell am force-stop com.arsnova.agens
+adb -s <serial> shell am start -n com.arsnova.agens/.MainActivity
 
 # 调试入口
-adb -s 3BPUT24426007972 shell am start -n com.arsnova.agens/.StartupActivity --ez showkey true
+adb -s <serial> shell am start -n com.arsnova.agens/.StartupActivity --ez showkey true
 
 # 日志与现场
-adb -s 3BPUT24426007972 logcat -d | Select-String 'ARN'
-adb -s 3BPUT24426007972 shell screencap -p /sdcard/s.png
+adb -s <serial> logcat -d | Select-String 'ARN'
+adb -s <serial> shell screencap -p /sdcard/s.png
 
 # 电脑端（已移出默认发行版，可选）
 cd extras/pc-bridge; node arsnova-node.mjs     # 面板（浏览器自动打开）

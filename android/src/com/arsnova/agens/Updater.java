@@ -70,8 +70,8 @@ public final class Updater {
     private static final String[] MANIFESTS = {
             "https://cdn.jsdelivr.net/gh/YSCTG/ArsNova-Agens@master/update.json",
             "https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
-            "https://ghproxy.net/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
-            "https://gh-proxy.com/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
+            // 2026-12-26：ghproxy.net / gh-proxy.com 已死（见下面 MIRRORS 的实测注释），换成活着的 gh-proxy.org
+            "https://gh-proxy.org/https://raw.githubusercontent.com/YSCTG/ArsNova-Agens/master/update.json",
     };
 
     /** 上次检查时每个源的结果，失败时给用户看，避免"不知道为什么不行"。 */
@@ -148,16 +148,24 @@ public final class Updater {
             JSONArray assets = o.optJSONArray("assets");
             String url = null;
             long size = 0;
+            String digest = "";
             for (int i = 0; assets != null && i < assets.length(); i++) {
                 JSONObject a = assets.optJSONObject(i);
                 if (a == null) continue;
                 if (!a.optString("name", "").endsWith(".apk")) continue;
                 url = a.optString("browser_download_url", "");
                 size = a.optLong("size", 0);
+                // 2026-12-26（代码 Medium）：GitHub API 的 asset 自带 digest（sha256:…），以前丢弃了 ——
+                // 清单源落后/全挂时回退到 API，用户下完 190 MB 才被告知「没有 SHA-256」拒装。
+                digest = a.optString("digest", "").trim();
                 break;
             }
             if (tag.isEmpty() || url == null || url.isEmpty()) return null;
-            return new Info(tag, url, size, notes, API);
+            Info info = new Info(tag, url, size, notes, API);
+            if (digest.toLowerCase(java.util.Locale.US).startsWith("sha256:")) {
+                info.sha256 = digest.substring("sha256:".length()).trim().toLowerCase(java.util.Locale.US);
+            }
+            return info;
         } catch (Throwable e) {
             return null;
         } finally {
@@ -220,12 +228,14 @@ public final class Updater {
         for (String m : MIRRORS) if (!m.isEmpty()) urls.add(m + info.apkUrl);   // 3) 内置代理兜底
 
         for (String url : urls) {
+            if (cancelRequested) throw new Exception("已取消");
             try {
                 android.util.Log.i("ARN", "更新 尝试下载 " + url);
                 return fetch(c, url, info, p);
             } catch (Exception e) {
                 last = e;
                 android.util.Log.i("ARN", "更新 该源失败: " + e);
+                if (cancelRequested) throw new Exception("已取消");
             }
         }
         throw last == null ? new Exception("全部下载源都失败") : last;
@@ -252,6 +262,16 @@ public final class Updater {
         long got = 0;
         int n;
         while ((n = in.read(buf)) > 0) {
+            // 2026-12-26（代码 Medium F42）：用户点了取消就停 —— 以前 cancelRequested 只写不读，
+            // 下载照跑、下完还会自动拉起安装器。
+            if (cancelRequested) {
+                try { os.close(); } catch (Throwable ignored) {}
+                try { in.close(); } catch (Throwable ignored) {}
+                try { conn.disconnect(); } catch (Throwable ignored) {}
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                throw new Exception("已取消");
+            }
             os.write(buf, 0, n);
             got += n;
             if (p != null) p.onProgress(got, info.size);
@@ -277,12 +297,8 @@ public final class Updater {
     static String verifyOrThrow(Context c, File apk, Info info) {
         String want = info.sha256 == null ? "" : info.sha256.trim();
         if (want.isEmpty()) {
-            boolean allow = Prefs.get(c).getBoolean("update_allow_unsigned", false);
-            if (allow) {
-                Policy.Audit.append(c.getFilesDir(), "update", "auto", "UNVERIFIED " + info.tag);
-                return null;
-            }
-            return "这个版本没有提供 SHA-256，默认不装。如果你信任来源，可以在设置里打开「允许无校验更新」。";
+            // 2026-12-26：删掉指向不存在的设置的提示（update_allow_unsigned 从来没有任何界面写入入口）。
+            return "这个版本没有提供 SHA-256，默认不装（请等发布方补全清单或稍后重试）。";
         }
         String got = sha256Of(apk);
         if (got.equalsIgnoreCase(want)) {

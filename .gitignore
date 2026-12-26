@@ -3,7 +3,7 @@ build/
 *.apk
 *.idsig
 
-# 工具链压缩包（65MB，用 tools/fetch-tools.ps1 现拉）
+# 工具链压缩包（65MB，不入库；构建前自行备好 assets/tools.zip）
 android/assets/tools.zip
 
 # 签名与本地配置

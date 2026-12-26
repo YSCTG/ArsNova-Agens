@@ -47,7 +47,7 @@
 | `net.egress` | APP | **CONFIRM** | 把本机数据发到外部 |
 | `ui.read` `ui.inspect` | A11Y | AUTO | 读界面树 |
 | `ui.act` | A11Y | AUTO | 点击 / 滑动 / 输入 |
-| `vdisplay.read` `vdisplay.capture` `vdisplay.act` | VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称）。2026-12-20 起挂 VD 档：虚拟屏只有 VD 后端能建，没有后端时 8 个 vdisplay 工具整体不进清单；无障碍是 VD 之上的数据面 |
+| `vdisplay.read` `vdisplay.capture` `vdisplay.act` | VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称）。2026-12-20 起挂 VD 档：虚拟屏只有 VD 后端能建，没有后端时 12 个 vdisplay 工具（4 个能力）整体不进清单；无障碍是 VD 之上的数据面 |
 | `vdisplay.session` | VD | **CONFIRM** | 创建/关闭后台虚拟屏、在其中启动 App（三档模式都问；后台会话一律拒） |
 
 档位不可用时**直接拒绝**（fail-closed），而不是降级去猜。
@@ -119,7 +119,7 @@ FS.WRITE
 
 | 防护 | 位置 |
 |---|---|
-| 工作区路径包含检查 | `fs` 工具与 `file` 插件都做规范化后比对 |
+| 工作区边界（如实） | 没有「工作区路径包含」拦截：`fs` / `shell` 以 app 身份可访问整个手机存储（全文件访问权限）；闸门按能力表与危险命令清单生效（§一、§五） |
 | 压缩包路径检查（Zip Slip） | `Zipx.safe(dir, entryName)`，接在 5 处解压循环 |
 | 未登记工具默认拒绝 | `Kernel.allowed`：只放行已登记归属或内置清单里的名字 |
 | 插件执行同意 | `PluginHooks.before` 逐条校验 hash |

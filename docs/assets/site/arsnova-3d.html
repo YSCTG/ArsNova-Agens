@@ -10,7 +10,7 @@
   *{box-sizing:border-box;margin:0;padding:0}
   html,body{width:100%;height:100%;overflow:hidden;background:#05070f;color:var(--ink);font-family:var(--sans)}
   body{background:radial-gradient(1200px 820px at 72% 106%, rgba(255,106,26,.20), transparent 65%),radial-gradient(1000px 700px at 8% -10%, rgba(42,212,200,.13), transparent 62%),#05070f;}
-  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab}
+  #gl{position:fixed;inset:0;width:100%;height:100%;display:block;cursor:grab;touch-action:none}
   #gl.drag{cursor:grabbing}
   .ui{position:fixed;z-index:5}
   #brand{left:34px;top:28px;display:flex;align-items:center;gap:12px;font:700 17px/1 var(--mono);letter-spacing:4px;color:#e6dfd1}
@@ -28,7 +28,7 @@
   #nav button.on{background:linear-gradient(92deg,#ff8a3c,#ff6a1a);border-color:transparent;color:#0b0e15;box-shadow:0 0 22px rgba(255,106,26,.5)}
   #nav button small{font:600 12px/1 var(--mono);opacity:.75;margin-right:6px}
   #nav .sep{width:1px;background:rgba(255,255,255,.14);margin:4px 2px}
-  #panel{right:30px;top:92px;width:404px;max-height:calc(100vh - 190px);overflow:auto;border-radius:20px;background:rgba(8,11,20,.86);border:1.5px solid rgba(255,255,255,.14);padding:22px 24px;backdrop-filter:blur(10px);transition:border-color .3s, opacity .3s;opacity:0;pointer-events:none}
+  #panel{position:fixed;z-index:5;right:30px;top:92px;width:404px;max-height:calc(100vh - 190px);overflow:auto;border-radius:20px;background:rgba(8,11,20,.86);border:1.5px solid rgba(255,255,255,.14);padding:22px 24px;backdrop-filter:blur(10px);transition:border-color .3s, opacity .3s;opacity:0;pointer-events:none}
   #panel.show{opacity:1;pointer-events:auto}
   #panel .pk{font:700 13px/1 var(--mono);letter-spacing:3px;color:var(--ember2)}
   #panel h2{font:900 32px/1.2 var(--sans);margin-top:8px}
@@ -46,21 +46,40 @@
   html.shot,body.shot{background:transparent!important}
   body.shot .ui,body.shot #brand,body.shot #hint,body.shot #title,body.shot #nav,body.shot #panel,body.shot #tip{display:none!important}
   body.shot #gl{position:static;width:auto;height:auto}
+  /* 2026-12-26（无障碍 / 响应式 Medium）：窄屏布局 + 减弱动效 */
+  @media (max-width: 760px) {
+    #brand small{display:none}
+    #brand{left:16px;top:16px}
+    #title{left:16px;right:16px;top:52px;max-width:none}
+    #title h1{font-size:28px}
+    #title p{font-size:13.5px}
+    #hint{display:none}
+    #nav{left:10px;right:10px;bottom:10px;transform:none;border-radius:16px;overflow-x:auto;flex-wrap:nowrap;justify-content:flex-start;-webkit-overflow-scrolling:touch;padding:8px;gap:8px}
+    #nav button{padding:9px 13px;font-size:13px;flex:0 0 auto}
+    #nav .sep{display:none}
+    #panel{left:10px;right:10px;top:auto;bottom:74px;width:auto;max-height:44vh;border-radius:16px;padding:16px}
+    #panel h2{font-size:24px}
+    #panel .big b{font-size:36px}
+    .tag3{display:none}
+  }
+  @media (prefers-reduced-motion: reduce) {
+    *{transition:none!important;animation:none!important}
+  }
 </style>
 </head>
 <body>
-<canvas id="gl"></canvas>
+<canvas id="gl" role="img" aria-label="ArsNova Agens 3D 互动演示：three.js 实时渲染的三个场景（29 包星系 / 六路汇流 / 分层手机）"></canvas>
 <div id="brand" class="ui"><b></b>ARSNOVA AGENS<small>3D INTERACTIVE DEMO</small></div>
-<div id="hint" class="ui"><b>拖拽</b> 旋转 &nbsp;·&nbsp; <b>滚轮</b> 缩放 &nbsp;·&nbsp; <b>点击</b> 节点或层查看详情<br>快捷键 1 / 2 / 3 切换场景 · 空格 自动巡航</div>
+<div id="hint" class="ui"><b>拖拽</b> 旋转 &nbsp;·&nbsp; <b>滚轮 / 双指</b> 缩放 &nbsp;·&nbsp; <b>点击</b> 节点或层查看详情<br>快捷键 1 / 2 / 3 切换场景 · 空格 自动巡航</div>
 <div id="title" class="ui"><div class="k" id="t-k"></div><h1 id="t-h"></h1><p id="t-p"></p></div>
-<div id="nav" class="ui">
+<div id="nav" class="ui" role="navigation" aria-label="场景切换">
   <button data-mode="core" class="on"><small>01</small>一切皆插件 · 29 包星系</button>
   <button data-mode="eco"><small>02</small>生态全兼容 · 六路汇流</button>
   <button data-mode="layers"><small>03</small>原生运行时 · 分层手机</button>
   <span class="sep"></span>
   <button id="cruise"><small>▶</small>自动巡航</button>
 </div>
-<div id="panel"></div>
+<div id="panel" role="region" aria-live="polite" aria-label="节点详情"></div>
 <div id="tip"></div>
 
 <script>
@@ -108,7 +127,7 @@ const PKGS = [
   { id:'pluginsui', zh:'插件管理界面', tools:[], g:'violet', note:'插件管理界面。' },
   { id:'mcp', zh:'MCP', tools:[], g:'violet', note:'Model Context Protocol，HTTP 与 stdio 双传输。' },
   { id:'author', zh:'插件创作', tools:['plugin_new','plugin_lint','plugin_pack','plugin_sign'], g:'violet', note:'写插件、检查、打包、签名 —— 想要什么功能就定制一个插件。' },
-  { id:'devtools', zh:'开发与诊断', tools:['dev_info','dev_diag','dev_selfcheck','dev_export','dev_webui'], g:'violet', note:'端上自检 19/19、诊断与导出。' },
+  { id:'devtools', zh:'开发与诊断', tools:['dev_info','dev_diag','dev_selfcheck','dev_export','dev_webui'], g:'violet', note:'端上自检（29 项）、诊断与导出。' },
   { id:'chat', zh:'聊天外观', tools:[], g:'violet', note:'对话渲染。' },
   { id:'store', zh:'会话存储', tools:[], g:'violet', note:'会话索引原子写入与历史。' },
   { id:'vdisplay', zh:'后台虚拟屏', tools:['vdisplay_open','vdisplay_launch','vdisplay_dump','vdisplay_tap','vdisplay_type','vdisplay_input','vdisplay_gesture','vdisplay_screenshot','vdisplay_caps','vdisplay_list','vdisplay_handoff','vdisplay_close'], g:'hot', note:'主屏照常用，Agent 在隐藏的虚拟屏上操作别的 App；敏感界面立刻停手、安全交还。12 个工具。' }
@@ -133,6 +152,7 @@ const LAYERS = [
 
 // ------------------------------------------------------------------ three setup
 const canvas = document.getElementById('gl');
+const REDUCED = !!(window.matchMedia && window.matchMedia('(prefers-reduced-motion: reduce)').matches);   // 减弱动效：停掉时间驱动的动画与自动巡航
 const renderer = new THREE.WebGLRenderer({ canvas, antialias:true, alpha:true, preserveDrawingBuffer:true });
 renderer.setClearColor(0x000000, 0);
 let VW = SHOT ? SHOT_W : window.innerWidth, VH = SHOT ? SHOT_H : window.innerHeight;
@@ -459,8 +479,23 @@ function itemOf(hit){
 
 // ---------- interaction events ----------
 let px = 0, py = 0, downX = 0, downY = 0, moved = 0;
-canvas.addEventListener('pointerdown', (e) => { state.drag = true; state.cruise = false; syncCruiseBtn(); moved = 0; downX = px = e.clientX; downY = py = e.clientY; canvas.classList.add('drag'); });
+// 2026-12-26：触屏支持 —— 单指旋转；双指捏合缩放 + 双指拖动平移（以前只有 wheel，手机无法缩放）
+const pointers = new Map();
+let pinchD = 0, pinchMx = 0, pinchMy = 0;
+canvas.addEventListener('pointerdown', (e) => {
+  pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+  if (pointers.size === 2) {
+    const ps = Array.from(pointers.values());
+    pinchD = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+    pinchMx = (ps[0].x + ps[1].x) / 2; pinchMy = (ps[0].y + ps[1].y) / 2;
+    moved = 99;
+    return;
+  }
+  state.drag = true; state.cruise = false; syncCruiseBtn(); moved = 0; downX = px = e.clientX; downY = py = e.clientY; canvas.classList.add('drag');
+});
 window.addEventListener('pointerup', (e) => {
+  pointers.delete(e.pointerId);
+  if (pointers.size < 2) pinchD = 0;
   if (state.drag) {
     canvas.classList.remove('drag'); state.drag = false;
     if (moved < 6) { // click
@@ -472,6 +507,22 @@ window.addEventListener('pointerup', (e) => {
 });
 window.addEventListener('pointermove', (e) => {
   if (state.shot) return;
+  if (pointers.has(e.pointerId)) {
+    pointers.set(e.pointerId, { x: e.clientX, y: e.clientY });
+    if (pointers.size >= 2) {
+      const ps = Array.from(pointers.values());
+      const d = Math.hypot(ps[0].x - ps[1].x, ps[0].y - ps[1].y);
+      const mx = (ps[0].x + ps[1].x) / 2, my = (ps[0].y + ps[1].y) / 2;
+      if (pinchD > 0) {
+        state.dist = Math.max(5.2, Math.min(18, state.dist * (pinchD / Math.max(1, d))));
+        state.ry += (mx - pinchMx) * 0.004;
+        state.rx = Math.max(-1.1, Math.min(1.1, state.rx + (my - pinchMy) * 0.003));
+        applyCamera();
+      }
+      pinchD = d; pinchMx = mx; pinchMy = my; moved = 99;
+      return;
+    }
+  }
   if (state.drag) {
     const dx = e.clientX - px, dy = e.clientY - py; px = e.clientX; py = e.clientY; moved += Math.abs(dx) + Math.abs(dy);
     state.ry += dx * 0.0052; state.rx = Math.max(-1.1, Math.min(1.1, state.rx + dy * 0.0042)); applyCamera();
@@ -494,7 +545,7 @@ navBtns.forEach((b) => b.addEventListener('click', () => switchMode(b.dataset.mo
 function switchMode(m){ if (state.shot) return; setMode(m, false); navBtns.forEach((b) => b.classList.toggle('on', b.dataset.mode === m)); }
 const cruiseBtn = document.getElementById('cruise');
 function syncCruiseBtn(){ cruiseBtn.classList.toggle('on', state.cruise); }
-cruiseBtn.addEventListener('click', () => { state.cruise = !state.cruise; state.cruiseT = 0; syncCruiseBtn(); });
+cruiseBtn.addEventListener('click', () => { if (REDUCED) { state.cruise = false; syncCruiseBtn(); return; } state.cruise = !state.cruise; state.cruiseT = 0; syncCruiseBtn(); });
 window.addEventListener('keydown', (e) => {
   if (state.shot) return;
   if (e.key === '1') switchMode('core'); else if (e.key === '2') switchMode('eco'); else if (e.key === '3') switchMode('layers');
@@ -506,8 +557,8 @@ window.addEventListener('resize', () => { if (state.shot) return; VW = window.in
 const clock = new THREE.Clock();
 function frame(){
   const dt = Math.min(0.05, clock.getDelta());
-  if (!state.shot) state.t += dt;
-  if (!state.shot && state.cruise) {
+  if (!state.shot) state.t += REDUCED ? 0 : dt;
+  if (!state.shot && state.cruise && !REDUCED) {
     state.cruiseT += dt; state.ry += dt * 0.25;
     if (state.cruiseT > 9) { state.cruiseT = 0; const order = ['core','eco','layers']; switchMode(order[(order.indexOf(state.mode)+1)%3]); }
     applyCamera();

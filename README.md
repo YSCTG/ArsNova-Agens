@@ -68,11 +68,11 @@ Full history: [CHANGELOG.md](CHANGELOG.md).
 | Reach any file | Legacy storage access; the workspace is the phone, not a sandbox folder |
 | Shell | Bundled Termux aarch64 binaries: `git`, `gh`, `curl`, `jq`, `node`, `less` |
 | Python | Bundled CPython 3.14 with the standard library, no network needed |
-| Web | Five browser tools driving a real WebView: open, read text, run JS, click, type |
-| Office | Native `docx`/`xlsx`/`pptx`/`pdf` with a design layer: five style presets, cover pages, tables, page numbers, and **embedded images in slides**. `office_preview` renders a PDF page or a deck back to an image so the model can look at its own layout |
+| Web | Six browser tools driving a real WebView: open, read text, run JS, click, type, enter |
+| Office | Native `docx`/`xlsx`/`pptx`/`pdf` with a design layer: nine style presets (report, editorial, swiss, magazine, minimal, warm, tech, ink, bold), cover pages, tables, page numbers, and **embedded images in slides**. `office_preview` renders a PDF page or a deck back to an image so the model can look at its own layout |
 | Media | `wav`, `m4a` (AAC), `mp4` (H.264) through the platform's hardware codecs — no ffmpeg |
 | Parallel work | `subagent`, `loop`, and a team with a shared, revision-locked task board |
-| Skills | 29 built-in procedures, loaded on demand |
+| Skills | 33 built-in skills (12 active in the default catalog), loaded on demand |
 | Plugins | `.anp` packages that add tools without a rebuild |
 | MCP | Model Context Protocol servers over **HTTP and stdio** (local process, newline JSON-RPC) |
 | Background jobs | `job_start` / `job_output` / `job_list` / `job_kill` — long commands run off the turn |
@@ -86,35 +86,36 @@ new sessions only, so a running task never loses a tool mid-flight.
 
 ### Why not just bundle a Linux runtime
 
-The obvious shortcut is to ship Ubuntu in a compatibility layer, run Node, and execute the
-desktop agent unchanged. That buys full ecosystem compatibility — and costs about a
-gigabyte, a syscall translation layer, and three build toolchains.
+The obvious shortcut is to ship a Linux userland in a compatibility layer, run Node, and
+execute the desktop agent unchanged. That buys full ecosystem compatibility — and costs a
+syscall translation layer plus an APK that carries a whole Linux environment.
 
-This project takes the other road: rewrite the loop natively.
+This project takes the other road: rewrite the loop natively in Java/Android.
 
-| | Runtime-in-a-box | ArsNova Agens |
+| | Typical Linux-in-APK route | ArsNova Agens |
 |---|---|---|
-| Install size | APK + ~1 GB runtime | **~190 MB total** |
-| Cold start | must boot a Linux environment | **321–424 ms** (measured) |
-| Idle memory | not published | **74 MB PSS** (measured) |
+| Install size | APK + a bundled Linux userland (e.g. dsh-Go embeds Ubuntu: ~195 MB APK) | **~190 MB APK** (includes the LibreOffice engine and toolchains — comparable size) |
+| Cold start | must boot a Linux environment first | **321–424 ms** (measured) |
+| Idle memory | varies by runtime | **74 MB PSS** (measured) |
 | Tool overhead | every call crosses the compatibility layer | direct `fork/exec` of a native binary |
-| Build | Flutter + Node + JDK + SDK/NDK on Linux | `aapt2 + javac + d8 + apksigner` |
-| License | AGPL-3.0 | **PolyForm Noncommercial (非商用)** |
-| Ecosystem reach | runs anything you can `apt install` | fixed set of 42 tools |
+| Build | depends on the runtime (see each project) | `aapt2 + javac + d8 + apksigner` |
+| License | varies by project (e.g. dsh-Go / Mika / Operit / Pinky differ) | **PolyForm Noncommercial (非商用)** |
+| Ecosystem reach | runs anything you can `apt install` | fixed set of 113 tools (+ MCP / plugins) |
 
 Both are legitimate. The trade is breadth for weight, and this project chose weight.
 
 ### Measured, not claimed
 
-Run on a HUAWEI ADA-AL10U (Android 12, arm64). Startup, PSS and APK size were measured at
-release 14.1 and have not regressed since; the self check is measured on every release:
+Run on a HUAWEI ADA-AL10U (Android 12, arm64). Cold start and idle PSS are from the 14.1
+measurement point; APK size is from the v101.100 build; the on-device self check runs on
+every release:
 
 | Metric | Value |
 |---|---|
 | Cold start (`am start -W`) | **321 / 330 / 424 ms** |
 | PSS at idle | **74 MB** |
-| APK size | **~190 MB** (bundled toolchain + office rendering engine) |
-| On-device self check | **all checks pass in about 250 ms** |
+| APK size | **~190 MB** (v101.100: 189.7 MiB — bundled toolchain + LibreOffice engine) |
+| On-device self check | **29 check items, all pass in about 250 ms** |
 | Context compaction | `1,200,463 → 61,223 characters` |
 
 `dev_selfcheck` is a tool, not a script you run on a PC. It generates a docx / xlsx / pptx /
@@ -142,15 +143,18 @@ auto-capped — pick a cheaper model or set your provider's own quota if you wan
 **Interrupted turns resume themselves.** If the process dies mid-task, the next launch
 notices the dangling tool call, patches a placeholder result, and continues without a tap.
 
-**The context compacts itself.** Past 65% of the model's window, long tool outputs are
-truncated first, then the oldest turns are dropped, keeping the system prompt, the first
-user message and the most recent exchanges.
+**The context compacts itself.** Past 65% of the effective budget (the `loop` package's
+`compact_budget`, default 200k tokens, never above the model window), long tool outputs are
+truncated first, then the oldest turns are dropped — keeping the system prompt, the first
+user message and the most recent exchanges. The first user message is still kept after
+repeated compactions.
 
 ### Install
 
 Grab the APK from [**Releases**](https://github.com/YSCTG/ArsNova-Agens/releases/latest), install
-it, paste a DeepSeek API key. The setup screen walks through five permissions and shows what
-each one unlocks.
+it, paste a DeepSeek API key. The setup screen walks through the permission checklist (accessibility service,
+all-files access, battery-optimisation exemption, notifications, screen capture,
+install-unknown-apps and more) and shows what each one unlocks.
 
 > Android 8.0+ (API 26), arm64-v8a. No root, no PC, no companion app.
 
@@ -167,8 +171,7 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 ```
 
 ```powershell
-. .\tools\env.ps1      # points at your JDK and Android SDK build-tools
-.\build-apk.ps1        # produces ArsNovaAgens.apk
+pwsh -NoProfile -File .\build-apk.ps1   # PowerShell 7 required; finds the toolchain via -Toolchain / DSHS_TOOLCHAIN / toolchain/ / JAVA_HOME+ANDROID_HOME
 ```
 
 Three external pieces, two of them in the repo:
@@ -209,7 +212,7 @@ android/src/com/arsnova/agens/
   Mcp.java             Model Context Protocol client
   Policy.java          capability tiers, decisions, hash-chained audit log
   History.java         orphan-tool repair, context compaction
-  SelfCheck.java       12 on-device assertions
+  SelfCheck.java       on-device self check (29 check items)
   Session.java         append-only jsonl transcripts plus index
 ```
 
@@ -259,7 +262,7 @@ The gates sit on the boundary instead:
 
 | Boundary | Example | Behaviour |
 |---|---|---|
-| Outside the workspace | reading `/sdcard/DCIM`, writing system paths | refused, silently |
+| Outside the workspace | reading `/sdcard/DCIM`, writing system paths | allowed as the app user (all-files access); the gates below are about actions, not folders |
 | Irreversible actions | `rm -rf`, format, uninstall, system settings | confirm once per command family per task — and not at all when your own message already asked for it |
 | Executing someone else's code | installing a plugin, running a hook | consented when the plugin is enabled |
 | Leaving the machine | uploading data | confirm |
@@ -310,11 +313,13 @@ docs and self-test live in [`extras/pc-bridge/`](extras/pc-bridge/README.md).
 
 ### Update integrity
 
-Every build writes a SHA-256 of the APK into `update.json` and emits `SHA256SUMS`.
-The updater checks it after downloading **and** when reusing a cached file. A mismatch
-deletes the package and refuses to install. No hash in the manifest means no install unless
-you opt in to unverified updates in settings — Android's installer only blocks a *different
-signature*, so a re-signed package would otherwise pass.
+Builds only print the APK's SHA-256 and write `build/apk/SHA256SUMS`. The published
+`update.json` / `SHA256SUMS` are updated solely by `tools/release.ps1`, after upload and a
+check against the release's online digest. The updater checks the SHA-256 after downloading
+**and** when reusing a cached file (the GitHub API's asset digest is used as a fallback); a
+mismatch deletes the package and refuses to install. A manifest without a hash is not
+installed — Android's installer only blocks a *different signature*, so a re-signed package
+would otherwise pass. The download dialog's cancel button stops the download and nothing is installed.
 
 ### License
 
@@ -365,13 +370,13 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 | 访问任意文件 | 传统存储权限；工作区就是整台手机，不是一个沙盒目录 |
 | Shell | 内置 Termux aarch64 二进制：`git`、`gh`、`curl`、`jq`、`node`、`less` |
 | Python | 内置 CPython 3.14 标准库，不联网也能跑 |
-| 浏览器 | 五个工具驱动真实 WebView：打开、读正文、执行 JS、点击、输入 |
-| Office | `docx`、`xlsx`、`pptx`、`pdf`，手写 OOXML + `PdfDocument` 本地生成 |
+| 浏览器 | 六个工具驱动真实 WebView：打开、读正文、执行 JS、点击、输入、回车 |
+| Office | `docx`、`xlsx`、`pptx`、`pdf`，手写 OOXML + `PdfDocument` 本地生成；9 套设计预设（report / editorial / swiss / magazine / minimal / warm / tech / ink / bold）|
 | 媒体 | `wav`、`m4a`(AAC)、`mp4`(H.264)，走平台硬件编码器，不用 ffmpeg |
 | 并行 | `subagent`、`loop`，以及共享任务板的团队 |
-| 技能 | 内置 29 个流程，按需加载 |
+| 技能 | 内置 33 个技能（默认常驻目录 12 个），按需加载 |
 | 插件 | `.anp` 包，加工具不用重新编译 |
-| MCP | HTTP 传输的 Model Context Protocol 客户端 |
+| MCP | Model Context Protocol 客户端：HTTP 与 stdio 双传输 |
 | 定时 | 前台服务里的周期任务 |
 | 工作区 | 手机上任意目录，各自独立的对话历史 |
 | 后台虚拟屏 | `vdisplay_*`（12 个工具，需开启内置 Android shell 或 root）：主屏照常用，Agent 在隐藏的虚拟屏上启动并操作别的 App；敏感界面拒绝操作并自动交还主屏 |
@@ -380,33 +385,35 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 
 ### 为什么不干脆塞一个 Linux 运行时
 
-最省事的路是塞一个兼容层里的 Ubuntu，跑 Node，把桌面版原样搬上去。这样能继承整个生态，
-代价是约 1 GB、一层系统调用翻译、三条构建链。
+最省事的路是塞一个兼容层里的 Linux 用户态，跑 Node，把桌面版原样搬上去。这样能继承整个生态，
+代价是一层系统调用翻译，以及一个背着整套 Linux 环境的 APK。
 
-这个项目走了另一条：把循环原生重写。
+这个项目走了另一条：用 Java/Android 把循环原生重写。
 
-| | 塞运行时 | ArsNova Agens |
+| | 常见的「APK 里塞 Linux」路线 | ArsNova Agens |
 |---|---|---|
-| 安装体积 | APK + 约 1 GB | **约 190 MB** |
+| 安装体积 | APK + 内置 Linux 用户态（例：dsh-Go 内嵌 Ubuntu，APK 约 195 MB） | **约 190 MB APK**（含 LibreOffice 引擎与工具链 —— 体积相当） |
 | 冷启动 | 要先拉起 Linux 环境 | **321–424 ms**（实测） |
-| 空闲内存 | 未公开 | **74 MB PSS**（实测） |
+| 空闲内存 | 因运行时而异 | **74 MB PSS**（实测） |
 | 工具开销 | 每次调用穿过兼容层 | 直接 `fork/exec` 原生二进制 |
-| 构建 | Flutter + Node + JDK + SDK/NDK | `aapt2 + javac + d8 + apksigner` |
-| 许可 | AGPL-3.0 | **PolyForm Noncommercial（非商用）** |
+| 构建 | 取决于各项目的运行时 | `aapt2 + javac + d8 + apksigner` |
+| 许可 | 各家不同（dsh-Go / Mika / Operit / Pinky 各不相同） | **PolyForm Noncommercial（非商用）** |
+
+逐竞品的对比与数据来源见 `docs/价值与竞品分析-2026-12-18.md`。
 | 生态广度 | `apt install` 能装的都能用 | 固定 113 个工具（+ MCP 扩展）|
 
 两条路都成立。这笔交易是"用广度换重量"，这个项目选了重量。
 
 ### 数字，不是说法
 
-在 HUAWEI ADA-AL10U（Android 12，arm64）上测得，版本 14.1：
+在 HUAWEI ADA-AL10U（Android 12，arm64）上测得（冷启动 / PSS 为 14.1 测点；APK 体积为 v101.100 构建）：
 
 | 指标 | 数值 |
 |---|---|
 | 冷启动（`am start -W`） | **321 / 330 / 424 ms** |
 | 空闲 PSS | **74 MB** |
-| APK | **约 190 MB**（内置工具链 + 文档渲染引擎） |
-| 端上自检 | **全部通过，约 250 ms** |
+| APK | **约 190 MB**（v101.100：189.7 MiB；内置工具链 + LibreOffice 引擎） |
+| 端上自检 | **29 项检查全部通过，约 250 ms** |
 | 上下文压缩 | `1,200,463 → 61,223 字符` |
 
 `dev_selfcheck` 是个工具，不是电脑上跑的脚本。它会真的生成 docx / xlsx / pptx / pdf /
@@ -428,13 +435,13 @@ WAV 头按小端读出 44100、m4a 和 mp4 第 4 字节是 `ftyp`。另外还跑
 **被打断的回合会自己接上。** 进程中途死掉，下次启动会发现悬空的工具调用，补一条占位结果，
 然后继续，不用你点任何东西。
 
-**上下文会自己压缩。** 超过模型窗口 65% 时，先截断超长工具输出，再丢最老的回合，
-保留 system、第一条用户消息和最近的若干条。
+**上下文会自己压缩。** 超过有效预算的 65%（`loop` 包的 `compact_budget`，默认 200k token，不超过模型窗口）时，
+先截断超长工具输出，再丢最老的回合，保留 system、第一条用户消息和最近的若干条；多次压缩后第一条用户消息仍在。
 
 ### 安装
 
 从 [**Releases**](https://github.com/YSCTG/ArsNova-Agens/releases/latest) 下载 APK，装上，
-填一个 DeepSeek API key。设置页会带你过五个权限，并说明每个开了能干什么。
+填一个 DeepSeek API key。设置页的环境与权限清单会逐项列出（无障碍服务、所有文件访问、电池优化白名单、通知、截屏授权、安装未知应用…），并说明每个开了能干什么。
 
 > Android 8.0+（API 26），arm64-v8a。不需要 root，不需要电脑，没有配套软件。
 
@@ -450,8 +457,7 @@ aapt2 compile -> aapt2 link -> javac -> d8 -> zipalign -> apksigner
 ```
 
 ```powershell
-. .\tools\env.ps1      # 指向你的 JDK 和 Android SDK build-tools
-.\build-apk.ps1        # 产出 ArsNovaAgens.apk
+pwsh -NoProfile -File .\build-apk.ps1   # 需要 PowerShell 7；工具链按 -Toolchain / DSHS_TOOLCHAIN / toolchain/ / JAVA_HOME+ANDROID_HOME 自动找
 ```
 
 三个外部件，其中两个在仓库里：
@@ -509,7 +515,7 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 
 | 边界 | 例子 | 行为 |
 |---|---|---|
-| 工作区之外 | 读 `/sdcard/DCIM`、写系统目录 | 直接拒绝（静默） |
+| 工作区之外 | 读 `/sdcard/DCIM`、写系统目录 | 以 app 身份可访问（全文件访问权限）；闸门管的是动作而不是目录 |
 | 不可回滚 | `rm -rf`、格式化、卸载、改系统设置 | 每个任务里同一类命令确认一次；你自己在要求里说了"删"，就一次都不问 |
 | 执行别人的代码 | 装插件、跑钩子 | 开启插件时同意 |
 | 离开本机 | 上传数据 | 确认 |
@@ -524,7 +530,7 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 - **常规模式**（默认）—— 只有危险操作才问：装/跑别人的代码、外发数据、装卸载应用、改系统设置。
 - **自动模式** —— 只有极危才问（装/跑别人的代码、卸载、改系统设置）。选它之前先把风险列给你看。
 
-**任何模式都关不掉的**：工作区路径包含检查、压缩包路径检查、未登记工具拒绝、插件执行同意。
+**任何模式都关不掉的**：压缩包路径检查（Zip Slip）、未登记工具拒绝、插件执行同意、策略闸门与审计链。
 那些是代码，不是提示 —— 模式改变的是"问你什么"，不是"执行什么"。
 
 
@@ -550,10 +556,10 @@ CJS 依赖由 esbuild 打包并注入 `createRequire`，TS 走 node 的 strip-ty
 
 ### 更新包校验
 
-每次构建都把 APK 的 SHA-256 写进 `update.json`，并生成 `SHA256SUMS`。
-更新器在下载完成后、以及复用缓存时都会核对；不一致就删包并拒绝安装。
-清单里没有哈希时默认不装（设置里可以打开"允许无校验更新"）——
-Android 安装器只拦签名不同的包，同签名的替换它拦不住。
+构建只打印 APK 的 SHA-256 并写 `build/apk/SHA256SUMS`；仓库里的 `update.json` / `SHA256SUMS`
+只由 `tools/release.ps1` 在上传并核对线上摘要后回写。更新器在下载完成后、以及复用缓存时都会核对
+（清单缺哈希时回退用 GitHub API 的 asset digest）；不一致就删包并拒绝安装。清单里没有哈希时默认不装——
+Android 安装器只拦签名不同的包，同签名的替换它拦不住。下载对话框的「取消」会真正停掉下载且不安装。
 
 ### 许可
 

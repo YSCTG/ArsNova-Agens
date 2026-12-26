@@ -1,6 +1,6 @@
 # 包与工具总览
 
-> 这张表从源码生成（`Pkg*.java` 里的 `Kernel.Pkg` 与 `PkgTool` 声明），不是手写的。
+> 本表按 `Pkg*.java` 里的 `Kernel.Pkg` 与 `PkgTool` 声明整理（dex 列为 APK 内 `assets/pkgdex/<id>.dex`；2026-12-26 校正了 `clip_*` / `video_audio` 能力列与 dex 列，以源码为准）。
 
 共 **29 个包**、**113 个工具**、**28 个能力**（2026-12-18：`relay` 已移出默认发行版；新增 `vdisplay` 后台虚拟屏：12 工具 / 4 能力；2026-12-20：`adb` 工具的 `action=shell` 改走新能力 `adb.shell`，恒 CONFIRM；2026-12-26：`adb` 的 `action=shell/import_key` → `adb.shell`、`install` → `pkg.install`、`uninstall` → `pkg.uninstall`（`ToolPolicy.adbCapability`），`app_run`/`apk_install` → `pkg.install`，`plugin_dsh_probe` → `code.exec`，`schedule_add` → 新能力 `schedule.add`；删除 `sys.settings`/`sys.input`）。
 
@@ -9,35 +9,35 @@
 
 | 包 id | 名称 | dex | 工具数 | 设置节 |
 |---|---|---|---:|---:|
-| `about` | 关于 | `PkgAbout.dex` | 0 | 1 |
-| `agent` | 智能体与工作流 | `PkgAgent.dex` | 13 | 0 |
-| `app` | 安卓应用与构建 | `PkgApp.dex` | 9 | 0 |
-| `appearance` | 界面外观 | `PkgAppearance.dex` | 0 | 0 |
-| `author` | 插件创作 | `PkgAuthor.dex` | 4 | 0 |
-| `chat` | 聊天外观 | `PkgChat.dex` | 0 | 0 |
-| `core` | 基础交互 | `PkgCore.dex` | 3 | 0 |
-| `devtools` | 开发与诊断 | `PkgDev.dex` | 5 | 0 |
-| `env` | 环境与权限 | `PkgEnv.dex` | 0 | 1 |
-| `fs` | 文件 | `PkgFs.dex` | 9 | 0 |
-| `goal` | 目标 | `PkgGoal.dex` | 3 | 0 |
-| `guard` | 权限模式 | `PkgGuard.dex` | 0 | 1 |
-| `import` | 生态全兼容 | `PkgImport.dex` | 5 | 0 |
-| `lab` | 实验性插件 | `PkgLab.dex` | 2 | 1 |
-| `llm` | 模型接入 | `PkgLlm.dex` | 0 | 1 |
-| `loop` | 循环策略 | `PkgLoop.dex` | 0 | 0 |
-| `mcp` | MCP | `PkgMcp.dex` | 0 | 1 |
-| `media` | 图像与视频 | `PkgMedia.dex` | 6 | 0 |
-| `modesel` | 模式与软件源 | `PkgMode.dex` | 0 | 2 |
-| `office` | 文档与表格 | `PkgOffice.dex` | 6 | 0 |
-| `pluginsui` | 插件管理界面 | `PkgPlugins.dex` | 0 | 1 |
-| `schedule` | 定时任务 | `PkgSchedule.dex` | 3 | 0 |
-| `shell` | 命令行与运行时 | `PkgShell.dex` | 10 | 0 |
-| `skills` | 技能 | `PkgSkills.dex` | 0 | 0 |
-| `store` | 会话存储 | `PkgStore.dex` | 0 | 0 |
-| `team` | 智能体团队 | `PkgTeam.dex` | 10 | 0 |
-| `ui` | 无障碍界面控制 | `PkgUi.dex` | 5 | 0 |
-| `vdisplay` | 后台虚拟屏 | `PkgVScreen.dex` | 12 | 1 |
-| `web` | 网络与浏览器 | `PkgWeb.dex` | 8 | 0 |
+| `about` | 关于 | `about.dex` | 0 | 1 |
+| `agent` | 智能体与工作流 | `agent.dex` | 13 | 0 |
+| `app` | 安卓应用与构建 | `app.dex` | 9 | 0 |
+| `appearance` | 界面外观 | `appearance.dex` | 0 | 0 |
+| `author` | 插件创作 | `author.dex` | 4 | 0 |
+| `chat` | 聊天外观 | `chat.dex` | 0 | 0 |
+| `core` | 基础交互 | `core.dex` | 3 | 0 |
+| `devtools` | 开发与诊断 | `dev.dex` | 5 | 0 |
+| `env` | 环境与权限 | `env.dex` | 0 | 1 |
+| `fs` | 文件 | `fs.dex` | 9 | 0 |
+| `goal` | 目标 | `goal.dex` | 3 | 0 |
+| `guard` | 权限模式 | `guard.dex` | 0 | 1 |
+| `import` | 生态全兼容 | `import.dex` | 5 | 0 |
+| `lab` | 实验性插件 | `lab.dex` | 2 | 1 |
+| `llm` | 模型接入 | `llm.dex` | 0 | 1 |
+| `loop` | 循环策略 | `loop.dex` | 0 | 0 |
+| `mcp` | MCP | `mcp.dex` | 0 | 1 |
+| `media` | 图像与视频 | `media.dex` | 6 | 0 |
+| `modesel` | 模式与软件源 | `modesel.dex` | 0 | 2 |
+| `office` | 文档与表格 | `office.dex` | 6 | 0 |
+| `pluginsui` | 插件管理界面 | `plugins.dex` | 0 | 1 |
+| `schedule` | 定时任务 | `schedule.dex` | 3 | 0 |
+| `shell` | 命令行与运行时 | `shell.dex` | 10 | 0 |
+| `skills` | 技能 | `skills.dex` | 0 | 0 |
+| `store` | 会话存储 | `store.dex` | 0 | 0 |
+| `team` | 智能体团队 | `team.dex` | 10 | 0 |
+| `ui` | 无障碍界面控制 | `ui.dex` | 5 | 0 |
+| `vdisplay` | 后台虚拟屏 | `vdisplay.dex` | 12 | 1 |
+| `web` | 网络与浏览器 | `web.dex` | 8 | 0 |
 
 ## 工具
 
@@ -79,8 +79,8 @@
 | `dev_info` | `fs.read` | PkgDev |
 | `dev_selfcheck` | `fs.read` | PkgDev |
 | `dev_webui` | `net.listen` | PkgDev |
-| `clip_read` | `fs.read` | PkgFs |
-| `clip_write` | `fs.write` | PkgFs |
+| `clip_read` | `clip.read` | PkgFs |
+| `clip_write` | `clip.write` | PkgFs |
 | `fs_edit` | `fs.write` | PkgFs |
 | `fs_glob` | `fs.read` | PkgFs |
 | `fs_grep` | `fs.read` | PkgFs |
@@ -101,7 +101,7 @@
 | `image_read` | `fs.read` | PkgMedia |
 | `render` | `agent.render` | PkgMedia |
 | `screenshot` | `screen.capture` | PkgMedia |
-| `video_audio` | `fs.read` | PkgMedia |
+| `video_audio` | `fs.write` | PkgMedia |
 | `video_frame` | `fs.read` | PkgMedia |
 | `video_scan` | `fs.read` | PkgMedia |
 | `vdisplay_caps` | `vdisplay.read` | PkgVScreen |

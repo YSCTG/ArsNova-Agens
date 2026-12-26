@@ -71,9 +71,11 @@ public final class UpdateFlow {
         final DossierDialog dlg = DossierDialog.build(a, "更新 " + info.tag, "UPDATING",
                 box, "取消", null);
         dlg.cancelable(false);      // 下载中不许点遮罩误关
+        Updater.cancelRequested = false;
         dlg.onNegative(new Runnable() {
             @Override public void run() {
                 Updater.cancelRequested = true;
+                dismiss(dlg);
                 toast(a, "已取消下载");
             }
         });
@@ -104,6 +106,15 @@ public final class UpdateFlow {
                     });
 
                     // 装之前核对 versionCode：比当前旧的包一律不装（缓存旧包是真实踩过的坑）
+                    // 2026-12-26（F42）：取消后绝不继续安装（即使下载刚好完成）
+                    if (Updater.cancelRequested) {
+                        //noinspection ResultOfMethodCallIgnored
+                        apk.delete();
+                        ui.post(new Runnable() {
+                            @Override public void run() { dismiss(dlg); }
+                        });
+                        return;
+                    }
                     try {
                         int got = Updater.apkVersionCode(a, apk);
                         int cur = a.getPackageManager().getPackageInfo(a.getPackageName(), 0).versionCode;
@@ -133,7 +144,8 @@ public final class UpdateFlow {
                         @Override public void run() {
                             Log.i(TAG, "更新 下载失败: " + e);
                             dismiss(dlg);
-                            toast(a, "下载失败：" + e.getMessage());
+                            if (Updater.cancelRequested) toast(a, "已取消下载");
+                            else toast(a, "下载失败：" + e.getMessage());
                         }
                     });
                 }

@@ -72,6 +72,14 @@
 - **自审加固（安全 Medium 的边角）**：调试入口加 `savedInstanceState == null` 防进程重建重放；helper `inspect` 对 `am stack` 解析为空 / 无 `Window #` 也 fail-closed，`blocked()` 不再对已失效会话说「会话保留」；Migrate 值清洗（`MigratePolicy.sanitizeValue`）、插件 id 取 manifest/市场清单、市场插件同样停用、`prefs.json` 坏了也跑完清理、符号链接环防护、**不导入 `key.txt`**、`Plugin.isOn/setOn` 统一 bare id（界面可重新启用）；危险代码确认改用「危险代码（不可回滚）」标题（不进 `dangerOk` 缓存、不按用户原话免问），模式覆盖 from-import / 别名 / `__import__` / `require('fs').rm` / 解构 rm，`dangerousNpm` 改为只读白名单（init/create/inst/t 等缩写一律确认），`sh` 内联 `node -e` / `python -c` 也算危险命令，node 同时给 file+code 时都扫、读不到 fail-closed、args 拒绝 `-` 选项；`交接.md` 的 pdftest 命令补令牌。
 - 测试：`PolicyVsTest` 126 → 170 条；`Tests.run`（dev_selfcheck「单元测试」项）新增危险代码与迁移白名单 / 值清洗断言。
 
+### Fixed（2026-12-26 总检查报告 · 其余 Medium）
+
+- **并发 / 健壮性**：隐藏 WebView 在 `onStop` 释放后按需重建（`Browser.ensureView` + `onResume` 重新 `init`，`open/js` 统一用选中的 WebView）；`autoCompact` 的状态消息改为插在 system 之后（不再覆盖第一条用户消息），`History.compact` 的 firstUser 改显式标记，`SelfCheck` 加「首条用户消息保留」断言；`workflow_script` 每次调用独立 `cache/wf-<uuid>` 目录并在 finally 删除，`Python.run` 用唯一临时脚本；`LokEngine` 初始化加锁 + 三态（无 Activity 不再永久毒化，`HOST` 在 `onDestroy` 清空）；`job_kill` 真正销毁进程（状态「已终止」）；`PkgImport.read` 超时 `destroyForcibly` + 抛异常；`Run.runProcess` 超过 60000 字符后继续 drain 管道（不误判超时）；`PluginHooks.runText` 合并 stderr；`agentFor` 把 `new Agent`（同步 MCP 发现）移出 `agentPool` 锁。
+- **更新器**：`latestFromApi` 解析 GitHub asset `digest` 填 `sha256`；下载循环检查 `cancelRequested`（取消即停、删半截文件、不进安装器）；`MANIFESTS` 去掉已死的两个代理换 `gh-proxy.org`；删掉指向不存在的「允许无校验更新」设置的提示。
+- **构建 / 发布链**：`build-apk.ps1` 支持 `-Toolchain` / `DSHS_TOOLCHAIN` / `JAVA_HOME+ANDROID_HOME`、PowerShell 7 检查、缺 `tools.zip` / LibreOffice 引擎默认失败（`-AllowMissing` 放行）、`apksigner verify` 退出码与证书摘要读不出即 throw；`tools/release.ps1` 缺 apksigner/aapt2 时发版直接失败（`-AllowMissingTools` 才跳过）、拒绝缺 `liblo-native-code.so` / `assets/pkgdex` 的包；`tools/env.ps1` 改为可移植探测（去硬编码路径）；新增 `.github/workflows/ci.yml` + `tools/test/consistency-check.ps1`（脚本解析、版本位、AbTools URL、abt.zip 哈希）；`run-tests.ps1` 支持 `-AndroidJar`（含组合 classpath，供 CI 用桩 jar）；`e2e.ps1` / `install.ps1` 更新为 `ArsNovaAgens.apk` / `com.arsnova.agens`；`docs/验证报告.md` 标历史；`AGENT-HANDOFF.md` 去掉真机序列号与本机路径。
+- **子智能体 / 市场工具**：`subTools().call` 走 `executeGuarded`（钩子 / 超时 / 取消对子智能体生效），递归防线按能力剔除全部 `agent.spawn` 工具；删除 `Agent.execute` 里永远到不了的 `mkt_*` 无闸门分支，`docs/PLUGIN-MARKET.md` 说明 python 工具不向模型暴露。
+- **文档与对外口径**：`NOTICE.md` 重写（LibreOffice/LOK MPL-2.0、esbuild、cordis/cosmokit、npm、abt.zip 等）；README 中英数字校准（33 技能/默认常驻 12、6 个 browser 工具、9 套 Office 预设、113 工具、29 项自检、权限清单、冷启动/PSS 与 APK 体积分列测量版本、MCP stdio）；对比表与 FAQ / 隐私 FAQ / JSON-LD 改为可证伪表述（去掉「全网唯一」「约 1 GB」「AGPL-3.0」「唯一的网络出口」等）；`UPDATE-HOSTING.md` 补 `sha256` 与校验步骤；`docs/packages.md` 校正能力列与 dex 列；`docs/04` / `06-build` / `08-handoff` 口径同步；`SECURITY.md` 补私密报告不可用时的联系兜底（GraphQL 无对应开关，需仓库网页设置开启）；落地页 3D 页与演示区加响应式、触屏捏合缩放 / 双指平移、`aria-*`、`prefers-reduced-motion`；重出 deck PDF / 缩略图 / 桌面副本（同批文案收窄）。
+
 ## [101.100] — 2026-12-20
 
 ### Fixed（审计剩余 High / Medium）

@@ -1174,9 +1174,27 @@ public final class Agent {
      * 这样脚本是"纯函数式重放"，不需要常驻进程，也不需要 socket。
      */
     private String runWorkflowScript(String code, int maxRounds) {
-        File dir = new File(ctx.getCacheDir(), "wf");
+        // 2026-12-26（代码 Medium）：每次调用独立目录 —— 以前固定 cacheDir/wf，多会话并发跑
+        // workflow_script 会互相覆盖 script/state/out（串脚本、串结果）。finally 里整目录删掉。
+        File dir = new File(ctx.getCacheDir(), "wf-" + java.util.UUID.randomUUID());
         //noinspection ResultOfMethodCallIgnored
         dir.mkdirs();
+        try {
+            return runWorkflowScriptIn(dir, code, maxRounds);
+        } finally {
+            try { deleteTreeQuiet(dir); } catch (Throwable ignored) {}
+        }
+    }
+
+    private static void deleteTreeQuiet(File f) {
+        if (f == null || !f.exists()) return;
+        File[] kids = f.listFiles();
+        if (kids != null) for (File k : kids) deleteTreeQuiet(k);
+        //noinspection ResultOfMethodCallIgnored
+        f.delete();
+    }
+
+    private String runWorkflowScriptIn(File dir, String code, int maxRounds) {
         File script = new File(dir, "script.js");
         File state = new File(dir, "state.json");
         File outFile = new File(dir, "out.json");
@@ -1584,17 +1602,28 @@ public final class Agent {
         try {
             String goal = Goal.get(ctx, session == null ? "" : session.id);
             String note = buildStateNote(goal, touchedFiles);
-            for (int i = messages.length() - 1; i >= 0; i--) {
-                JSONObject m = messages.optJSONObject(i);
-                if (m != null && "system".equals(m.optString("role"))
-                        && m.optString("content", "").startsWith("【会话状态·压缩后重建】")) {
-                    messages.remove(i);
-                }
-            }
             JSONObject s = new JSONObject();
             s.put("role", "system");
             s.put("content", note);
-            if (messages.length() > 1) messages.put(1, s); else messages.put(s);
+            // 2026-12-26（代码 Medium）：以前 messages.put(1, s) 把索引 1 的第一条用户消息原地覆盖掉。
+            // 现在重建数组：system 之后插入状态消息，原有消息（含第一条用户消息）整体后移；旧状态消息先剔掉。
+            JSONArray out = new JSONArray();
+            boolean placed = false;
+            for (int i = 0; i < messages.length(); i++) {
+                JSONObject m = messages.optJSONObject(i);
+                if (m == null) continue;
+                boolean oldState = "system".equals(m.optString("role"))
+                        && m.optString("content", "").startsWith("【会话状态·压缩后重建】");
+                if (oldState) continue;
+                out.put(m);
+                if (!placed && i == 0 && "system".equals(m.optString("role"))) {
+                    out.put(s);
+                    placed = true;
+                }
+            }
+            if (!placed) out.put(s);   // 历史里没有系统提示的极端情况：放最前面
+            while (messages.length() > 0) messages.remove(messages.length() - 1);
+            for (int i = 0; i < out.length(); i++) messages.put(out.opt(i));
             return true;
         } catch (Throwable e) {
             android.util.Log.i("ARN", "状态重建失败: " + e);
@@ -1750,10 +1779,10 @@ public final class Agent {
                 }
                 return pr;
             }
-            // 插件市场的工具：mkt_<插件id>_<工具名>
-            if (name != null && name.startsWith(Market.PREFIX)) {
-                return Market.run(ctx, name, a, 60);
-            }
+            // 插件市场的 python 工具（mkt_<插件id>_<工具名>）：没有注册进 Kernel / ToolCatalog，
+            // Kernel.allowed 对未登记名字 fail-closed → 这个分支以前永远到不了（F51/F67）。
+            // 2026-12-26：删掉这条无闸门的死分支；市场插件的提示词 / 技能 / 钩子仍然可用，
+            // python 工具不向模型暴露（见 docs/PLUGIN-MARKET.md）。
             return "错误：没有这个工具：" + name;
         } catch (Exception e) {
             return "错误：" + (e.getMessage() == null ? e.toString() : e.getMessage());
@@ -1873,7 +1902,12 @@ public final class Agent {
         return new java.util.ArrayList<>(out);
     }
 
-    /** 子智能体的工具清单：剔掉 subagent / loop，避免自我复制。 */
+    /**
+     * 子智能体的工具清单：剔掉所有「会再起智能体」的工具（递归防线按能力，而不是按名字：
+     * subagent / loop / workflow / workflow_script / best_of / jury / team_* / goal_* 都是 agent.spawn）。
+     * 2026-12-26（安全/代码 Medium F76）：call 走 executeGuarded —— 插件 tool.before 否决、
+     * 660s 超时、取消、tool.after 对子智能体同样生效（以前直接 execute，全部绕过）。
+     */
     private SubAgent.Tools subTools() {
         return new SubAgent.Tools() {
             @Override public JSONArray defs() {
@@ -1883,13 +1917,15 @@ public final class Agent {
                         JSONObject t = tools.getJSONObject(i);
                         String n = t.getJSONObject("function").optString("name");
                         if ("subagent".equals(n) || "loop".equals(n)) continue;
+                        Kernel.PkgTool pt = Kernel.tool(n);
+                        if (pt != null && "agent.spawn".equals(pt.capability())) continue;
                         filtered.put(t);
                     } catch (Exception ignored) {}
                 }
                 return filtered;
             }
             @Override public String call(String name, String argsJson) {
-                return execute(name, argsJson);
+                return executeGuarded(name, argsJson);
             }
         };
     }

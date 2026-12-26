@@ -41,10 +41,16 @@ param(
 
     # 要上传的 APK，默认仓库根的 ArsNovaAgens.apk
     [Parameter(ParameterSetName = 'Create')]
-    [string]$Apk = ''
+    [string]$Apk = '',
+
+    # 显式跳过发版前的签名 / 版本位核对（工具链缺失时；默认直接失败，不再静默跳过）
+    [switch]$AllowMissingTools
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    throw "tools/release.ps1 needs PowerShell 7+ (UTF-8 source). Run: pwsh -NoProfile -File tools/release.ps1 ..."
+}
 # gh api 的输出是 UTF-8 JSON，带中文的 release 说明在 GBK 控制台下 ConvertFrom-Json 会解析失败
 try { [Console]::OutputEncoding = [System.Text.Encoding]::UTF8 } catch { }
 $Root = Split-Path -Parent (Split-Path -Parent $MyInvocation.MyCommand.Path)
@@ -227,7 +233,12 @@ if ($ApkSigner -and (Test-Path $ApkSigner)) {
         if ($cert -ne $ExpectedCert) { Die "APK 不是用发布密钥签的（$cert ≠ $ExpectedCert）" }
         Ok "签名证书 = 发布密钥（$($cert.Substring(0, 12))…）"
     } else { Die '读不出版本签名证书（apksigner --print-certs 无输出）' }
-} else { Info '找不到 apksigner，跳过签名校验' }
+} else {
+    if ($PSCmdlet.ParameterSetName -eq 'Create') {
+        if (-not $AllowMissingTools) { Die '找不到 apksigner：发版前必须核对签名证书（要跳过请显式加 -AllowMissingTools）' }
+        Info '找不到 apksigner：-AllowMissingTools，跳过签名校验'
+    } else { Info '找不到 apksigner，跳过签名校验（仅 -Verify）' }
+}
 
 if ($Aapt2 -and (Test-Path $Aapt2)) {
     $badge = (& $Aapt2 dump badging $Apk 2>&1 | Select-Object -First 1)
@@ -239,7 +250,30 @@ if ($Aapt2 -and (Test-Path $Aapt2)) {
         Die "APK 里的版本位（$apkVn / $apkVe）与 AndroidManifest（$version / $manVe）不一致 —— 这是旧包，重新跑 build-apk.ps1"
     }
     Ok "APK 版本位一致：$apkVn / $apkVe"
-} else { Info '找不到 aapt2，跳过版本位核对' }
+} else {
+    if ($PSCmdlet.ParameterSetName -eq 'Create') {
+        if (-not $AllowMissingTools) { Die '找不到 aapt2：发版前必须核对 APK 内版本位（要跳过请显式加 -AllowMissingTools）' }
+        Info '找不到 aapt2：-AllowMissingTools，跳过版本位核对'
+    } else { Info '找不到 aapt2，跳过版本位核对（仅 -Verify）' }
+}
+
+# 2026-12-26（供应链 Medium）：拒绝发布缺件包 —— LibreOffice 引擎 / 包 dex 缺失时直接停手
+try {
+    Add-Type -AssemblyName System.IO.Compression.FileSystem
+    $z = [System.IO.Compression.ZipFile]::OpenRead($Apk)
+    $names = @($z.Entries | ForEach-Object { $_.FullName })
+    $z.Dispose()
+    if (-not ($names -contains 'lib/arm64-v8a/liblo-native-code.so')) {
+        Die 'APK 缺 lib/arm64-v8a/liblo-native-code.so（LibreOffice 引擎）—— 拒绝发布缺件包；先跑 tools/fetch-lok.ps1 再 build'
+    }
+    if (@($names | Where-Object { $_ -like 'assets/pkgdex/*.dex' }).Count -eq 0) {
+        Die 'APK 缺 assets/pkgdex/*.dex（能力包）—— 拒绝发布缺件包'
+    }
+    Ok '包内容完整（liblo-native-code.so + assets/pkgdex/*.dex）'
+} catch {
+    if ($_.Exception.Message -like '*拒绝发布缺件包*' -or $_.Exception.Message -like '*缺 liblo*' -or $_.Exception.Message -like '*缺 assets*') { throw }
+    Die "无法检查 APK 完整性：$($_.Exception.Message)"
+}
 
 $curU = Get-Content $UpdateJson -Raw | ConvertFrom-Json
 if ($curU.version -and (Cmp-Ver $version $curU.version) -le 0) {

@@ -4,7 +4,7 @@
 <meta charset="utf-8">
 <meta name="viewport" content="width=device-width,initial-scale=1">
 <title>ArsNova Agens — 让每一部手机，都成为人工智能工作台</title>
-<meta name="description" content="ArsNova Agens 是全网唯一的原生安卓智能体运行时：不塞 Linux、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，对个人永久免费。">
+<meta name="description" content="ArsNova Agens 是原生安卓智能体运行时：不塞 Linux 用户态、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，对个人永久免费。">
 <meta name="theme-color" content="#05070f">
 <meta name="color-scheme" content="dark">
 <link rel="canonical" href="https://ysctg.github.io/ArsNova-Agens/">
@@ -13,12 +13,12 @@
 <link rel="icon" type="image/svg+xml" href="assets/site/favicon.svg">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ArsNova Agens — 让每一部手机，都成为人工智能工作台">
-<meta property="og:description" content="全网唯一的原生安卓智能体运行时 · 29 个 dex 插件包 · 113 个工具 · 28 项能力 · 对个人永久免费">
+<meta property="og:description" content="原生安卓智能体运行时 · 不塞 Linux 用户态 · 29 个 dex 插件包 · 113 个工具 · 28 项能力 · 对个人永久免费">
 <meta property="og:url" content="https://ysctg.github.io/ArsNova-Agens/">
 <meta property="og:image" content="https://ysctg.github.io/ArsNova-Agens/assets/site/img/og-cover.jpg">
 <meta name="twitter:card" content="summary_large_image">
 <script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "ArsNova Agens", "alternateName": "ARSNOVA AGENS", "applicationCategory": "DeveloperApplication", "applicationSubCategory": "AI Agent Runtime", "operatingSystem": "Android 8.0+ (API 26), arm64-v8a", "softwareVersion": "101.100", "datePublished": "2026-12-20", "url": "https://ysctg.github.io/ArsNova-Agens/", "downloadUrl": "https://github.com/YSCTG/ArsNova-Agens/releases/latest", "codeRepository": "https://github.com/YSCTG/ArsNova-Agens", "license": "https://github.com/YSCTG/ArsNova-Agens/blob/master/LICENSE", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"}, "author": {"@type": "Person", "name": "YSCTG"}, "featureList": ["29 dex plugin packages", "113 tools", "28 capabilities", "Native Android agent runtime (no Linux container, no root, no PC)", "Background virtual display", "On-device APK build", "MCP & Cordis/npm plugin compatible"], "description": "ArsNova Agens is a native Android agent runtime: everything is a plugin. One APK ships 29 dex plugin packages, 113 tools and 28 capabilities. No root, no Linux container, no PC. Free for personal use."}</script>
-<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "它和「在 Termux 里跑 Claude Code」有什么区别？", "acceptedAnswer": {"@type": "Answer", "text": "它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 起步（约 190 MB，而塞 Linux 的方案通常是 APK + 约 1 GB），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。"}}, {"@type": "Question", "name": "需要 root 或电脑吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。"}}, {"@type": "Question", "name": "我的 API key 和对话数据会被上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "不会经过我们的服务器：BYOK，key 加密存进本机 Android Keystore；没有账号、没有后端；唯一的网络出口是你自己配置的模型接口（9 家 OpenAI 兼容服务商或本地 Ollama）。"}}, {"@type": "Question", "name": "它会不会乱点、误删或者乱花钱？", "acceptedAnswer": {"@type": "Answer", "text": "有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。"}}, {"@type": "Question", "name": "收费吗？", "acceptedAnswer": {"@type": "Answer", "text": "对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。"}}, {"@type": "Question", "name": "支持哪些 Android 版本？什么 App 都能操作吗？", "acceptedAnswer": {"@type": "Answer", "text": "Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。"}}]}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "它和「在 Termux 里跑 Claude Code」有什么区别？", "acceptedAnswer": {"@type": "Answer", "text": "它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 约 190 MB（含 LibreOffice 引擎与工具链，和内置 Ubuntu 的 dsh-Go 约 195 MB 体积相当，优势在冷启动 / 内存 / 不需要 Linux 用户态），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。"}}, {"@type": "Question", "name": "需要 root 或电脑吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。"}}, {"@type": "Question", "name": "我的 API key 和对话数据会被上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "API key 与对话只发给你自己配置的模型服务商（9 家 OpenAI 兼容服务商或本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。"}}, {"@type": "Question", "name": "它会不会乱点、误删或者乱花钱？", "acceptedAnswer": {"@type": "Answer", "text": "有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。"}}, {"@type": "Question", "name": "收费吗？", "acceptedAnswer": {"@type": "Answer", "text": "对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。"}}, {"@type": "Question", "name": "支持哪些 Android 版本？什么 App 都能操作吗？", "acceptedAnswer": {"@type": "Answer", "text": "Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。"}}]}</script>
 <link rel="stylesheet" href="assets/site/style.css">
 </head>
 <body>
@@ -94,7 +94,7 @@
     <div class="kick">ANDROID NATIVE AGENT RUNTIME · v101.100 · 2026.12</div>
     <h1>ARSNOVA AGENS</h1>
     <div class="tagline">让每一部手机，都成为<b>人工智能工作台</b>。</div>
-    <p class="sub">全网唯一的原生安卓智能体运行时 —— 不塞 Linux、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力：会看屏、会动手、会写插件，还会自己学会。</p>
+    <p class="sub">少见的原生安卓智能体运行时 —— 不塞 Linux 用户态、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力：会看屏、会动手、会写插件，还会自己学会。</p>
     <div class="cta">
       <a class="btn btn-primary" href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg>下载 APK <small>Android 8.0+ · arm64 · v101.100</small></a>
       <a class="btn btn-ghost" href="#film"><svg><use href="#i-play"/></svg>观看宣传片</a>
@@ -189,14 +189,15 @@
 
     <div class="card cmp-wrap" data-reveal>
       <table class="cmp">
-        <tr><th>对比项</th><th>塞 Linux 运行时（常见路线）</th><th class="hl">ArsNova Agens · 原生</th></tr>
-        <tr><td>安装体积</td><td>APK + 约 1 GB</td><td class="hl">约 190 MB（含工具链 + 文档引擎）</td></tr>
+        <tr><th>对比项</th><th>常见「APK 里塞 Linux」路线（因项目而异）</th><th class="hl">ArsNova Agens · 原生</th></tr>
+        <tr><td>安装体积</td><td>APK + 内置 Linux 用户态（例：dsh-Go 内嵌 Ubuntu，APK 约 195 MB）</td><td class="hl">约 190 MB（含 LibreOffice 引擎与工具链，体积相当）</td></tr>
         <tr><td>冷启动</td><td>先拉起 Linux 环境</td><td class="hl"><span class="ember">321–424 ms</span>（真机实测）</td></tr>
-        <tr><td>空闲内存</td><td>未公开</td><td class="hl"><span class="ember">74 MB</span> PSS（实测）</td></tr>
+        <tr><td>空闲内存</td><td>因运行时而异</td><td class="hl"><span class="ember">74 MB</span> PSS（实测）</td></tr>
         <tr><td>工具调用</td><td>每次穿过系统调用翻译层</td><td class="hl">直接 fork/exec 原生二进制</td></tr>
-        <tr><td>构建链</td><td>Flutter + Node + JDK + SDK/NDK</td><td class="hl">aapt2 → javac → d8 → apksigner</td></tr>
-        <tr><td>许可</td><td>AGPL-3.0</td><td class="hl">PolyForm Noncommercial（非商用）</td></tr>
+        <tr><td>构建链</td><td>取决于各项目的运行时</td><td class="hl">aapt2 → javac → d8 → apksigner</td></tr>
+        <tr><td>许可</td><td>各家不同（dsh-Go / Mika / Operit / Pinky 各不相同）</td><td class="hl">PolyForm Noncommercial（非商用）</td></tr>
       </table>
+      <p class="xs" style="margin-top:10px;color:var(--faint)">逐竞品对比与数据来源见仓库 <code>docs/价值与竞品分析-2026-12-18.md</code>（2026-12-18 实测；各项目数据以其公开资料为准）。</p>
     </div>
     <p style="margin-top:18px;font-size:15px;color:#d5dbe6;font-weight:600" data-reveal>不是嵌一个系统，而是<span class="ember">长在系统里</span>。</p>
   </div>
@@ -213,7 +214,7 @@
     <div class="feat-grid">
       <div class="card hot feat" data-reveal>
         <div class="top"><div class="ic ember"><svg><use href="#i-cpu"/></svg></div><span class="no">01 / NATIVE</span></div>
-        <h3>全网唯一 · 原生安卓运行时</h3>
+        <h3>原生 Android · 不背 Linux</h3>
         <p>Java 直接长在 Android 里：免 root、免电脑、不塞 Linux 容器。冷启动 321–424 ms，空闲 74 MB；构建链就是 aapt2 → javac → d8 → apksigner。</p>
         <div class="mini"><i>Java → dex</i><i>一个 API key</i><i>Android 8.0+ arm64</i></div>
         <div class="foot ember">NOT A VM · NOT A CONTAINER</div>
@@ -276,7 +277,7 @@
           <div class="tl"><b class="teal">▸</b><span>office_write("招标公告汇总.xlsx")</span></div>
           <div class="tl"><b class="ember">✓</b><span>完成 · 工具调用 7 次 · 用时约 38 秒 · 文件已保存到工作区</span></div>
         </div>
-        <div class="term-foot">示意：一次典型任务的工具调用链；实际步骤、耗时与模型费用取决于任务与所选模型。你的数据只在本机与模型接口之间流动。</div>
+        <div class="term-foot">示意：一次典型任务的工具调用链；实际步骤、耗时与模型费用取决于任务与所选模型。你的数据只在本机与你自己配置的模型服务商（以及你调用的联网工具的目标站点）之间流动。</div>
       </div>
       <div class="uc-cards">
         <div class="card uc" data-reveal><div class="ic gold"><svg><use href="#i-doc"/></svg></div><h3>资料 → 表格 / 文档</h3><p>把网页、通知、截图里的信息整理成 xlsx / docx / pptx / pdf，还能预览回灌、让模型自己检查排版。</p></div>
@@ -372,7 +373,7 @@
     <div class="sec-head" data-reveal>
       <div class="kick violet">INTERACTIVE 3D // three.js</div>
       <h2 class="h2">转一转：29 个插件包、六路生态、分层手机。</h2>
-      <p class="lead">拖拽旋转 · 滚轮缩放 · 点击节点或层查看详情；按 1 / 2 / 3 切换场景，空格自动巡航。三个场景全部由 three.js 实时渲染。</p>
+      <p class="lead">拖拽旋转 · 滚轮缩放（触屏：单指旋转、双指捏合缩放 / 平移）· 点击节点或层查看详情；按 1 / 2 / 3 切换场景，空格自动巡航。三个场景全部由 three.js 实时渲染。</p>
     </div>
     <div class="demo3d-shell" id="demo3dShell" data-reveal>
       <div class="demo3d-placeholder" id="demo3dPh">
@@ -382,7 +383,7 @@
       </div>
     </div>
     <div class="demo3d-bar">
-      <span><span class="kbd">拖拽</span> 旋转</span><span><span class="kbd">滚轮</span> 缩放</span><span><span class="kbd">点击</span> 节点 / 层查看详情</span><span><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> 切换场景</span><span><span class="kbd">空格</span> 自动巡航</span>
+      <span><span class="kbd">拖拽</span> 旋转</span><span><span class="kbd">滚轮 / 双指</span> 缩放</span><span><span class="kbd">双指拖动</span> 平移（触屏）</span><span><span class="kbd">点击</span> 节点 / 层查看详情</span><span><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> 切换场景</span><span><span class="kbd">空格</span> 自动巡航</span>
       <a href="assets/site/arsnova-3d.html" target="_blank" rel="noopener">在新窗口打开 3D 演示 ↗</a>
     </div>
   </div>
@@ -460,9 +461,9 @@
       <h2 class="h2">你大概会问的六个问题。</h2>
     </div>
     <div class="faq-list" data-reveal>
-      <details class="faq" open><summary><span class="qn">01</span>它和「在 Termux 里跑 Claude Code」有什么区别？<i></i></summary><div class="fa">它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 起步（约 190 MB，而塞 Linux 的方案通常是 APK + 约 1 GB），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。</div></details>
+      <details class="faq" open><summary><span class="qn">01</span>它和「在 Termux 里跑 Claude Code」有什么区别？<i></i></summary><div class="fa">它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 约 190 MB（含 LibreOffice 引擎与工具链，和内置 Ubuntu 的 dsh-Go 约 195 MB 体积相当，优势在冷启动 / 内存 / 不需要 Linux 用户态），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。</div></details>
       <details class="faq"><summary><span class="qn">02</span>需要 root 或电脑吗？<i></i></summary><div class="fa">不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。</div></details>
-      <details class="faq"><summary><span class="qn">03</span>我的 API key 和对话数据会被上传吗？<i></i></summary><div class="fa">不会经过我们的服务器：BYOK，key 加密存进本机 Android Keystore；没有账号、没有后端；唯一的网络出口是你自己配置的模型接口（9 家 OpenAI 兼容服务商或本地 Ollama）。</div></details>
+      <details class="faq"><summary><span class="qn">03</span>我的 API key 和对话数据会被上传吗？<i></i></summary><div class="fa">API key 与对话只发给你自己配置的模型服务商（9 家 OpenAI 兼容服务商或本地 Ollama）：BYOK，key 加密存进本机 Android Keystore；我们没有你的账号、没有后端、没有遥测。使用联网工具或功能时会直接连相应第三方站点：web_search（Bing / 360 搜索）、net_fetch（目标 URL）、npm / py_install（npm registry / PyPI 及镜像）、插件市场（GitHub）、检查更新（jsDelivr / raw.githubusercontent.com / gh-proxy.org）。</div></details>
       <details class="faq"><summary><span class="qn">04</span>它会不会乱点、误删或者乱花钱？<i></i></summary><div class="fa">有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及循环闸（同工具同参数连续 4 次、结果连续 5 次相同即停；轮次默认 60、硬上限 400，可配）。花费按轮展示、不设自动熔断——用哪个模型由你选。后台与定时任务越界一律硬拒。</div></details>
       <details class="faq"><summary><span class="qn">05</span>收费吗？<i></i></summary><div class="fa">对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。</div></details>
       <details class="faq"><summary><span class="qn">06</span>支持哪些 Android 版本？什么 App 都能操作吗？<i></i></summary><div class="fa">Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。</div></details>

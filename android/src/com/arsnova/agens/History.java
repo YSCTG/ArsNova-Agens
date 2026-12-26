@@ -57,14 +57,18 @@ public final class History {
         if (chars(messages) <= KEEP_CHARS) return changed;
 
         // 第二步：丢最老的对话，保留 system / 第一条用户消息 / 最近 keepRecent 条
+        // 2026-12-26（安全/代码 Medium）：firstUser 用显式标记，而不是 kept.length()<=1 ——
+        // 压缩后状态消息会插在索引 1（system, state, 第一条 user…），旧判定第二次压缩起恒为 false，首条用户消息被丢。
         int n = messages.length();
         int from = Math.max(2, n - keepRecent);
         JSONArray kept = new JSONArray();
+        boolean keptFirstUser = false;
         for (int i = 0; i < n; i++) {
             JSONObject m = messages.optJSONObject(i);
             if (m == null) continue;
             String role = m.optString("role");
-            boolean firstUser = "user".equals(role) && kept.length() <= 1;
+            boolean firstUser = "user".equals(role) && !keptFirstUser;
+            if (firstUser) keptFirstUser = true;
             if (i < 2 || i >= from || "system".equals(role) || firstUser) kept.put(m);
         }
         if (kept.length() < n) {

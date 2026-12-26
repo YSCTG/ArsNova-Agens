@@ -9,11 +9,12 @@ aapt2 compile  →  aapt2 link  →  javac  →  d8  →  zipalign  →  apksign
 ```
 
 ```powershell
-. .\tools\env.ps1      # 指向 JDK 与 Android SDK build-tools
-.\build-apk.ps1        # 产出 ArsNovaAgens.apk + SHA256SUMS
+pwsh -NoProfile -File .\build-apk.ps1   # 产出 ArsNovaAgens.apk + build/apk/SHA256SUMS（需 PowerShell 7）
 ```
 
 单次构建约 5–8 分钟，产物约 194 MB（其中 `assets/tools.zip` 是终端与 Python 运行时）。
+
+前置条件：**PowerShell 7**（脚本是 UTF-8，`pwsh -NoProfile -File ...`）、JDK 17、Android SDK（`platforms/android-35`、`build-tools/34.0.0`）。工具链按 `-Toolchain <目录>` / `$env:DSHS_TOOLCHAIN` / `<repo>/toolchain` / 同级 `dsh-mobile/toolchain` 查找，也可以直接设 `JAVA_HOME` + `ANDROID_HOME`。干净克隆先跑 `tools/fetch-lok.ps1`（LibreOffice 引擎，固定 SHA-256）并备好 `assets/tools.zip` —— 缺件时构建默认失败（`-AllowMissing` 才放行减配包），`release.ps1` 会拒绝缺 `liblo-native-code.so` / `assets/pkgdex` 的包。
 
 ## 包的 dex 拆分
 
@@ -59,8 +60,8 @@ aapt2 compile  →  aapt2 link  →  javac  →  d8  →  zipalign  →  apksign
 > 于是每个用户点"检查更新"都是：下 190 MB → 哈希不符 → 删包拒装。
 
 App 侧的更新器（`Updater.java`）：清单从 master 的 `update.json` 取（jsDelivr / raw /
-两个代理，取版本最高的那份），下载后校验、**缓存复用时也校验**；不匹配删包拒装；
-清单里没有哈希时默认不装（可在设置里允许无校验更新）。
+gh-proxy.org，取版本最高的那份；GitHub API 回退时读 asset digest），下载后校验、**缓存复用时也校验**；
+不匹配删包拒装；清单和 API 都没给出哈希时默认不装。取消按钮会立即停掉下载且不安装。
 
 > 为什么必须这么严：APK 从镜像或代理下载，任何一跳都能换成另一个包；
 > Android 安装器只拦"签名不同"，换成同签名的包它照装不误。
@@ -70,12 +71,12 @@ App 侧的更新器（`Updater.java`）：清单从 master 的 `update.json` 取
 顺序是钉死的：**先上传，再拿线上摘要回写**。中间对不上就停手，不许写清单。
 
 ```powershell
-.\build-apk.ps1                                      # 出包，记下末尾的 sha256
-.\tools\release.ps1 -Tag v101.99 -Notes notes.md     # 上传 APK + SHA256SUMS → 核线上摘要 → 回写清单
+pwsh -NoProfile -File .\build-apk.ps1                                      # 出包，记下末尾的 sha256
+pwsh -NoProfile -File .\tools\release.ps1 -Tag v101.99 -Notes notes.md     # 上传 APK + SHA256SUMS → 核线上摘要 → 回写清单
 git add update.json SHA256SUMS
 git commit -m "构建产物：更新 update.json 与 SHA256SUMS（101.99）"
 git push
-.\tools\release.ps1 -Verify -Download               # 从 release 下回来重算，和清单比对
+pwsh -NoProfile -File .\tools\release.ps1 -Verify -Download               # 从 release 下回来重算，和清单比对
 ```
 
 `release.ps1` 发版前还会自动核对（不通过就停手，不建 release）：
@@ -83,6 +84,9 @@ git push
 - APK 的签名证书 = 发布证书（`775f56ee…`，`apksigner verify --print-certs`）；
 - APK 里的 `versionCode` / `versionName` 与 `AndroidManifest.xml` 一致（`aapt2 dump badging`，防止传了旧包）；
 - 版本号按数字段大于 `update.json` 当前记录的版本（更新器就是这么比的）。
+- APK 内必须有 `lib/arm64-v8a/liblo-native-code.so` 与 `assets/pkgdex/*.dex`（拒绝缺件包）。
+- 以上任一工具（apksigner / aapt2）找不到时发版**直接失败**（要跳过须显式 `-AllowMissingTools`）。
+- 构建端：`apksigner verify` 退出码非 0、或读不出证书摘要时直接 throw，不再以 `[OK]` 结束。
 
 `release.ps1` 的两条自查：
 
@@ -119,11 +123,14 @@ adb logcat -s ARNSTART:* ARN:*
 
 | 文件 | 大小 | 用途 | 在仓库里？ |
 |---|---|---|---|
-| `assets/tools.zip` | 65 MB | Termux aarch64 二进制：git、gh、curl、jq、node | 需自行组装 |
+| `assets/tools.zip` | 65 MB | Termux aarch64 二进制：git、gh、curl、jq、node（Node.js，MIT；其余按各自许可） | 需自行组装 |
 | `assets/py_stdlib.zip` | 4.8 MB | CPython 3.14 标准库 | ✅ |
 | `native/arm64-v8a/libpython3.14.so` | 5.7 MB | CPython 解释器 | ✅ |
 | `assets/cordis/` | 小 | Cordis 运行时（生态插件用） | ✅ |
-| `assets/esbuild/` | 11 MB | 端上打包 TS/依赖 | ✅ |
+| `assets/esbuild/` | 11 MB | esbuild 0.28.2（MIT）：端上打包 TS/依赖 | ✅ |
+| `assets/npm_site.zip` | 4.2 MB | npm 12.2.3（Artistic-2.0）离线包 | ✅ |
+| `assets/abt.zip` | 24.5 MB | 端上 APK 构建工具链：aapt2 / zipalign（Apache-2.0）、ecj（EPL-2.0）、d8 / apksigner（Apache-2.0）；固定 SHA-256 = `AbTools.EXPECT_SHA256` | ✅ |
+| `android/lodex/classes2.dex` + `android/native/arm64-v8a/liblo-*.so` 等 + `assets/{unpack,share,program}/` | 解压约 196 MB+ | LibreOffice 引擎（LOK，MPL 2.0） | 需 `tools/fetch-lok.ps1`（固定 SHA-256 / 大小） |
 
 解释器为什么是 `lib*.so`：从 `targetSdk 29` 起 Android 不允许 `execve` App 数据目录里的文件，
 `nativeLibraryDir` 是唯一仍允许执行的私有路径。

@@ -53,7 +53,7 @@ Native 里没有 Node，也不该为了装插件塞一套进去（体积、启�
 
 - `params` 就是喂给模型看的 JSON Schema，键名与 `properties` 一致；
 - `python` 片段里可以直接用 `ARGS`（已解析好的 dict），把结果 `print` 到 stdout；
-- 工具在模型侧的名字是 `mkt_<插件id>_<工具名>`，挂在 `shell` 能力下（它跑的是本机 Python）；
+- 工具名约定为 `mkt_<插件id>_<工具名>`、实现是本机 Python（`Market.run`）。**注意（2026-12-26）**：这些 `mkt_*` 工具没有注册进 Kernel / ToolCatalog，`Kernel.allowed` 对未登记名字 fail-closed —— 模型侧目前看不到也调不到它们；插件的提示词、技能、钩子照常可用。
 - 插件里声明的 `skills` 会合并进技能列表。
 
 ## 生态怎么衔接

@@ -34,6 +34,9 @@ public final class Jobs {
         public volatile boolean running = true;
         public volatile int exit = Integer.MIN_VALUE;
         public volatile long endedAt;
+        /** 2026-12-26（代码 Medium）：保存进程 + killed 标记 —— kill 真的结束进程，不再只是改标志。 */
+        public volatile Process proc;
+        public volatile boolean killed = false;
 
         Job(String id, String label, String command) {
             this.id = id;
@@ -42,6 +45,7 @@ public final class Jobs {
         }
 
         public String status() {
+            if (killed) return "已终止（已取消）";
             if (running) {
                 long s = (System.currentTimeMillis() - startedAt) / 1000;
                 return "运行中（" + s + "s）";
@@ -69,6 +73,8 @@ public final class Jobs {
                     pb.environment().put("HOME", Ws.active(c).getAbsolutePath());
                     pb.environment().put("PATH", pb.environment().get("PATH") + ":" + c.getFilesDir());
                     p = pb.start();
+                    job.proc = p;
+                    if (job.killed) { try { p.destroyForcibly(); } catch (Throwable ignored) {} }
                     BufferedReader r = new BufferedReader(new InputStreamReader(p.getInputStream(), "UTF-8"));
                     String line;
                     while ((line = r.readLine()) != null) {
@@ -120,20 +126,26 @@ public final class Jobs {
     /** 取输出。waitMs 大于 0 时先等一会儿（任务可能马上就完）。 */
     public static String output(Job job, long waitMs) {
         long deadline = System.currentTimeMillis() + Math.max(0, waitMs);
-        while (job.running && System.currentTimeMillis() < deadline) {
+        while (job.running && !job.killed && System.currentTimeMillis() < deadline) {
             try { Thread.sleep(200); } catch (InterruptedException ignored) {}
         }
         String text;
         synchronized (job.out) {
             text = job.out.toString();
         }
-        if (text.isEmpty()) text = "(还没有输出)";
+        if (text.isEmpty()) text = job.killed ? "(已终止，无输出)" : "(还没有输出)";
         return text;
     }
 
+    /** 结束后台任务：真的销毁进程（以前只把 running 置 false，进程继续跑、状态显示退出码 MIN_VALUE）。 */
     public static boolean kill(Job job) {
-        // 进程内没法精确杀子进程树；标记结束后由 sh 自己退出
-        job.running = false;
+        if (job == null) return false;
+        job.killed = true;
+        Process p = job.proc;
+        if (p != null) {
+            try { p.destroy(); } catch (Throwable ignored) {}
+            try { p.destroyForcibly(); } catch (Throwable ignored) {}
+        }
         return true;
     }
 

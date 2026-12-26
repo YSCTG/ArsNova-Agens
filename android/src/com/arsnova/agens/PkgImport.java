@@ -1203,6 +1203,12 @@ public final class PkgImport {
         return null;
     }
 
+    /**
+     * 读进程输出，最多等 timeoutMs。
+     * 2026-12-26（代码 Medium）：以前超时只返回当前字符串、不销毁进程，调用方紧接着无超时 waitFor()
+     * 会永久卡死工具线程（executeGuarded 660s 只是放弃等待，线程与子进程都泄漏）。
+     * 现在超时就 destroyForcibly + 抛异常，调用方的 catch / 看门狗都能收尾。
+     */
     static String read(Process p, int timeoutMs) throws Exception {
         final StringBuilder sb = new StringBuilder();
         final InputStream in = p.getInputStream();
@@ -1218,6 +1224,12 @@ public final class PkgImport {
         t.setDaemon(true);
         t.start();
         t.join(timeoutMs);
+        if (t.isAlive() && !p.isAlive()) t.join(1500);   // 进程已退出：给读线程一点收尾时间
+        if (t.isAlive()) {
+            try { p.destroyForcibly(); } catch (Throwable ignored) {}
+            try { t.join(500); } catch (InterruptedException ignored) {}
+            throw new Exception("子进程超时（" + timeoutMs + "ms），已终止");
+        }
         return sb.toString();
     }
 

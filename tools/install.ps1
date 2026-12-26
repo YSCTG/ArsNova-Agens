@@ -7,7 +7,7 @@
 #  This script walks the dialogs by text, and prefers `pm install`
 #  which normally skips the installer UI entirely.
 #
-#  Usage:  powershell -File tools\install.ps1 [-Serial <id>]
+#  Usage:  pwsh -NoProfile -File tools\install.ps1 [-Serial <id>]
 #  ASCII-only on purpose (Windows PowerShell 5.1 mangles UTF-8 here).
 # ============================================================
 
@@ -15,7 +15,7 @@ param([string]$Serial = "")
 
 $ErrorActionPreference = 'Stop'
 $Root = Split-Path -Parent $PSScriptRoot
-$Apk  = Join-Path $Root "DSHS.apk"
+$Apk  = Join-Path $Root "ArsNovaAgens.apk"
 . (Join-Path $PSScriptRoot "env.ps1")
 
 $target = @()
@@ -78,8 +78,8 @@ Write-Host $devs
 if ($devs -notmatch '\sdevice') { throw "no device" }
 
 Write-Host "[2/3] install via pm (skips installer UI)"
-(Adb push $Apk /data/local/tmp/dshs.apk) | Out-Null
-$out = (Adb shell pm install -r /data/local/tmp/dshs.apk) -join "`n"
+(Adb push $Apk /data/local/tmp/arsnova.apk) | Out-Null
+$out = (Adb shell pm install -r /data/local/tmp/arsnova.apk) -join "`n"
 Write-Host $out
 
 if ($out -notmatch 'Success') {
@@ -95,7 +95,7 @@ if ($out -notmatch 'Success') {
 }
 
 Write-Host "[3/3] verify"
-$pkg = (Adb shell dumpsys package com.dshs) -join "`n"
+$pkg = (Adb shell dumpsys package com.arsnova.agens) -join "`n"
 if ($pkg -match 'versionName=(\S+)') {
     Write-Host ("  installed version: " + $Matches[1])
 } else {

@@ -1,0 +1,24 @@
+name: ci
+
+on:
+  push:
+  pull_request:
+
+jobs:
+  test:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      # PolicyVsTest 只编译 Policy/ToolPolicy/Run/ProcRegistry/MigratePolicy/Prefs 这些纯逻辑类，
+      # 需要一个含 android.* 与 org.json 的编译期桩（不执行任何 Android 代码）。
+      - name: Fetch Android compile stubs
+        run: |
+          curl -fsSL -o "$RUNNER_TEMP/android-stub.jar" https://repo1.maven.org/maven2/com/google/android/android/4.1.1.4/android-4.1.1.4.jar
+          curl -fsSL -o "$RUNNER_TEMP/json.jar" https://repo1.maven.org/maven2/org/json/json/20240303/json-20240303.jar
+
+      - name: PolicyVsTest (JVM)
+        run: pwsh -NoProfile -File tools/test/run-tests.ps1 -AndroidJar "$RUNNER_TEMP/android-stub.jar:$RUNNER_TEMP/json.jar"
+
+      - name: Script parse + version / hash consistency
+        run: pwsh -NoProfile -File tools/test/consistency-check.ps1

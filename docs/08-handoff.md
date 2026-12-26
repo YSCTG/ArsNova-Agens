@@ -139,9 +139,9 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 
 | 模式 | 谁会弹窗 |
 |---|---|
-| 审批模式 | 12 类需授权操作全部问 |
-| 常规模式（默认） | 7 类危险操作 |
-| 自动模式 | 4 类极危（装/跑别人代码、卸载、改系统） |
+| 审批模式 | 17 类需授权操作全部问（`Policy.ASK_APPROVE`） |
+| 常规模式（默认） | 8 类危险操作（均恒为 CONFIRM：code.install / code.exec / net.egress / pkg.install / pkg.uninstall / adb.shell / schedule.add / vdisplay.session） |
+| 自动模式 | 6 类极危（code.install / code.exec / pkg.install / pkg.uninstall / adb.shell / vdisplay.session；其余 CONFIRM 能力也照问） |
 
 工作区内的读、写、跑命令**任何模式都不问**。跑两步就确认一次的任务没人会用。
 
@@ -222,8 +222,9 @@ app.list · notify · net.listen · screen.capture · agent.render（各 1）
 
 ### 产物校验
 
-构建脚本算 APK 的 SHA-256 写进 `update.json` 并生成 `SHA256SUMS`；
-App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
+构建只打印 APK 的 SHA-256 并写 `build/apk/SHA256SUMS`；`update.json` / `SHA256SUMS` 只由
+`tools/release.ps1` 在上传并核对线上 digest 后回写。App 侧下载后、缓存复用时都校验（清单缺哈希时
+回退 GitHub API 的 asset digest），不匹配删包拒装；取消下载后不会安装。
 
 ---
 

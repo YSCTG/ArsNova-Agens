@@ -8,7 +8,6 @@ import java.io.InputStream;
 import java.lang.reflect.Constructor;
 import java.lang.reflect.Method;
 import java.nio.ByteBuffer;
-import java.util.concurrent.atomic.AtomicBoolean;
 import java.util.zip.ZipEntry;
 import java.util.zip.ZipFile;
 
@@ -31,16 +30,24 @@ import java.util.zip.ZipFile;
 public final class LokEngine {
 
     private static final Object LOCK = new Object();
-    private static final AtomicBoolean INITED = new AtomicBoolean(false);
-    private static String initError;
-    private static Object OFFICE;
+    private static final Object INIT_LOCK = new Object();
+    /**
+     * 初始化状态：0=未初始化 1=成功 2=永久失败（缺库 / 返回 false 等）。
+     * 2026-12-26（代码 Medium）：以前 INITED 在初始化之前就 getAndSet(true)，另一线程直接返回、
+     * 读到尚未写入的 initError==null 就并发调 office()；且无 Activity 的定时任务冷启动会把引擎
+     * 永久毒化成「没有 Activity」。现在加锁 + 三态：「没有 Activity」不算失败（下次有界面再试），
+     * 真正的初始化失败才记 initState=2，不再反复重跑 Bootstrap。
+     */
+    private static volatile int initState = 0;
+    private static volatile String initError;
+    private static volatile Object OFFICE;
 
     private LokEngine() {}
 
     /** 引擎是否可用（初始化失败就返回 false，调用方退回自己的排版器）。 */
     public static boolean ready(Context ctx) {
         ensureInit(ctx);
-        return initError == null;
+        return initState == 1;
     }
 
     public static String lastError() { return initError; }
@@ -278,42 +285,51 @@ public final class LokEngine {
     }
 
     private static void ensureInit(Context ctx) {
-        if (INITED.getAndSet(true)) return;
-        try {
-            android.app.Activity act = host(ctx);
-            if (act == null) { initError = "没有 Activity"; return; }
-
-            File dataDir = new File(act.getApplicationInfo().dataDir);
-            unpackAssets(act, dataDir);
-
-            Class<?> kit = Class.forName("org.libreoffice.kit.LibreOfficeKit");
-
-            boolean ok = org.libreoffice.android.Bootstrap.setup(
-                    dataDir.getAbsolutePath(),
-                    act.getCacheDir().getAbsolutePath(),
-                    act.getPackageResourcePath());
-            android.util.Log.i("ARNLOK", "Bootstrap.setup=" + ok);
-
-            java.lang.reflect.Method initNative = null;
-            for (java.lang.reflect.Method m : kit.getDeclaredMethods()) {
-                if ("initializeNative".equals(m.getName()) && m.getParameterTypes().length == 4) {
-                    initNative = m;
-                    break;
+        if (initState != 0) return;
+        synchronized (INIT_LOCK) {
+            if (initState != 0) return;
+            try {
+                android.app.Activity act = host(ctx);
+                if (act == null || act.isFinishing() || act.isDestroyed()) {
+                    // 定时任务 / 后台冷启动没有 Activity：不写死失败，下次在界面上下文里再初始化
+                    initError = "没有 Activity（后台/定时任务上下文），稍后在界面里再初始化";
+                    return;
                 }
+
+                File dataDir = new File(act.getApplicationInfo().dataDir);
+                unpackAssets(act, dataDir);
+
+                Class<?> kit = Class.forName("org.libreoffice.kit.LibreOfficeKit");
+
+                boolean ok = org.libreoffice.android.Bootstrap.setup(
+                        dataDir.getAbsolutePath(),
+                        act.getCacheDir().getAbsolutePath(),
+                        act.getPackageResourcePath());
+                android.util.Log.i("ARNLOK", "Bootstrap.setup=" + ok);
+
+                java.lang.reflect.Method initNative = null;
+                for (java.lang.reflect.Method m : kit.getDeclaredMethods()) {
+                    if ("initializeNative".equals(m.getName()) && m.getParameterTypes().length == 4) {
+                        initNative = m;
+                        break;
+                    }
+                }
+                if (initNative == null) { initError = "找不到 initializeNative(4 参)"; initState = 2; return; }
+                initNative.setAccessible(true);   // 这个方法是 private 的
+                Object r = initNative.invoke(null, dataDir.getAbsolutePath(),
+                        act.getCacheDir().getAbsolutePath(),
+                        act.getPackageResourcePath(),
+                        act.getAssets());
+                android.util.Log.i("ARNLOK", "initializeNative=" + r);
+                if (Boolean.FALSE.equals(r)) { initError = "initializeNative 返回 false"; initState = 2; return; }
+                initError = null;
+                initState = 1;
+            } catch (Throwable t) {
+                Throwable c = t.getCause() == null ? t : t.getCause();
+                initError = c.getClass().getSimpleName() + ": " + c.getMessage();
+                initState = 2;
+                android.util.Log.e("ARNLOK", "init failed", c);
             }
-            if (initNative == null) { initError = "找不到 initializeNative(4 参)"; return; }
-            initNative.setAccessible(true);   // 这个方法是 private 的
-            Object r = initNative.invoke(null, dataDir.getAbsolutePath(),
-                    act.getCacheDir().getAbsolutePath(),
-                    act.getPackageResourcePath(),
-                    act.getAssets());
-            android.util.Log.i("ARNLOK", "initializeNative=" + r);
-            if (Boolean.FALSE.equals(r)) { initError = "initializeNative 返回 false"; return; }
-            initError = null;
-        } catch (Throwable t) {
-            Throwable c = t.getCause() == null ? t : t.getCause();
-            initError = c.getClass().getSimpleName() + ": " + c.getMessage();
-            android.util.Log.e("ARNLOK", "init failed", c);
         }
     }
 

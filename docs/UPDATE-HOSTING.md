@@ -31,9 +31,18 @@ GitHub 的 release 资产（74 MB 的 APK）在手机上经常**卡死**：小�
   "apk_mirrors": [
     "https://github.com/YSCTG/ArsNova-Agens/releases/download/v29.7/ArsNovaAgens.apk"
   ],
-  "size": 77680,
+  "size": 198955130,
+  "sha256": "<APK 的 SHA-256，小写十六进制 —— 必填，缺了 App 会拒装>",
   "notes": "本次更新说明"
 }
+```
+
+`sha256` 是必填项：更新器下载后按它校验，清单缺 `sha256` 时（且 GitHub API 回退也拿不到 digest 时）默认拒装。
+生成方法：
+
+```powershell
+(Get-FileHash -Algorithm SHA256 .\ArsNovaAgens.apk).Hash.ToLower()
+# 或者用 release 的 asset digest：gh api repos/YSCTG/ArsNova-Agens/releases/tags/v101.100 --jq '.assets[]|select(.name|endswith(".apk"))|.digest'
 ```
 
 ## Cloudflare 路线（推荐 R2 + 自定义域名）
@@ -61,12 +70,12 @@ https://dl.example.com/update.json
 ```
 
 **注意**：`update.json` 也需要一个国内可达的地址。如果 jsDelivr / raw 都不稳，就把它也放到同一个域名下，
-然后把 App 的检查源指过去——`Updater` 的清单列表里已经有 jsDelivr / raw / 两个代理，再加一个自有域名是
+然后把 App 的检查源指过去——`Updater` 的清单列表里已经有 jsDelivr / raw / gh-proxy.org，再加一个自有域名是
 一行常量的事。
 
 ## 检查清单
 
-1. `wrangler r2 object put` 上传 APK 与 update.json
+1. `wrangler r2 object put` 上传 APK 与 update.json（清单里 `sha256` 必须等于 APK 的 SHA-256）
 2. 浏览器打开 `https://dl.example.com/update.json`，能看到 JSON
 3. 浏览器打开 `https://dl.example.com/apk/ArsNovaAgens.apk`，**能开始下载**（这一步最关键）
 4. 改 `update.json` 的 `version` 为比手机上新一档的号

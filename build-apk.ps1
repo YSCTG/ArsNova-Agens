@@ -10,21 +10,41 @@ param(
     # Release builds must reuse the existing signing key. If dshs.keystore is missing we fail
     # instead of silently generating a new identity (old installs could not upgrade over it).
     # Pass -AllowNewKey only for a throwaway dev build.
-    [switch]$AllowNewKey
+    [switch]$AllowNewKey,
+    # Optional toolchain dir (contains jdk-* and android-sdk). Default search: -Toolchain,
+    # $env:DSHS_TOOLCHAIN, <root>\toolchain, sibling dsh-mobile\toolchain, then $env:JAVA_HOME + $env:ANDROID_HOME.
+    [string]$Toolchain = '',
+    # Development only: allow building with missing bundled assets (liblo / lodex / tools.zip).
+    [switch]$AllowMissing
 )
 
 $ErrorActionPreference = 'Stop'
+if ($PSVersionTable.PSVersion.Major -lt 7) {
+    throw "build-apk.ps1 needs PowerShell 7+ (UTF-8 source). Run: pwsh -NoProfile -File build-apk.ps1"
+}
 $Root = Split-Path -Parent $MyInvocation.MyCommand.Path
 $Proj = Join-Path $Root "android"
 $Out  = Join-Path $Root "build\apk"
 
-$TcCandidates = @(
+$TcCandidates = @()
+if ($Toolchain -ne '') { $TcCandidates += $Toolchain }
+if ($env:DSHS_TOOLCHAIN) { $TcCandidates += $env:DSHS_TOOLCHAIN }
+$TcCandidates += @(
     (Join-Path $Root "toolchain"),
     (Join-Path (Split-Path -Parent $Root) "dsh-mobile\toolchain")
 )
 $Tc = $null
 foreach ($c in $TcCandidates) { if (Test-Path (Join-Path $c "android-sdk")) { $Tc = $c; break } }
-if (-not $Tc) { throw "Android toolchain not found (need JDK + android-sdk)" }
+if (-not $Tc -and $env:JAVA_HOME -and $env:ANDROID_HOME -and (Test-Path $env:JAVA_HOME) -and (Test-Path $env:ANDROID_HOME)) {
+    # External JDK + SDK via env vars: build a temp toolchain view with two junctions
+    $Tc = Join-Path ([System.IO.Path]::GetTempPath()) ("arsnova-tc-" + $PID)
+    New-Item -ItemType Directory -Force -Path $Tc | Out-Null
+    $extJdk = Join-Path $Tc "jdk-ext"
+    if (-not (Test-Path $extJdk)) { New-Item -ItemType Junction -Path $extJdk -Target $env:JAVA_HOME | Out-Null }
+    $extSdk = Join-Path $Tc "android-sdk"
+    if (-not (Test-Path $extSdk)) { New-Item -ItemType Junction -Path $extSdk -Target $env:ANDROID_HOME | Out-Null }
+}
+if (-not $Tc) { throw "Android toolchain not found. Pass -Toolchain <dir>, set DSHS_TOOLCHAIN, or set JAVA_HOME + ANDROID_HOME (need JDK 17 + android-sdk)." }
 
 $Sdk = Join-Path $Tc "android-sdk"
 $Jdk = Get-ChildItem $Tc -Directory | Where-Object { $_.Name -like 'jdk-*' } | Select-Object -First 1
@@ -101,6 +121,23 @@ if ((Test-Path $AbZip) -and (Test-Path $AbToolsSrc)) {
     } else {
         throw "AbTools.java has no EXPECT_SHA256 constant"
     }
+}
+
+# ---- 1c. bundled-asset guard (supply chain) ----
+# tools.zip / LibreOffice engine / lodex are gitignored (fetched by tools/fetch-*).
+# A clean clone that forgot to fetch them used to build a silently reduced APK and report [OK].
+$missingAssets = @()
+if (-not (Test-Path (Join-Path $Proj "assets\tools.zip"))) { $missingAssets += "assets/tools.zip (node/python toolchain)" }
+if (-not (Test-Path (Join-Path $Proj "native\arm64-v8a\liblo-native-code.so"))) { $missingAssets += "liblo-native-code.so (tools/fetch-lok.ps1)" }
+if (-not (Test-Path (Join-Path $Proj "lodex\classes2.dex"))) { $missingAssets += "lodex/classes2.dex (tools/fetch-lok.ps1)" }
+if ($missingAssets.Count -gt 0) {
+    Write-Host ''
+    Write-Host '  [WARN] bundled assets missing:' -ForegroundColor Yellow
+    foreach ($m in $missingAssets) { Write-Host ('      - ' + $m) -ForegroundColor Yellow }
+    if (-not $AllowMissing) {
+        throw "Missing bundled assets. Fetch them first (tools/fetch-lok.ps1 etc.), or pass -AllowMissing for a dev-only reduced APK."
+    }
+    Write-Host '  [WARN] -AllowMissing: building a reduced APK (do NOT release this).' -ForegroundColor Yellow
 }
 
 # —— 守卫：dex 包要调宿主的 *Pub 方法，包私有会 IllegalAccessError ——
@@ -402,6 +439,10 @@ Remove-Item $final -ErrorAction SilentlyContinue
     --out $final $aligned
 if ($LASTEXITCODE -ne 0) { throw "apksigner failed" }
 & $ApkSigner verify $final 2>&1 | ForEach-Object { Write-Host "   $_" }
+if ($LASTEXITCODE -ne 0) {
+    Remove-Item $final -ErrorAction SilentlyContinue
+    throw "apksigner verify failed (exit $LASTEXITCODE) - refusing to keep an unverified APK"
+}
 # Signer identity check: dev builds (-AllowNewKey) may use another key, release builds must not.
 $ExpectedCert = "775f56eefea617bdf143cf96867fae8e26fb54266f2df66d5a15fc0bd12258e7"
 $certOut = (& $ApkSigner verify --print-certs $final 2>&1 | Out-String)
@@ -409,10 +450,12 @@ if ($certOut -match "certificate SHA-256 digest:\s*([0-9a-fA-F]{64})") {
     $certSha = $Matches[1].ToLower()
     Write-Host "   signer cert SHA-256: $certSha"
     if (-not $AllowNewKey -and $certSha -ne $ExpectedCert) {
+        Remove-Item $final -ErrorAction SilentlyContinue
         throw "APK is NOT signed with the release key (cert $certSha != $ExpectedCert)"
     }
 } else {
-    Write-Host "   [!] could not read signer cert digest"
+    Remove-Item $final -ErrorAction SilentlyContinue
+    throw "could not read signer cert digest from apksigner --print-certs"
 }
 
 $f = Get-Item $final
