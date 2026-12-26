@@ -108,20 +108,20 @@ fail-closed 之后整包工具静默消失（`pc_*` 就是这么"不存在"的�
 
 ## 六、工具与能力模型
 
-**113 个工具 / 28 个能力 / 3 个档位 + 虚拟屏后端档 VD。**（2026-12-18：`relay` 7 个工具移出；新增 `vdisplay` 12 个工具 / 4 个能力。2026-12-20：`adb` 工具的 `action=shell` 拆为能力 `adb.shell`，恒 CONFIRM、后台硬拒）
+**113 个工具 / 28 个能力 / 3 个档位 + 虚拟屏后端档 VD。**（2026-12-18：`relay` 7 个工具移出；新增 `vdisplay` 12 个工具 / 4 个能力。2026-12-20：`adb` 工具的 `action=shell` 拆为能力 `adb.shell`，恒 CONFIRM、后台硬拒。2026-12-26：安全 High 修复——`adb` 的 `install` 归入 `pkg.install`、`uninstall` 归入 `pkg.uninstall`、`import_key` 归入 `adb.shell`，`app_run` / `apk_install` 归入 `pkg.install`；`pkg.install` 与 `pkg.uninstall` 从恒不可用的 ADB 档改挂 APP 档；新增 `schedule.add`；删除零引用的 `sys.settings` / `sys.input`）
 
 | 档位 | 含义 |
 |---|---|
 | `APP` | 普通应用权限 |
 | `A11Y` | 无障碍（读界面树、点击） |
-| `ADB` | 系统级（装卸应用、改设置、注入按键） |
+| `ADB` | 系统级（2026-12-26 起表内暂无能力挂这一档：`Agent` 里 `adb` 档恒 false，装卸应用改挂 APP 档，由 `AdbCli.enabled` 检查「Android shell 是否启用」） |
 
 按能力分组的工具数：
 
 ```
-fs.read 25 · agent.spawn 21 · fs.write 17 · net.fetch 10 · shell 9
+fs.read 25 · agent.spawn 20 · fs.write 17 · net.fetch 10 · shell 9
 vdisplay.act 4 · vdisplay.session 4 · vdisplay.read 3 · ui.inspect 4 · code.install 4 · ui.act 4
-app.launch 3 · mcp.call 2 · vdisplay.capture 1
+pkg.install 2 · mcp.call 2 · app.launch 1 · vdisplay.capture 1 · schedule.add 1 · code.exec 1
 app.list · notify · net.listen · screen.capture · agent.render（各 1）
 ```
 
@@ -262,8 +262,9 @@ App 侧下载后校验、缓存复用时也校验，不匹配删包拒装。
 
 > **口径**：三个行数都是逐文件 `-split "\n"` 累计（每个文件末尾的空行算一行）；
 > 按 `Get-Content` 数行是 46,267 / 14,147 / 32,120。
-> **能力**：`Policy.java` 里现有 29 条 `put(`（2026-12-20），其中 `ui.read` 与 `ui.inspect` 同义，
-> 所以"28 个能力"是按语义数；要复核请数 `put(` 并减这一对。后台/无人值守硬拒名单见 `Policy.neverAuto`。
+> **能力**：`Policy.java` 里现有 28 条 `put(`（2026-12-26：删 `sys.settings` / `sys.input`，加 `schedule.add`），
+> 与上表「28 个能力」同口径；其中 `ui.read` 与 `ui.inspect` 行为相同，按语义算是 27 个。
+> 后台/无人值守硬拒名单见 `Policy.neverAuto`。
 
 ---
 

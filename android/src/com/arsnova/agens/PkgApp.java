@@ -49,20 +49,24 @@ public final class PkgApp {
     static final class Adb extends Kernel.PkgTool {
         public String name() { return "adb"; }
         public String capability() { return "shell"; }
-        /** 真正危险的只有 action=shell：按参数换成 adb.shell（恒 CONFIRM，后台硬拒）。其余动作仍是 shell。 */
+        /**
+         * 按动作分能力（纯函数在 ToolPolicy.adbCapability，PolicyVsTest 直接断言）：
+         * shell / import_key → adb.shell，install → pkg.install，uninstall → pkg.uninstall
+         * （全部 CONFIRM + 后台硬拒）；只有 status / connect / pair 留在 shell（只建通道，不执行命令）。
+         */
         @Override public String capability(JSONObject a) {
-            String act = a == null ? "" : a.optString("action", "status").trim();
-            return "shell".equals(act) ? "adb.shell" : "shell";
+            return ToolPolicy.adbCapability(a == null ? "" : a.optString("action", "status"));
         }
         public String description() {
-            return "设备内 adb（shell 身份）：status / connect / pair / install / import_key / shell（shell 每次都要确认）。";
+            return "设备内 adb（shell 身份）：status / connect / pair / install / uninstall / import_key / shell"
+                    + "（install / uninstall / import_key / shell 每次都要确认）。";
         }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
-                    new String[]{"action", "host", "code", "path", "command", "timeout"},
-                    new String[]{"string", "string", "string", "string", "string", "integer"},
-                    new String[]{"status/connect/pair/install/import_key/shell",
-                            "host:port", "配对码", "本地路径", "要执行的命令", "超时毫秒"}),
+                    new String[]{"action", "host", "code", "path", "command", "timeout", "package"},
+                    new String[]{"string", "string", "string", "string", "string", "integer", "string"},
+                    new String[]{"status/connect/pair/install/uninstall/import_key/shell",
+                            "host:port", "配对码", "本地路径", "要执行的命令", "超时毫秒", "包名（uninstall 用）"}),
                     new String[]{"action"});
         }
         public String call(JSONObject a, Kernel.Ctx ctx) {
@@ -71,9 +75,10 @@ public final class PkgApp {
             if ("connect".equals(act)) return AdbCli.connect(ctx.app(), a.optString("host", ""));
             if ("pair".equals(act)) return AdbCli.pair(ctx.app(), a.optString("host", ""), a.optString("code", ""));
             if ("install".equals(act)) return AdbCli.install(ctx.app(), a.optString("path", ""));
+            if ("uninstall".equals(act)) return AdbCli.uninstall(ctx.app(), a.optString("package", ""));
             if ("import_key".equals(act)) return AdbCli.importKey(ctx.app(), a.optString("path", ""));
             if ("shell".equals(act)) return AdbCli.shell(ctx.app(), a.optString("command", ""), a.optInt("timeout", 20000));
-            return "错误：action 只能是 status / connect / pair / shell";
+            return "错误：action 只能是 status / connect / pair / install / uninstall / import_key / shell";
         }
     }
 
@@ -153,7 +158,8 @@ public final class PkgApp {
 
     static final class Run extends Kernel.PkgTool {
         public String name() { return "app_run"; }
-        public String capability() { return "app.launch"; }
+        /** 它会经 AdbCli.install 静默装 APK —— 按安装应用（pkg.install，CONFIRM + 后台硬拒）过闸。 */
+        public String capability() { return "pkg.install"; }
         public String description() { return "编译并安装运行工作区里的 app 工程。"; }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(
@@ -183,7 +189,8 @@ public final class PkgApp {
 
     static final class Install extends Kernel.PkgTool {
         public String name() { return "apk_install"; }
-        public String capability() { return "app.launch"; }
+        /** 安装应用：pkg.install（CONFIRM + 后台硬拒），不再挂在 AUTO 的 app.launch 上。 */
+        public String capability() { return "pkg.install"; }
         public String description() { return "把工作区里的 .apk 交给系统安装器（用户要点确认）。"; }
         public JSONObject schema() throws Exception {
             return ToolCatalog.schema(ToolCatalog.props(

@@ -676,7 +676,12 @@ public final class PkgImport {
 
     static final class DshProbeTool extends Kernel.PkgTool {
         public String name() { return "plugin_dsh_probe"; }
-        public String capability() { return "shell"; }
+        /**
+         * probe 模式会把工作区里的任意目录交给 `node host.mjs`：host.mjs 直接 import 入口并
+         * runPlugin —— 等于运行外部来源的脚本。必须按 code.exec 过闸（三档 CONFIRM + 后台硬拒），
+         * 不能再挂 AUTO 的 shell（2026-12-26 审计 H-3）。
+         */
+        public String capability() { return "code.exec"; }
         public String description() {
             return "用真正的 Cordis 容器跑一个 DSH 插件，报出它访问了哪些服务、注册了什么。"
                     + "做兼容前的探路：先看它要什么，再决定填哪些 shim。";

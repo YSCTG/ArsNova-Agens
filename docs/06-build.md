@@ -97,10 +97,10 @@ git push
 ## 自动测试
 
 ```powershell
-pwsh -NoProfile -File tools\test\run-tests.ps1     # Policy / 授权 / 版本边界，50 条断言（纯 JVM）
+pwsh -NoProfile -File tools\test\run-tests.ps1     # Policy / 授权 / 版本边界 / 危险命令判定，112 条断言（纯 JVM）
 ```
 
-- 对着 toolchain 的 `android.jar` 桩编译 `Policy.java` + `Prefs.java` + `PolicyVsTest.java`，不需要设备。
+- 对着 toolchain 的 `android.jar` 桩编译 `Policy.java` + `ToolPolicy.java` + `Run.java` + `Prefs.java` + `PolicyVsTest.java`，不需要设备（脚本会传 `-Darsnova.src=<源码目录>`，给「工具能力声明」的源码级断言定位）。
 - 真机 helper 协议测试客户端：`node tools/test/vstest.mjs <port> <token> '<json>'`（配合内置 adb 的端口转发，见 `docs/虚拟屏设计-2026-12-18.md` §10）。
 - 其余（界面、vdisplay、打包）靠真机手测；构建期还有上面的可见性 / 签名守卫。
 

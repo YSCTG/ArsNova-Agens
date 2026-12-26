@@ -464,7 +464,21 @@ public final class Kernel {
         } else if (cap != null && cap.startsWith("net.")) {
             keys = new String[]{"url", "host", "endpoint", "query"};
         } else if ("shell".equals(cap) || "adb.shell".equals(cap)) {
-            keys = new String[]{"command", "cmd"};
+            // adb action=shell 取 command；action=import_key 只有 path，得让确认框看见要导入哪个文件
+            keys = new String[]{"command", "cmd", "path", "file"};
+        } else if ("pkg.install".equals(cap) || "pkg.uninstall".equals(cap)) {
+            // adb install 取 path；adb uninstall 取 package；app_run 取 workspace（没给才退回工程名）
+            keys = new String[]{"path", "package", "workspace", "name", "file"};
+        } else if ("schedule.add".equals(cap)) {
+            // 定时任务确认框必须让人看见「到点要跑的那句话」和频率 —— 只给任务名等于让人盲签（H-2 自审）
+            String nm = args.optString("name", "").trim();
+            String pr = args.optString("prompt", "").trim();
+            String when = args.optString("cron", "").trim();
+            if (when.isEmpty()) when = args.optString("daily", "").trim();
+            if (when.isEmpty()) when = args.optString("weekly", "").trim();
+            if (when.isEmpty()) when = "每 " + Math.max(1, args.optInt("minutes", 60)) + " 分钟";
+            String s = nm + "（" + when + "）\n" + pr;
+            return s.length() > 600 ? s.substring(0, 600) + "…" : s;
         } else if ("code.exec".equals(cap)) {
             keys = new String[]{"script", "path", "file", "code"};
         } else if ("code.install".equals(cap)) {

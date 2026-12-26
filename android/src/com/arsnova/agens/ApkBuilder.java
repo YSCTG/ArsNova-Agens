@@ -318,6 +318,13 @@ public final class ApkBuilder {
             sb.append("manifest 里没解析到包名/入口，跳过。");
             return sb.toString();
         }
+        // manifest 是工作区里可被模型改写的文件：包名/入口名会拼进下面的 adb shell 命令，
+        // 先过白名单（只允许 Java 包名/类名字符），别让一个 `;` 或 `"` 借 shell 身份执行（H-1 同类）。
+        if (!ToolPolicy.safePackage(pkg) || !ToolPolicy.safeComponent(act)) {
+            sb.append("manifest 里的包名/入口名不合法（").append(oneLine(pkg)).append(" / ")
+              .append(oneLine(act)).append("），跳过安装与启动。");
+            return sb.toString();
+        }
 
         // 旧实例先停掉，否则装完起来的可能还是老的
         AdbCli.shell(c, "am force-stop " + pkg, 15000);

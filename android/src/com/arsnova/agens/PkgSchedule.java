@@ -41,7 +41,11 @@ public final class PkgSchedule {
 
     static final class Add extends Kernel.PkgTool {
         public String name() { return "schedule_add"; }
-        public String capability() { return "agent.spawn"; }
+        /**
+         * 定时任务到点由 ScheduleRunService 以 Headless（无人值守）跑模型写的 prompt ——
+         * 创建它必须经用户确认（schedule.add：CONFIRM + 后台/无人值守会话硬拒，H-2）。
+         */
+        public String capability() { return "schedule.add"; }
         public String description() {
             return "建定时任务。间隔用 minutes；也可以给 cron、daily(HH:mm)、weekly(「1,3,5 09:00」)。";
         }

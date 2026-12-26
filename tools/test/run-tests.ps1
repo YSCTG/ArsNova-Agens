@@ -33,10 +33,13 @@ New-Item -ItemType Directory -Force -Path $Out | Out-Null
 $src = Join-Path $Proj 'src\com\arsnova\agens'
 $files = @(
     (Join-Path $src 'Policy.java'),
+    (Join-Path $src 'ToolPolicy.java'),
+    (Join-Path $src 'Run.java'),
     (Join-Path $src 'Prefs.java'),
     (Join-Path $Here 'PolicyVsTest.java')
 )
 & $Javac -encoding UTF-8 -cp $AndroidJar -d $Out @files
 if ($LASTEXITCODE -ne 0) { throw 'javac failed' }
-& $Java -cp ($Out + ';' + $AndroidJar) PolicyVsTest
+# -Darsnova.src：给「每个 CONFIRM 能力都必须在 Policy 之外有声明」的源码级断言定位源码目录
+& $Java "-Darsnova.src=$src" -cp ($Out + ';' + $AndroidJar) PolicyVsTest
 exit $LASTEXITCODE

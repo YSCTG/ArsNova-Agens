@@ -178,6 +178,9 @@ public final class AdbCli {
                     + "或打开无线调试配对（当前候补地址 " + java.util.Arrays.toString(candidates(c)) + "）";
         }
         String out = run(c, new String[]{"-s", s, "shell", cmd}, timeoutMs);
+        // 注意：cmd 是调用方给的完整命令字符串（由 adb 原样送给 adbd shell）。
+        // 各调用方在拼 cmd 时必须先把变量过白名单（如 ToolPolicy.safePackage/safeAdbPath），
+        // 不要把模型/工作区给的文本直接拼进来（H-1）。
         // 审计不落明文：命令里可能有密码/验证码/令牌（input text / settings put …），只记头、长度、哈希前缀
         Audit.record(c, "adb", "shell", digestOf(cmd) + " → " + out.length() + " 字");
         return out.isEmpty() ? "（无输出）" : out;
@@ -240,36 +243,93 @@ public final class AdbCli {
 
 
     /**
-     * 一键安装：{@code pm install -r <path>}。
+     * 一键安装：{@code adb push} 到 /data/local/tmp 再 {@code pm install -r}。
      *
      * 为什么用 shell 而不是 Intent：应用内起安装器要用户点一次"安装"，
      * 而 shell 身份下 pm install 是直接装完，适合"编完立刻装"的闭环。
      * 只能装 workspace 这类 shell 读得到的位置（app 私有目录不行）。
+     *
+     * 2026-12-26（H-1）：以前把 path 用双引号拼进 `cp -f "<path>" …` 交给 `adb shell`
+     * （uid 2000 执行），路径里一个 " 就能闭合引号注入任意命令。现在拷贝改用 argv 形式的
+     * `adb push`，不经过任何 shell 解析；path 只过白名单（绝对路径 + 无控制字符/shell 元字符）。
      */
     public static String install(Context c, String apkPath) {
         if (!enabled(c)) return "错误：Android shell 未启用（设置 → Android shell 打开后再用）";
         String path = apkPath == null ? "" : apkPath.trim();
         if (path.isEmpty()) return "错误：apk 路径为空";
-        if (!path.startsWith("/")) return "错误：请给绝对路径（例 /sdcard/ArsNovaAgens/apps/hello/hello-signed.apk）";
+        if (!ToolPolicy.safeAdbPath(path)) {
+            return "错误：apk 路径不合法（需 / 开头的绝对路径，且不含控制字符或 shell 元字符；"
+                    + "例 /sdcard/ArsNovaAgens/apps/hello/hello-signed.apk）";
+        }
+        // 只推普通 .apk 文件（与 apk_install 同一套检查）：path 指向目录时 adb push 会在暂存位建目录，
+        // rm -f 删不掉、之后的安装全被卡死；指向 /sdcard/ 还会把整个共享存储往 /data/local/tmp 拷。
+        File src = new File(path);
+        if (!src.isFile()) return "错误：找不到文件或不是普通文件：" + path;
+        if (!src.getName().toLowerCase(java.util.Locale.US).endsWith(".apk")) {
+            return "错误：不是 .apk 文件：" + path;
+        }
         // pm install 的 system_server 读不了 /sdcard（SELinux: fuse），
         // 必须先由 shell 拷到 /data/local/tmp 再装 —— 这是它自己的报错给的建议。
+        String s = ensureConnected(c);
+        if (s.isEmpty()) {
+            String dev = run(c, new String[]{"devices"}, 8000);
+            if (looksUnauthorized(dev)) {
+                return "错误：设备未授权（unauthorized）。在设置里导入手已授权的 adbkey，"
+                        + "或用无线调试配对码配对后再连接。";
+            }
+            return "错误：连不上 adbd。adbd 需要在 TCP 上监听：插电脑执行一次 adb tcpip 5555，"
+                    + "或打开无线调试配对（当前候补地址 " + java.util.Arrays.toString(candidates(c)) + "）";
+        }
         String staged = "/data/local/tmp/arsnova-install.apk";
-        String cp = shell(c, "cp -f \"" + path + "\" " + staged + " && ls -l " + staged, 60000);
-        if (cp.contains("No such file") || cp.contains("Permission denied")) {
-            return "错误：复制 APK 到 /data/local/tmp 失败：" + oneLine(cp);
+        // 先清掉上次残留（可能是文件，也可能是旧版本意外留下的目录）：-rf 对固定路径安全，
+        // 也保证推送失败时不会让 pm install 装到上一次的旧包。
+        shell(c, "rm -rf " + staged, 15000);
+        // 成败看退出码，不在输出里搜 "error"/"failed" —— adb push 的成功摘要会原样回显本地路径，
+        // 路径里带 error 之类字样会被误判（自审）；超时也不会带任何失败关键词。
+        Exec cp = exec(c, new String[]{"-s", s, "push", path, staged}, 60000);
+        if (cp.code != 0) {
+            return "错误：推送 APK 到 /data/local/tmp 失败（退出码 " + cp.code + "）："
+                    + oneLine(cp.text.isEmpty() ? "（无输出）" : cp.text);
         }
         String out = shell(c, "pm install -r " + staged, 120000);
-        shell(c, "rm -f " + staged, 20000);
+        shell(c, "rm -rf " + staged, 20000);
         Log.i(TAG, "adb install " + path + " → " + oneLine(out));
         Audit.record(c, "adb", "安装", path + " · " + oneLine(out));
         if (out.contains("Success")) return "安装成功：" + path;
         return out.isEmpty() ? "安装没有输出（可能失败）" : out;
     }
 
-    /** 把本机 adb 跑起来；返回合并输出。 */
+    /**
+     * 卸载应用：{@code pm uninstall <包名>}（shell 身份）。
+     * 包名先过白名单（ToolPolicy.safePackage），不接受任意文本 —— 这是 pkg.uninstall 能力的落点。
+     */
+    public static String uninstall(Context c, String pkgName) {
+        if (!enabled(c)) return "错误：Android shell 未启用（设置 → Android shell 打开后再用）";
+        String pkg = pkgName == null ? "" : pkgName.trim();
+        if (!ToolPolicy.safePackage(pkg)) return "错误：包名不合法（例 com.example.app）";
+        String out = shell(c, "pm uninstall " + pkg, 60000);
+        Log.i(TAG, "adb uninstall " + pkg + " → " + oneLine(out));
+        Audit.record(c, "adb", "卸载", pkg + " · " + oneLine(out));
+        if (out.contains("Success")) return "卸载成功：" + pkg;
+        return out.isEmpty() ? "卸载没有输出（可能失败）" : out;
+    }
+
+    /** exec() 的结果：合并输出 + 退出码（-1 = 没跑起来 / 超时被杀）。 */
+    private static final class Exec {
+        final String text;
+        final int code;
+        Exec(String text, int code) { this.text = text; this.code = code; }
+    }
+
+    /** 把本机 adb 跑起来；返回合并输出（兼容旧调用方）。 */
     private static String run(Context c, String[] args, int timeoutMs) {
+        return exec(c, args, timeoutMs).text;
+    }
+
+    /** 同 run，但带上退出码：推 APK 等需要判断成败的地方不能靠输出里有没有某个词。 */
+    private static Exec exec(Context c, String[] args, int timeoutMs) {
         try {
-            if (!installed(c)) return "";
+            if (!installed(c)) return new Exec("", -1);
             List<String> cmd = new ArrayList<>();
             cmd.add(bin(c).getAbsolutePath());
             for (String a : args) cmd.add(a);
@@ -296,13 +356,13 @@ public final class AdbCli {
             boolean done = p.waitFor(timeoutMs <= 0 ? 15000 : timeoutMs, java.util.concurrent.TimeUnit.MILLISECONDS);
             if (!done) {
                 pp.destroyForcibly();
-                return sb.toString() + "\n（超时，已终止）";
+                return new Exec(sb.toString() + "\n（超时，已终止）", -1);
             }
             reader.join(1500);
-            return sb.toString().trim();
+            return new Exec(sb.toString().trim(), p.exitValue());
         } catch (Throwable t) {
             Log.i(TAG, "adb 执行失败: " + t);
-            return "";
+            return new Exec("", -1);
         }
     }
 

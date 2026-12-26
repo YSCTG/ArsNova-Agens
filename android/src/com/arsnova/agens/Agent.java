@@ -493,11 +493,15 @@ public final class Agent {
                 String base = baseOf(text);
                 // 用户自己在要求里就说了"删/清空/格式化"，那就不用再问一遍（只对同一类命令生效，F40）。
                 // 只看用户打的字 —— 工具输出里的"删"不算，否则网页内容能冒充授权。
-                if (base != null && (dangerOk.contains(base) || userAskedForCommand(lastUserText, text))) {
+                // 2026-12-26（H-2）：只有用户正看着的交互会话才认这两条免问理由。
+                // 后台会话 / 定时任务（Headless）的 foreground() 为 false —— 直接问 listener：
+                // Headless 恒拒绝，后台会话拒绝不可回滚动作；绝不让模型写的 prompt 冒充用户原话。
+                boolean fg = listener != null && listener.foreground();
+                if (fg && base != null && (dangerOk.contains(base) || userAskedForCommand(lastUserText, text))) {
                     return true;
                 }
                 boolean ok = listener.confirm(title, text);
-                if (ok && base != null) dangerOk.add(base);
+                if (ok && base != null && fg) dangerOk.add(base);
                 return ok;
             }
             @Override public void onTodo(String summary) { listener.onTodo(summary); }
@@ -790,7 +794,11 @@ public final class Agent {
     public void run(String userText, List<String> imagePaths) { run(userText, imagePaths, false); }
 
     public void run(String userText, List<String> imagePaths, boolean resumeMode) {
-        if (userText != null) lastUserText = userText;
+        // 只有前台交互会话里用户自己打的字才算「用户原话」；定时任务（Headless）的 prompt 是
+        // 模型经 schedule_add 写的，不能冒充用户要求（H-2）。
+        if (userText != null) {
+            lastUserText = (listener != null && listener.foreground()) ? userText : "";
+        }
         // 长任务：进前台服务，避免退到后台被系统冻结（收尾处配对 end）
         // 上一轮按过停止后 cancelled 会一直是 true，下一次发送就在第一行 return 掉，
         // 表现就是「对话死了、发什么都没用」。新一轮开始时必须清掉。

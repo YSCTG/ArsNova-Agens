@@ -61,6 +61,9 @@ public final class Policy {
         put("net.fetch",      Tier.APP,  Decision.AUTO,    "网络访问");
         put("net.listen",     Tier.APP,  Decision.AUTO,    "本机监听端口（本地服务给谁连）");
         put("agent.spawn",    Tier.APP,  Decision.AUTO,    "子智能体 / 循环");
+        // 定时任务 = 到点无人值守执行模型写的 prompt（ScheduleRunService 用 Headless 监听器跑）。
+        // 恒为 CONFIRM，后台/无人值守会话硬拒：不能再让模型自己悄悄排一条"清理…"到点执行（H-2）。
+        put("schedule.add",   Tier.APP,  Decision.CONFIRM, "创建定时任务（到点无人值守执行）");
         put("mcp.call",       Tier.APP,  Decision.AUTO,    "调用 MCP server 的工具");
         put("agent.render",   Tier.APP,  Decision.AUTO,    "在对话里渲染 HTML/网页");
         put("screen.capture", Tier.APP,  Decision.AUTO,    "截屏（MediaProjection，需一次性授权）");
@@ -69,10 +72,14 @@ public final class Policy {
         // 未知能力一律 DENY，等于那个工具永远是坏的。
         put("ui.inspect",     Tier.A11Y, Decision.AUTO,    "读界面树（同上）");
         put("ui.act",         Tier.A11Y, Decision.AUTO,    "在界面上点击/滑动/输入");
-        put("sys.settings",   Tier.ADB,  Decision.CONFIRM, "改系统设置");
-        put("pkg.install",    Tier.ADB,  Decision.CONFIRM, "安装应用");
-        put("pkg.uninstall",  Tier.ADB,  Decision.CONFIRM, "卸载应用");
-        put("sys.input",      Tier.ADB,  Decision.CONFIRM, "注入按键");
+        // 安装 / 卸载应用走内置 adb 客户端（AdbCli.install 用 argv 的 adb push + pm install）。
+        // 它们和 adb.shell 一样挂 APP 档：真正的门槛在 AdbCli 里检查「Android shell 是否启用」，
+        // 能力本身恒为 CONFIRM（三档都问）且后台/无人值守硬拒。
+        // 以前这四个能力挂 Tier.ADB —— 而 Agent 里 adb 档恒为 false，等于永远 DENY，
+        // 从来没有任何工具敢声明它们（2026-12-26 审计 H-1）。sys.settings / sys.input
+        // 至今没有任何工具或闸门使用，已删除，不再画空头支票。
+        put("pkg.install",    Tier.APP,  Decision.CONFIRM, "安装应用（内置 adb 的 pm install / 系统安装器）");
+        put("pkg.uninstall",  Tier.APP,  Decision.CONFIRM, "卸载应用（内置 adb 的 pm uninstall）");
         // shell 不再只属于 root：以 app 自己的身份跑 /system/bin/sh 是允许的，
         // 有 root 就用 su，没有就用 app uid —— 终端能力对所有人开放，但每次都要确认。
         put("shell",          Tier.APP,  Decision.AUTO,    "终端（app 身份；不可回滚的命令仍会问一次）");
@@ -100,6 +107,9 @@ public final class Policy {
 
     public static Cap cap(String name) { return CAPS.get(name); }
 
+    /** 能力表里的全部能力名（顺序同表）。给自检与 JVM 单测用。 */
+    public static java.util.List<String> names() { return new java.util.ArrayList<>(CAPS.keySet()); }
+
     // ---------------- 权限模式 ----------------
     //
     // 三档，用户自己选：
@@ -117,18 +127,18 @@ public final class Policy {
     /** 审批模式：这些都要先问过才做。 */
     private static final java.util.Set<String> ASK_APPROVE = new java.util.HashSet<>(java.util.Arrays.asList(
             "fs.write", "shell", "adb.shell", "code.install", "code.exec", "net.egress",
-            "pkg.install", "pkg.uninstall", "sys.settings", "sys.input",
+            "pkg.install", "pkg.uninstall", "schedule.add",
             "ui.act", "screen.capture", "mcp.call", "app.launch",
             "vdisplay.read", "vdisplay.capture", "vdisplay.act", "vdisplay.session"));
 
     /** 常规模式：只有不可回滚、越界、执行别人代码这几类才问。 */
     private static final java.util.Set<String> ASK_NORMAL = new java.util.HashSet<>(java.util.Arrays.asList(
             "code.install", "code.exec", "net.egress", "pkg.install", "pkg.uninstall",
-            "sys.settings", "sys.input", "adb.shell", "vdisplay.session"));
+            "schedule.add", "adb.shell", "vdisplay.session"));
 
     /** 自动模式：极危才问 —— 装/跑别人的代码、卸载、改系统设置。 */
     private static final java.util.Set<String> ASK_EXTREME = new java.util.HashSet<>(java.util.Arrays.asList(
-            "code.install", "code.exec", "pkg.uninstall", "sys.settings", "adb.shell", "vdisplay.session"));
+            "code.install", "code.exec", "pkg.install", "pkg.uninstall", "adb.shell", "vdisplay.session"));
 
     /**
      * 后台/无人值守会话（用户切到别的会话、定时任务）一律硬拒的能力。
@@ -138,7 +148,7 @@ public final class Policy {
      */
     private static final java.util.Set<String> NEVER_BACKGROUND = new java.util.HashSet<>(java.util.Arrays.asList(
             "code.install", "code.exec", "pkg.install", "pkg.uninstall",
-            "sys.settings", "sys.input", "net.egress", "adb.shell",
+            "net.egress", "adb.shell", "schedule.add",
             "vdisplay.session", "vdisplay.act"));
 
     /** 这个能力是否禁止在后台/无头会话里自动放行。 */

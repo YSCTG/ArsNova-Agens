@@ -1,10 +1,65 @@
 import com.arsnova.agens.Policy;
+import com.arsnova.agens.Run;
+import com.arsnova.agens.ToolPolicy;
 
 public class PolicyVsTest {
     static int fail = 0, pass = 0;
     static void eq(String name, Object got, Object want) {
         if (String.valueOf(got).equals(String.valueOf(want))) { pass++; System.out.println("  OK   " + name); }
         else { fail++; System.out.println("  FAIL " + name + " got=" + got + " want=" + want); }
+    }
+
+    static String srcDir() {
+        return System.getProperty("arsnova.src", "android/src/com/arsnova/agens");
+    }
+
+    static String fileText(String name) {
+        try { return new String(java.nio.file.Files.readAllBytes(
+                new java.io.File(srcDir(), name).toPath()), "UTF-8"); }
+        catch (Throwable ignored) { return ""; }
+    }
+
+    /** 拼起宿主源码（除 Policy 自己）用于「每个 CONFIRM 能力都有人用」的源码级断言。 */
+    static String hostSources() {
+        java.io.File dir = new java.io.File(srcDir());
+        StringBuilder sb = new StringBuilder();
+        java.io.File[] fs = dir.listFiles();
+        if (fs == null) return "";
+        for (java.io.File f : fs) {
+            String n = f.getName();
+            if (!n.endsWith(".java") || n.equals("Policy.java")) continue;
+            try { sb.append(new String(java.nio.file.Files.readAllBytes(f.toPath()), "UTF-8")).append('\n'); }
+            catch (Throwable ignored) {}
+        }
+        return sb.toString();
+    }
+
+    /**
+     * 源码级「能力真的被声明」：只认两类写法 ——
+     *   capability(...) { return "xxx"; } 的字面量，或显式 .gate("xxx", …) / .allow("xxx", …) 调用。
+     * 不再用整段源码 substring 搜索：那样 Kernel/Plugin 里提到 "code.exec" 就能让
+     * DshProbeTool 悄悄改回 shell 还通过测试（2026-12-26 自审）。
+     */
+    static java.util.Set<String> declaredCaps(String src) {
+        java.util.Set<String> out = new java.util.HashSet<>();
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("String\\s+capability\\([^)]*\\)\\s*\\{\\s*return\\s+\"([a-z][a-z0-9.]*)\"\\s*;")
+                .matcher(src);
+        while (m.find()) out.add(m.group(1));
+        java.util.regex.Matcher g = java.util.regex.Pattern
+                .compile("\\.(?:gate|allow)\\(\\s*\"([a-z][a-z0-9.]*)\"")
+                .matcher(src);
+        while (g.find()) out.add(g.group(1));
+        return out;
+    }
+
+    /** 某个 PkgTool 子类 capability() 的字面量（按 "class X extends Kernel.PkgTool" 定位）。 */
+    static String capOfClass(String src, String cls) {
+        java.util.regex.Matcher m = java.util.regex.Pattern
+                .compile("class\\s+" + cls + "\\s+extends\\s+Kernel\\.PkgTool[\\s\\S]*?"
+                        + "String\\s+capability\\(\\)\\s*\\{\\s*return\\s+\"([a-z][a-z0-9.]*)\"")
+                .matcher(src);
+        return m.find() ? m.group(1) : null;
     }
     public static void main(String[] a) {
         eq("vdisplay.session registered", Policy.cap("vdisplay.session") != null, true);
@@ -64,6 +119,85 @@ public class PolicyVsTest {
         eq("summary has adb.shell", Policy.summary(false, false, false, false).contains("adb.shell"), true);
         eq("summary has adb.shell w/o vd", Policy.summary(false, true, false, false).contains("adb.shell"), true);
         eq("summary no vdisplay w/o backend", Policy.summary(false, true, false, false).contains("vdisplay.session"), false);
+        // ---- 2026-12-26 安全 High 修复：H-1（adb 注入 + 能力接线）/ H-2（定时任务确认）/ H-3（probe→code.exec） ----
+        eq("adb shell → adb.shell", ToolPolicy.adbCapability("shell"), "adb.shell");
+        eq("adb import_key → adb.shell", ToolPolicy.adbCapability("import_key"), "adb.shell");
+        eq("adb install → pkg.install", ToolPolicy.adbCapability("install"), "pkg.install");
+        eq("adb uninstall → pkg.uninstall", ToolPolicy.adbCapability("uninstall"), "pkg.uninstall");
+        eq("adb status → shell", ToolPolicy.adbCapability("status"), "shell");
+        eq("adb connect → shell", ToolPolicy.adbCapability("connect"), "shell");
+        eq("adb pair → shell", ToolPolicy.adbCapability("pair"), "shell");
+        eq("adb null → shell", ToolPolicy.adbCapability(null), "shell");
+        eq("pkg.install CONFIRM", Policy.decide("pkg.install", false, false, false, false), Policy.Decision.CONFIRM);
+        eq("pkg.uninstall CONFIRM", Policy.decide("pkg.uninstall", false, false, false, false), Policy.Decision.CONFIRM);
+        eq("neverAuto pkg.install", Policy.neverAuto("pkg.install"), true);
+        eq("neverAuto pkg.uninstall", Policy.neverAuto("pkg.uninstall"), true);
+        eq("extreme pkg.install", Policy.extreme("pkg.install"), true);
+        eq("safeAdbPath ok", ToolPolicy.safeAdbPath("/sdcard/ArsNovaAgens/a.apk"), true);
+        eq("safeAdbPath unicode+space ok", ToolPolicy.safeAdbPath("/sdcard/我的 应用/a.apk"), true);
+        eq("safeAdbPath quote rejected", ToolPolicy.safeAdbPath("/sdcard/x\"; id; echo \""), false);
+        eq("safeAdbPath dollar rejected", ToolPolicy.safeAdbPath("/sdcard/$(id).apk"), false);
+        eq("safeAdbPath backtick rejected", ToolPolicy.safeAdbPath("/sdcard/`id`.apk"), false);
+        eq("safeAdbPath semicolon rejected", ToolPolicy.safeAdbPath("/sdcard/a;id.apk"), false);
+        eq("safeAdbPath relative rejected", ToolPolicy.safeAdbPath("sdcard/a.apk"), false);
+        eq("safeAdbPath newline rejected", ToolPolicy.safeAdbPath("/sdcard/a\nrm -rf /"), false);
+        eq("safeAdbPath empty rejected", ToolPolicy.safeAdbPath(""), false);
+        eq("safePackage ok", ToolPolicy.safePackage("com.example.app"), true);
+        eq("safePackage semicolon rejected", ToolPolicy.safePackage("com.x; id"), false);
+        eq("safePackage flag rejected", ToolPolicy.safePackage("-r"), false);
+        eq("safePackage single segment rejected", ToolPolicy.safePackage("com"), false);
+        eq("safeComponent ok", ToolPolicy.safeComponent("com.example.app.MainActivity$Inner"), true);
+        eq("safeComponent injection rejected", ToolPolicy.safeComponent("com.x.Main; id"), false);
+        // H-2：schedule.add = CONFIRM + 后台硬拒；agent.spawn 仍是 AUTO
+        eq("schedule.add registered", Policy.cap("schedule.add") != null, true);
+        eq("schedule.add CONFIRM", Policy.decide("schedule.add", false, false, false, false), Policy.Decision.CONFIRM);
+        eq("neverAuto schedule.add", Policy.neverAuto("schedule.add"), true);
+        eq("neverAuto agent.spawn=false", Policy.neverAuto("agent.spawn"), false);
+        // H-1：零引用的死能力已删（ADB 档在 Agent 里恒 false，永远 DENY）
+        eq("sys.settings removed", Policy.cap("sys.settings") == null, true);
+        eq("sys.input removed", Policy.cap("sys.input") == null, true);
+        // 源码级：每个 CONFIRM 能力都必须在 Policy 之外被某个工具声明/显式过闸（防止再出现 pkg.install 这种空转能力）
+        String src = hostSources();
+        eq("host sources loaded", src.length() > 10000, true);
+        // 具体工具的能力声明（源码级；H-3/H-2/H-1 的回归哨兵 —— 改回 AUTO 能力就红）
+        String appSrc = fileText("PkgApp.java");
+        String schedSrc = fileText("PkgSchedule.java");
+        String importSrc = fileText("PkgImport.java");
+        eq("plugin_dsh_probe → code.exec", capOfClass(importSrc, "DshProbeTool"), "code.exec");
+        eq("schedule_add → schedule.add", capOfClass(schedSrc, "Add"), "schedule.add");
+        eq("app_run → pkg.install", capOfClass(appSrc, "Run"), "pkg.install");
+        eq("apk_install → pkg.install", capOfClass(appSrc, "Install"), "pkg.install");
+        eq("adb capability via ToolPolicy", java.util.regex.Pattern
+                .compile("capability\\(JSONObject\\s+a\\)\\s*\\{\\s*return\\s+ToolPolicy\\.adbCapability\\(")
+                .matcher(appSrc).find(), true);
+        java.util.Set<String> decls = declaredCaps(src);
+        // adb 工具的能力由 ToolPolicy.adbCapability 按 action 分派：它的全部返回值都算已接线
+        for (String act : new String[]{"shell", "import_key", "install", "uninstall"}) {
+            decls.add(ToolPolicy.adbCapability(act));
+        }
+        int confirmCaps = 0;
+        for (String n : Policy.names()) {
+            Policy.Cap c = Policy.cap(n);
+            if (c != null && c.decision == Policy.Decision.CONFIRM) {
+                confirmCaps++;
+                eq("CONFIRM cap declared by a tool: " + n, decls.contains(n), true);
+            }
+        }
+        eq("has CONFIRM caps", confirmCaps >= 8, true);
+        // Run.dangerousCommand：H-2 依赖它把无人值守的不可回滚命令变成一次「无人可确认 → 拒绝」
+        eq("danger rm -rf /sdcard", Run.dangerousCommand("rm -rf /sdcard/Download"), true);
+        eq("danger rm quoted", Run.dangerousCommand("rm -rf \"/sdcard/Download\""), true);
+        eq("danger rm single-quoted", Run.dangerousCommand("rm -rf '/sdcard/Download'"), true);
+        eq("danger rm --", Run.dangerousCommand("rm -rf -- /sdcard/Download"), true);
+        eq("danger rm --no-preserve-root", Run.dangerousCommand("rm -rf --no-preserve-root /sdcard/Download"), true);
+        eq("danger rm root", Run.dangerousCommand("rm -rf --no-preserve-root /"), true);
+        eq("danger rm -r -f", Run.dangerousCommand("rm -r -f /storage/emulated/0"), true);
+        eq("danger find -delete", Run.dangerousCommand("find /sdcard/Download -delete"), true);
+        eq("danger pm uninstall", Run.dangerousCommand("pm uninstall com.example.app"), true);
+        eq("safe rm build", Run.dangerousCommand("rm -rf build/"), false);
+        eq("safe ls", Run.dangerousCommand("ls -la /sdcard"), false);
+        eq("safe echo rm", Run.dangerousCommand("echo rm"), false);
+        eq("safe find name", Run.dangerousCommand("find /sdcard -name '*.tmp'"), false);
         System.out.println(pass + " pass, " + fail + " fail");
         System.exit(fail == 0 ? 0 : 1);
     }

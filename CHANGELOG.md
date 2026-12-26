@@ -6,6 +6,31 @@
 
 格式参考 [Keep a Changelog](https://keepachangelog.com/)；日期为发版日期（UTC+8）。
 
+## [Unreleased]
+
+### Security（2026-12-26 总检查报告 · 安全 High H-1 / H-2 / H-3 修复）
+
+- **H-1 `adb action=install` 命令注入 + 绕过 `adb.shell` 确认**：`AdbCli.install` 不再把路径拼进
+  `adb shell` 的 `cp -f "<path>" …`，改用 argv 的 `adb push`（路径再过白名单：绝对路径、无控制字符与
+  shell 元字符）；新增 `adb action=uninstall`（包名白名单，`pm uninstall`）；`adb` 工具的
+  `install` / `uninstall` / `import_key`、`app_run`、`apk_install` 分别归入 `pkg.install` /
+  `pkg.uninstall` / `adb.shell`（三档 CONFIRM + 后台硬拒），`pkg.install` / `pkg.uninstall` 从恒不可用的
+  ADB 档改挂 APP 档（真正的门槛是 `AdbCli.enabled`）；删除零引用的 `sys.settings` / `sys.input`；
+  `ApkBuilder.runApp` 对 manifest 里的包名 / 入口名过白名单后才拼进 adb 命令。
+- **H-2 无人值守定时任务绕过危险命令确认**：`Agent.kernelCtx.confirm` 只在 `listener.foreground()` 为真的
+  交互会话里认「用户原话 / 本任务内已批准」两条免问理由——定时任务（Headless）与后台会话直接问 listener
+  （Headless 恒拒绝）；`lastUserText` 只在前台会话里记录用户输入；`schedule_add` 从 `agent.spawn` 改为
+  新能力 `schedule.add`（CONFIRM + 后台/无人值守硬拒）。
+- **H-3 `plugin_dsh_probe` 绕过 `code.exec`**：探针会把工作区目录交给 `node host.mjs` import 并运行
+  Cordis 插件代码，能力从 `shell` 改为 `code.exec`（三档 CONFIRM + 后台硬拒）。
+- **自审加固（修复本身的边角）**：`AdbCli.install` 用 adb 退出码判断 push 成败（不再在输出里搜关键词），
+  只收普通 `.apk` 文件，推送前后 `rm -rf` 暂存位；`Kernel.gateTarget` 给 `schedule.add` 显示 prompt + 频率、
+  给 `import_key` / `app_run` 显示真实文件 / 工作区路径；`Run.dangerousCommand` 先去引号再匹配，并补齐
+  `rm -rf -- /sdcard/…`、`rm -rf --no-preserve-root …`、`find /sdcard/… -delete` 形式。
+- 测试：`PolicyVsTest` 50 → 112 条（新增 `ToolPolicy` 的 adb 动作→能力映射、路径 / 包名 / 组件名白名单、
+  `schedule.add` / `pkg.*` 断言、具体工具能力声明的源码级哨兵（`plugin_dsh_probe` → `code.exec` 等）、
+  `Run.dangerousCommand` 引号 / `--` / `find -delete` 用例）。
+
 ## [101.100] — 2026-12-20
 
 ### Fixed（审计剩余 High / Medium）

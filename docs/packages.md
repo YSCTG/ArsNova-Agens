@@ -2,7 +2,7 @@
 
 > 这张表从源码生成（`Pkg*.java` 里的 `Kernel.Pkg` 与 `PkgTool` 声明），不是手写的。
 
-共 **29 个包**、**113 个工具**、**28 个能力**（2026-12-18：`relay` 已移出默认发行版；新增 `vdisplay` 后台虚拟屏：12 工具 / 4 能力；2026-12-20：`adb` 工具的 `action=shell` 改走新能力 `adb.shell`，恒 CONFIRM）。
+共 **29 个包**、**113 个工具**、**28 个能力**（2026-12-18：`relay` 已移出默认发行版；新增 `vdisplay` 后台虚拟屏：12 工具 / 4 能力；2026-12-20：`adb` 工具的 `action=shell` 改走新能力 `adb.shell`，恒 CONFIRM；2026-12-26：`adb` 的 `action=shell/import_key` → `adb.shell`、`install` → `pkg.install`、`uninstall` → `pkg.uninstall`（`ToolPolicy.adbCapability`），`app_run`/`apk_install` → `pkg.install`，`plugin_dsh_probe` → `code.exec`，`schedule_add` → 新能力 `schedule.add`；删除 `sys.settings`/`sys.input`）。
 
 
 ## 包
@@ -58,13 +58,13 @@
 | `ui_plugin_install` | `code.install` | PkgAgent |
 | `workflow` | `agent.spawn` | PkgAgent |
 | `workflow_script` | `shell` | PkgAgent |
-| `adb` | `shell`（`action=shell` 时按参数走 `adb.shell`） | PkgApp |
-| `apk_install` | `app.launch` | PkgApp |
+| `adb` | 按 `action` 分派（`ToolPolicy.adbCapability`）：`shell` / `import_key` → `adb.shell`，`install` → `pkg.install`，`uninstall` → `pkg.uninstall`，其余 → `shell` | PkgApp |
+| `apk_install` | `pkg.install` | PkgApp |
 | `app_build` | `fs.write` | PkgApp |
 | `app_launch` | `app.launch` | PkgApp |
 | `app_list` | `app.list` | PkgApp |
 | `app_new` | `fs.write` | PkgApp |
-| `app_run` | `app.launch` | PkgApp |
+| `app_run` | `pkg.install` | PkgApp |
 | `game_build` | `fs.write` | PkgApp |
 | `game_new` | `fs.write` | PkgApp |
 | `plugin_lint` | `fs.read` | PkgAuthor |
@@ -93,7 +93,7 @@
 | `goal_set` | `agent.spawn` | PkgGoal |
 | `plugin_dsh_install` | `code.install` | PkgImport |
 | `plugin_dsh_postinstall` | `shell` | PkgImport |
-| `plugin_dsh_probe` | `shell` | PkgImport |
+| `plugin_dsh_probe` | `code.exec` | PkgImport |
 | `plugin_dsh_remove` | `fs.write` | PkgImport |
 | `plugin_import` | `code.install` | PkgImport |
 | `plugin_find` | `fs.read` | PkgLab |
@@ -122,7 +122,7 @@
 | `office_restyle` | `fs.write` | PkgOffice |
 | `office_template` | `fs.write` | PkgOffice |
 | `office_write` | `fs.write` | PkgOffice |
-| `schedule_add` | `agent.spawn` | PkgSchedule |
+| `schedule_add` | `schedule.add` | PkgSchedule |
 | `schedule_list` | `agent.spawn` | PkgSchedule |
 | `schedule_remove` | `agent.spawn` | PkgSchedule |
 | `job_kill` | `shell` | PkgShell |

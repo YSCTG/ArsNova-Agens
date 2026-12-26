@@ -9,16 +9,18 @@
 
 | 模式 | 谁会被问 |
 |---|---|
-| **审批模式** | 需授权的操作都问（13 类：写文件、跑命令、adb shell、装代码、外发数据、装卸载应用、改系统设置、点界面、截屏、MCP、虚拟屏…） |
-| **常规模式**（默认） | 只有危险操作：`code.install` `code.exec` `net.egress` `pkg.install` `pkg.uninstall` `sys.settings` `sys.input` `adb.shell` `vdisplay.session` |
-| **自动模式** | 只拦极危：`code.install` `code.exec` `pkg.uninstall` `sys.settings` `adb.shell` `vdisplay.session` |
+| **审批模式** | 需授权的操作都问（17 类：写文件、跑命令、adb shell、装/卸应用、装/跑代码、外发数据、创建定时任务、点界面、截屏、MCP、启动应用、虚拟屏…） |
+| **常规模式**（默认） | 只有危险操作：`code.install` `code.exec` `net.egress` `pkg.install` `pkg.uninstall` `adb.shell` `schedule.add` `vdisplay.session` |
+| **自动模式** | 决策为 CONFIRM 的同一组能力照样问（`code.install` `code.exec` `net.egress` `pkg.install` `pkg.uninstall` `adb.shell` `schedule.add` `vdisplay.session`）；工具层的普通 `confirm` 直接放行 |
 
 **工作区内**的读、写、跑命令在**任何模式**下都不问 —— 一个跑两步就要确认一次的任务没人会用。
 
-**后台 / 无人值守会话硬拒**（`Policy.neverAuto`，2026-12-20）：`code.install` `code.exec`
-`pkg.install` `pkg.uninstall` `sys.settings` `sys.input` `net.egress` `adb.shell` `vdisplay.session`
-`vdisplay.act` 这 10 类在**后台会话**（用户切到了别的会话）与**定时任务（Headless）**里一律直接拒绝，
+**后台 / 无人值守会话硬拒**（`Policy.neverAuto`）：`code.install` `code.exec`
+`pkg.install` `pkg.uninstall` `net.egress` `adb.shell` `schedule.add` `vdisplay.session`
+`vdisplay.act` 这 9 类在**后台会话**（用户切到了别的会话）与**定时任务（Headless）**里一律直接拒绝，
 **不看 8 小时资源授权**——「本任务内都允许」只对当前会话有效，不会变成后台放行。
+定时任务（Headless）里 `sh` 的危险命令确认同样直接问 listener（恒拒绝）；「用户原话 / 本任务内已批准」
+两条免问理由只在 `foreground()` 为真的交互会话里生效（2026-12-26，H-2）。
 
 ## 二、能力表
 
@@ -33,17 +35,18 @@
 | `net.fetch` | APP | AUTO | 网络访问 |
 | `net.listen` | APP | AUTO | 本机监听端口 |
 | `agent.spawn` | APP | AUTO | 子智能体 / 循环 |
+| `schedule.add` | APP | **CONFIRM** | 创建定时任务（到点由 Headless 无人值守执行模型写的 prompt）；后台/无人值守会话硬拒 |
 | `agent.render` | APP | AUTO | 渲染 HTML |
 | `mcp.call` | APP | AUTO | 调用 MCP 工具 |
 | `screen.capture` | APP | AUTO | 截屏（MediaProjection 需一次性授权） |
-| `shell` | APP | AUTO | 终端（不可回滚的命令另有一次确认）；`adb` 工具的 status/connect/pair/install/import_key |
-| `adb.shell` | APP | **CONFIRM** | `adb` 工具的 `action=shell`：以 shell 身份（uid 2000）执行内置 adb 命令；三档模式都问、后台硬拒。同一工具按参数分能力（`PkgTool.capability(args)`） |
+| `shell` | APP | AUTO | 终端（不可回滚的命令另有一次确认）；`adb` 工具的 status/connect/pair（只建通道，不执行命令） |
+| `adb.shell` | APP | **CONFIRM** | `adb` 工具的 `action=shell` / `import_key`：以 shell 身份（uid 2000）执行内置 adb 命令；三档模式都问、后台硬拒。同一工具按参数分能力（`PkgTool.capability(args)`，映射在 `ToolPolicy.adbCapability`） |
+| `pkg.install` `pkg.uninstall` | APP | **CONFIRM** | 安装 / 卸载应用：`adb` 工具的 install / uninstall、`app_run`、`apk_install`；后台硬拒。APK 用 argv `adb push`（不经 shell，只收普通 `.apk` 文件），包名过 `ToolPolicy.safePackage` 白名单后才拼进 `pm uninstall` / `pm install` 固定命令。2026-12-26 起从 ADB 档（Agent 里恒不可用，零工具敢声明）改挂 APP 档并接线；零引用的 `sys.settings` / `sys.input` 已删除 |
 | `code.install` | APP | **CONFIRM** | 装插件 / DEX / APK |
-| `code.exec` | APP | **CONFIRM** | 运行外部来源的脚本 |
+| `code.exec` | APP | **CONFIRM** | 运行外部来源的脚本（插件钩子、`plugin_dsh_probe` 等） |
 | `net.egress` | APP | **CONFIRM** | 把本机数据发到外部 |
 | `ui.read` `ui.inspect` | A11Y | AUTO | 读界面树 |
 | `ui.act` | A11Y | AUTO | 点击 / 滑动 / 输入 |
-| `sys.settings` `pkg.install` `pkg.uninstall` `sys.input` | ADB | **CONFIRM** | 系统级操作 |
 | `vdisplay.read` `vdisplay.capture` `vdisplay.act` | VD | AUTO | 后台虚拟屏：读树 / 截图 / 点按输入（审批模式要问，与 ui.* / screen.capture 对称）。2026-12-20 起挂 VD 档：虚拟屏只有 VD 后端能建，没有后端时 8 个 vdisplay 工具整体不进清单；无障碍是 VD 之上的数据面 |
 | `vdisplay.session` | VD | **CONFIRM** | 创建/关闭后台虚拟屏、在其中启动 App（三档模式都问；后台会话一律拒） |
 

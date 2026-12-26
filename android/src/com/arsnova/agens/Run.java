@@ -18,9 +18,14 @@ public final class Run {
     private Run() {}
 
     private static final String[] DANGEROUS = {
-            "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)*/(\\s|$|\\*)",
+            // 删根：rm [任意选项…] /（选项含 -rf、--no-preserve-root、-- 等）
+            "(?i)\\brm\\s+(?:-[a-zA-Z-]+\\s+)*/(\\s|$|\\*)",
             // 共享存储 / 系统分区上的递归删除也算不可回滚（F40）。相对路径的 rm -rf build/ 不在此列，不打扰日常清理。
-            "(?i)\\brm\\s+(-[a-zA-Z]*[rf][a-zA-Z]*\\s+)+(/sdcard|/storage|/data|/system|/vendor|/product|/odm|/mnt|/etc|/persist)(\\s|/|$)",
+            // 2026-12-26 自审补齐：选项可以是 -r -f、--recursive --force、--no-preserve-root、-- 等任意组合，
+            // 以前只认「-rf 紧挨路径」，`rm -rf -- /sdcard/x` / `rm -rf --no-preserve-root /sdcard/x` 都漏了。
+            "(?i)\\brm\\s+(?:(?:-[a-zA-Z-]*[rf]|--(?:recursive|force))[a-zA-Z-]*\\s+|--\\s+)+/(?:sdcard|storage|data|system|vendor|product|odm|mnt|etc|persist)(/|\\s|$)",
+            // find /sdcard/… -delete 等价于递归删除（自审补齐）
+            "(?i)\\bfind\\s+/(?:sdcard|storage|data|system|vendor|product|odm|mnt|etc|persist)?(/|\\s)[^\\n]*\\s-delete\\b",
             "(?i)\\bmkfs\\.", "(?i)\\bdd\\b.*of=/dev/",
             "(?i)\\bpm\\s+uninstall\\b", "(?i)\\bpm\\s+clear\\b",
             "(?i)\\bam\\s+force-stop\\s+com\\.android", "(?i)\\breboot\\b",
@@ -92,9 +97,13 @@ public final class Run {
     }
 
     public static boolean dangerousCommand(String cmd) {
+        if (cmd == null) return false;
+        // 先去掉引号再匹配：`rm -rf "/sdcard/Download"` 与 `rm -rf /sdcard/Download` 是同一条命令
+        // （自审发现带引号的写法会绕过原来的正则）。只影响匹配，不影响实际执行的原字符串。
+        String flat = cmd.replace("\"", "").replace("'", "");
         for (String p : DANGEROUS) {
             try {
-                if (java.util.regex.Pattern.compile("(?s).*" + p + ".*").matcher(cmd).matches()) return true;
+                if (java.util.regex.Pattern.compile("(?s).*" + p + ".*").matcher(flat).matches()) return true;
             } catch (Exception ignored) {}
         }
         return false;
