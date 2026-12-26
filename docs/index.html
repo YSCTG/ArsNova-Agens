@@ -1,0 +1,447 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>ArsNova Agens — 让每一部手机，都成为人工智能工作台</title>
+<meta name="description" content="ArsNova Agens 是全网唯一的原生安卓智能体运行时：不塞 Linux、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，对个人永久免费。">
+<meta name="theme-color" content="#05070f">
+<link rel="icon" type="image/svg+xml" href="assets/site/favicon.svg">
+<meta property="og:type" content="website">
+<meta property="og:title" content="ArsNova Agens — 让每一部手机，都成为人工智能工作台">
+<meta property="og:description" content="全网唯一的原生安卓智能体运行时 · 29 个 dex 插件包 · 113 个工具 · 28 项能力 · 对个人永久免费">
+<meta property="og:url" content="https://ysctg.github.io/ArsNova-Agens/">
+<meta property="og:image" content="https://ysctg.github.io/ArsNova-Agens/assets/site/img/og-cover.jpg">
+<meta name="twitter:card" content="summary_large_image">
+<link rel="stylesheet" href="assets/site/style.css">
+</head>
+<body>
+
+<svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
+  <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
+  <symbol id="i-plug" viewBox="0 0 24 24"><path d="M9 2v5M15 2v5"/><rect x="6" y="7" width="12" height="9" rx="2.5"/><path d="M12 16v6"/></symbol>
+  <symbol id="i-shield" viewBox="0 0 24 24"><path d="M12 2l8 3v6c0 5-3.5 8.5-8 11-4.5-2.5-8-6-8-11V5l8-3z"/><path d="M8.5 12l2.5 2.5 4.5-5"/></symbol>
+  <symbol id="i-layers" viewBox="0 0 24 24"><path d="M12 3l9 5-9 5-9-5 9-5z"/><path d="M3 12.5l9 5 9-5"/><path d="M3 16.5l9 5 9-5"/></symbol>
+  <symbol id="i-phone" viewBox="0 0 24 24"><rect x="6" y="2" width="12" height="20" rx="3"/><path d="M10.5 18.5h3"/></symbol>
+  <symbol id="i-spark" viewBox="0 0 24 24"><path d="M12 2l2.2 7.8L22 12l-7.8 2.2L12 22l-2.2-7.8L2 12l7.8-2.2L12 2z"/></symbol>
+  <symbol id="i-loop" viewBox="0 0 24 24"><path d="M20 12a8 8 0 1 1-2.3-5.6"/><path d="M20 3v5h-5"/><path d="M12 8v4l3 2"/></symbol>
+  <symbol id="i-globe" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9.5"/><path d="M2.5 12h19M12 2.5c3 3 3 16 0 19M12 2.5c-3 3-3 16 0 19"/></symbol>
+  <symbol id="i-lock" viewBox="0 0 24 24"><rect x="4.5" y="10.5" width="15" height="10.5" rx="2.5"/><path d="M8 10.5V7.5a4 4 0 0 1 8 0v3"/></symbol>
+  <symbol id="i-code" viewBox="0 0 24 24"><path d="M8 6l-6 6 6 6M16 6l6 6-6 6M13.5 4l-3 16"/></symbol>
+  <symbol id="i-bolt" viewBox="0 0 24 24"><path d="M13 2L4 14h7l-1 8 9-12h-7l1-8z"/></symbol>
+  <symbol id="i-cube" viewBox="0 0 24 24"><path d="M12 2.5l8.5 4.7v9.6L12 21.5l-8.5-4.7V7.2L12 2.5z"/><path d="M3.5 7.2L12 12l8.5-4.8M12 12v9.5"/></symbol>
+  <symbol id="i-eye" viewBox="0 0 24 24"><path d="M2 12s3.6-6.5 10-6.5S22 12 22 12s-3.6 6.5-10 6.5S2 12 2 12z"/><circle cx="12" cy="12" r="3"/></symbol>
+  <symbol id="i-doc" viewBox="0 0 24 24"><path d="M6 2.5h8l4 4V21.5H6z"/><path d="M14 2.5v4h4M9 12h6M9 15.5h6M9 19h4"/></symbol>
+  <symbol id="i-chart" viewBox="0 0 24 24"><path d="M3.5 20.5h17"/><path d="M6.5 20.5v-6M11.5 20.5V8M16.5 20.5V4M21 20.5V11" transform="translate(-1 0)"/></symbol>
+  <symbol id="i-users" viewBox="0 0 24 24"><circle cx="9" cy="8" r="3.5"/><path d="M2.5 20c.5-4 3-6 6.5-6s6 2 6.5 6"/><circle cx="17.5" cy="9" r="2.6"/><path d="M17 13.6c2.6.2 4.2 2 4.5 5.4"/></symbol>
+  <symbol id="i-check" viewBox="0 0 24 24"><path d="M4 12.5l5.5 5.5L20 6.5"/></symbol>
+  <symbol id="i-arrow" viewBox="0 0 24 24"><path d="M4 12h16M13 5l7 7-7 7"/></symbol>
+  <symbol id="i-term" viewBox="0 0 24 24"><rect x="2.5" y="4" width="19" height="16" rx="2.5"/><path d="M6.5 9.5l3.5 3-3.5 3M12.5 15.5h5"/></symbol>
+  <symbol id="i-store" viewBox="0 0 24 24"><path d="M4 8.5l1.5-4h13L20 8.5M4.5 8.5V20h15V8.5M3 8.5h18"/><path d="M9 12a3 3 0 0 0 6 0"/></symbol>
+  <symbol id="i-target" viewBox="0 0 24 24"><circle cx="12" cy="12" r="9"/><circle cx="12" cy="12" r="4.5"/><circle cx="12" cy="12" r="1" fill="currentColor"/></symbol>
+  <symbol id="i-hand" viewBox="0 0 24 24"><path d="M8 12V5.5a1.8 1.8 0 0 1 3.6 0V11M11.6 11V4.5a1.8 1.8 0 0 1 3.6 0V11M15.2 11V6a1.8 1.8 0 0 1 3.6 0v8.5c0 4-2.6 7-6.6 7-3.2 0-4.6-1.6-7.2-5.6L3.6 13a1.8 1.8 0 0 1 3-2L8 12.5"/></symbol>
+  <symbol id="i-download" viewBox="0 0 24 24"><path d="M12 3v12M7 10l5 5 5-5M4 20h16"/></symbol>
+  <symbol id="i-gh" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.11.79-.25.79-.56v-2c-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.68-1.28-1.68-1.04-.72.08-.7.08-.7 1.15.08 1.76 1.18 1.76 1.18 1.03 1.75 2.69 1.25 3.35.95.1-.74.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.18-3.09-.12-.29-.51-1.46.11-3.05 0 0 .96-.31 3.15 1.18a10.9 10.9 0 0 1 5.74 0c2.18-1.49 3.14-1.18 3.14-1.18.63 1.59.24 2.76.12 3.05.74.81 1.18 1.83 1.18 3.09 0 4.41-2.69 5.38-5.25 5.67.41.35.78 1.05.78 2.12v3.14c0 .31.21.68.8.56A11.5 11.5 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5z"/></symbol>
+  <symbol id="i-play" viewBox="0 0 24 24"><path fill="currentColor" stroke="none" d="M7 4.5v15l13-7.5z"/></symbol>
+</defs></svg>
+
+<!-- ==================== NAV ==================== -->
+<header class="nav" id="nav">
+  <div class="nav-in">
+    <a class="brand" href="#top" aria-label="ArsNova Agens 首页">
+      <svg class="mark" viewBox="0 0 48 48" aria-hidden="true">
+        <circle cx="24" cy="24" r="19" fill="none" stroke="#ff6a1a" stroke-width="4"/>
+        <ellipse cx="24" cy="24" rx="25" ry="9" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.8" transform="rotate(-24 24 24)"/>
+        <circle cx="43.6" cy="14.8" r="2.4" fill="#ffd9b0"/>
+        <text x="24" y="32.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="24" fill="#f6f1e7">A</text>
+      </svg>
+      ARSNOVA AGENS
+    </a>
+    <nav class="nav-links" id="navLinks">
+      <a href="#mission">使命</a>
+      <a href="#why">为什么</a>
+      <a href="#features">亮点</a>
+      <a href="#architecture">架构</a>
+      <a href="#shots">真机实拍</a>
+      <a href="#film">宣传片</a>
+      <a href="#demo3d">3D 演示</a>
+      <a href="#deck">路演</a>
+      <a href="#download">下载</a>
+    </nav>
+    <div class="nav-cta">
+      <a class="nav-gh" href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener" aria-label="GitHub 仓库"><svg><use href="#i-gh"/></svg></a>
+      <a class="btn btn-primary btn-sm" href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener">下载 APK</a>
+      <button class="nav-burger" id="burger" aria-label="菜单" aria-expanded="false"><span></span><span></span><span></span></button>
+    </div>
+  </div>
+</header>
+
+<!-- ==================== HERO ==================== -->
+<section class="hero" id="top">
+  <canvas id="embers" aria-hidden="true"></canvas>
+  <div class="hero-glow"></div>
+  <img class="hero-3d" src="assets/site/img/core-3d.png" alt="" aria-hidden="true">
+  <div class="wrap hero-in">
+    <div class="kick">ANDROID NATIVE AGENT RUNTIME · v101.100 · 2026.12</div>
+    <h1>ARSNOVA AGENS</h1>
+    <div class="tagline">让每一部手机，都成为<b>人工智能工作台</b>。</div>
+    <p class="sub">全网唯一的原生安卓智能体运行时 —— 不塞 Linux、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力：会看屏、会动手、会写插件，还会自己学会。</p>
+    <div class="cta">
+      <a class="btn btn-primary" href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg>下载 APK <small>Android 8.0+ · arm64 · v101.100</small></a>
+      <a class="btn btn-ghost" href="#film"><svg><use href="#i-play"/></svg>观看宣传片</a>
+      <a class="btn btn-ghost" href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener"><svg><use href="#i-gh"/></svg>GitHub 源码</a>
+    </div>
+    <div class="mini">
+      <span>免 root</span><span>免电脑</span><span>免 Linux 容器</span><span>免账号</span><span>BYOK · 模型自由</span><span class="ember">对个人永久免费</span>
+    </div>
+    <div class="hero-stats">
+      <div class="hstat"><div class="n" data-count="29">29</div><div class="l">个独立 dex 插件包</div></div>
+      <div class="hstat"><div class="n" data-count="113">113</div><div class="l">个工具 · 全部过统一闸门</div></div>
+      <div class="hstat"><div class="n" data-count="28">28</div><div class="l">项能力</div></div>
+      <div class="hstat"><div class="n ember">321–424<small>ms</small></div><div class="l">冷启动 · 真机实测</div></div>
+      <div class="hstat"><div class="n">74<small>MB</small></div><div class="l">空闲内存 PSS</div></div>
+      <div class="hstat"><div class="n teal">¥0</div><div class="l">对个人永久免费</div></div>
+    </div>
+  </div>
+  <div class="scroll-hint">SCROLL</div>
+</section>
+
+<!-- ==================== MISSION ==================== -->
+<section class="mission" id="mission">
+  <img class="mission-halo" src="assets/site/img/halo.png" alt="" aria-hidden="true">
+  <div class="wrap inner">
+    <div class="kick gold">MISSION // 为什么我们坚持免费</div>
+    <div class="big grad gold">AI 普惠 · 平权</div>
+    <p class="quote">技术不该只属于有电脑的人、买得起订阅的人、坐在云端的人 —— 它该属于<b>每一个握着手机的人</b>。</p>
+    <div class="principles">
+      <div class="card cool pr" data-reveal>
+        <div class="ic teal"><svg><use href="#i-users"/></svg></div>
+        <h3>人人可用 · 零门槛</h3>
+        <ul>
+          <li>一部 Android 手机 + 一个 API key，即装即用</li>
+          <li>对个人永久免费：无订阅、无内购、无账号</li>
+          <li>不要求电脑、不要求 root、不要求 Linux 容器</li>
+        </ul>
+        <div class="foot teal">ANY PHONE · ANYWHERE · ¥0</div>
+      </div>
+      <div class="card hot pr" data-reveal>
+        <div class="ic ember"><svg><use href="#i-cube"/></svg></div>
+        <h3>人人可改 · 不设墙</h3>
+        <ul>
+          <li>一切皆插件：想要什么功能，就定制一个插件</li>
+          <li>兼容 Claude Code / Codex / DSH 插件、npm、MCP、.anp</li>
+          <li>别家插件直接变你的 —— 已有的本事不必推倒重来</li>
+        </ul>
+        <div class="foot ember">EVERYTHING IS A PLUGIN</div>
+      </div>
+      <div class="card pr" style="border-color:rgba(255,212,121,.45);background:rgba(21,15,5,.82)" data-reveal>
+        <div class="ic gold"><svg><use href="#i-shield"/></svg></div>
+        <h3>人人可审计 · 有边界</h3>
+        <ul>
+          <li>三档权限模式由你选；每一条能力都过统一闸门</li>
+          <li>SHA-256 审计链 · 敏感界面立刻停手 · 安全交还</li>
+          <li>普惠不等于失控，平权也不等于裸奔</li>
+        </ul>
+        <div class="foot gold">TRUST BY DESIGN</div>
+      </div>
+    </div>
+    <div class="card free-band" data-reveal>
+      <span>“让每一个只有手机的人，也能拥有一支<b>随叫随到的智能体军团</b>。”</span>
+      <span class="dots">—</span>
+      <span class="dim">这就是我们的 AI 普惠与平权。</span>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== WHY ==================== -->
+<section id="why">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick">WHY // 为什么是它</div>
+      <h2 class="h2">不是聊天框，是住在手机里的<span class="grad">执行者</span>。</h2>
+      <p class="lead">对话只是它的控制台 —— 真正在做的是工具调用：看屏、点按、跑命令、写文件、开浏览器、出文档、编译 APK。</p>
+    </div>
+    <div class="why-stats">
+      <div class="card wstat" data-reveal><div class="n">58<small>亿</small></div><div class="l">全球独立移动用户</div><div class="src">GSMA Intelligence · 2024/2025</div></div>
+      <div class="card wstat" data-reveal><div class="n">82<small>%</small></div><div class="l">10 岁以上人口拥有手机</div><div class="src">ITU · Facts and Figures 2025</div></div>
+      <div class="card wstat" data-reveal><div class="n">92<small>亿</small></div><div class="l">移动蜂窝订阅</div><div class="src">ITU · Facts and Figures 2025</div></div>
+      <div class="card wstat" data-reveal><div class="n teal">1<small> 个 API key</small></div><div class="l">起步；0 台电脑 · 0 root · 0 账号</div><div class="src">BYOK · 模型 key 只存本机</div></div>
+    </div>
+    <div class="verbs">
+      <div class="card verb" data-reveal><div class="ch teal">看</div><div><h4>它会看屏</h4><p>无障碍读屏：屏幕上的每一个字、每一个按钮，都变成带坐标的节点；也能截图交给模型看。</p></div></div>
+      <div class="card verb" data-reveal><div class="ch ember">点</div><div><h4>它会动手点</h4><p>点按、滑动、输入、手势；无障碍 / 内置 ADB（uid 2000）/ Root 三通道按可用性动态裁剪。</p></div></div>
+      <div class="card verb" data-reveal><div class="ch gold">动手</div><div><h4>它会真干活</h4><p>真 shell、Python 3.14、Node、文件、浏览器、Office 四件套 —— 甚至端上编译 APK。</p></div></div>
+    </div>
+
+    <div class="card cmp-wrap" data-reveal>
+      <table class="cmp">
+        <tr><th>对比项</th><th>塞 Linux 运行时（常见路线）</th><th class="hl">ArsNova Agens · 原生</th></tr>
+        <tr><td>安装体积</td><td>APK + 约 1 GB</td><td class="hl">约 190 MB（含工具链 + 文档引擎）</td></tr>
+        <tr><td>冷启动</td><td>先拉起 Linux 环境</td><td class="hl"><span class="ember">321–424 ms</span>（真机实测）</td></tr>
+        <tr><td>空闲内存</td><td>未公开</td><td class="hl"><span class="ember">74 MB</span> PSS（实测）</td></tr>
+        <tr><td>工具调用</td><td>每次穿过系统调用翻译层</td><td class="hl">直接 fork/exec 原生二进制</td></tr>
+        <tr><td>构建链</td><td>Flutter + Node + JDK + SDK/NDK</td><td class="hl">aapt2 → javac → d8 → apksigner</td></tr>
+        <tr><td>许可</td><td>AGPL-3.0</td><td class="hl">PolyForm Noncommercial（非商用）</td></tr>
+      </table>
+    </div>
+    <p style="margin-top:18px;font-size:15px;color:#d5dbe6;font-weight:600" data-reveal>不是嵌一个系统，而是<span class="ember">长在系统里</span>。</p>
+  </div>
+</section>
+
+<!-- ==================== FEATURES ==================== -->
+<section id="features">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick teal">HIGHLIGHTS // 六个亮点</div>
+      <h2 class="h2">一个 APK，装下完整的<span class="grad teal">人工智能工作台</span>。</h2>
+      <p class="lead">原生运行时、插件自由、自我迭代、生态兼容、后台虚拟屏、端上火力 —— 别人给不了或只给一半的六件事。</p>
+    </div>
+    <div class="feat-grid">
+      <div class="card hot feat" data-reveal>
+        <div class="top"><div class="ic ember"><svg><use href="#i-cpu"/></svg></div><span class="no">01 / NATIVE</span></div>
+        <h3>全网唯一 · 原生安卓运行时</h3>
+        <p>Java 直接长在 Android 里：免 root、免电脑、不塞 Linux 容器。冷启动 321–424 ms，空闲 74 MB；构建链就是 aapt2 → javac → d8 → apksigner。</p>
+        <div class="mini"><i>Java → dex</i><i>一个 API key</i><i>Android 8.0+ arm64</i></div>
+        <div class="foot ember">NOT A VM · NOT A CONTAINER</div>
+      </div>
+      <div class="card feat" data-reveal>
+        <div class="top"><div class="ic teal"><svg><use href="#i-cube"/></svg></div><span class="no">02 / PLUGIN</span></div>
+        <h3>一切皆插件 · 极高自由度</h3>
+        <p>宿主只留引擎与闸门；29 个 dex 包、113 个工具、28 项能力全部住在插件里。想要什么功能，就定制一个插件；关掉一个包，能力就真的消失。</p>
+        <div class="mini"><i>想要什么功能 → 写插件 → 装上去 → 专属本事</i></div>
+        <div class="foot teal">EVERYTHING IS A PLUGIN</div>
+      </div>
+      <div class="card feat" data-reveal>
+        <div class="top"><div class="ic gold"><svg><use href="#i-loop"/></svg></div><span class="no">03 / SELF-ITERATION</span></div>
+        <h3>自我迭代 · ArsNova Mode</h3>
+        <p>遇到重复的流程，它亲手写成新插件：自己验证、自己学会 —— 下一次，这项本事就长在它身上。实验室隔离 <span class="mono">scope: "lab"</span>，越用越强。</p>
+        <div class="mini"><i>重复流程</i><i>写出插件</i><i>自己验证</i><i>学会上线</i></div>
+        <div class="foot gold">IT LEARNS A NEW TRICK</div>
+      </div>
+      <div class="card feat" data-reveal>
+        <div class="top"><div class="ic gold"><svg><use href="#i-plug"/></svg></div><span class="no">04 / ECOSYSTEM</span></div>
+        <h3>生态全兼容</h3>
+        <p>Claude Code、Codex、DSH 的 Cordis 插件、npm 包、MCP（HTTP + stdio）、原生 .anp 全都能装进来；内置 Cordis 运行时 + esbuild 在手机上拆包。实测 <span class="mono">@mem0/deepseek-plugin</span> 装好并注册 2 个新工具。</p>
+        <div class="mini"><i>Claude Code</i><i>Codex</i><i>DSH</i><i>npm</i><i>MCP</i><i>.anp</i></div>
+        <div class="foot gold">不另起炉灶 · 你已有的直接变成你的</div>
+      </div>
+      <div class="card feat cool" data-reveal>
+        <div class="top"><div class="ic teal"><svg><use href="#i-phone"/></svg></div><span class="no">05 / VDISPLAY</span></div>
+        <h3>后台虚拟屏 vdisplay</h3>
+        <p>主屏照常用，它在隐藏的虚拟屏里打开另一个 App：读界面、点按钮、打字、截图。12 个工具 · 4 项能力 · 独立 dex 包；遇到支付 / 银行 / 密码，立刻停手并安全交还主屏。</p>
+        <div class="mini"><i>display 17 · 隐藏</i><i>敏感屏 STOP → 交还</i><i>Android 12 真机验证</i></div>
+        <div class="foot teal">WORK IN THE BACKGROUND</div>
+      </div>
+      <div class="card feat" data-reveal>
+        <div class="top"><div class="ic ember"><svg><use href="#i-term"/></svg></div><span class="no">06 / ON-DEVICE</span></div>
+        <h3>端上火力</h3>
+        <p>CPython 3.14 标准库、Node、git · gh · curl · jq；Office 四件套 docx / xlsx / pptx / pdf 与预览回灌；端上编译 APK：aapt2 → javac → d8 → zipalign → apksigner。端上自检 19/19，约 250 ms。</p>
+        <div class="mini"><i>Python 3.14</i><i>Office 四件套</i><i>APK 自举编译</i><i>WebView 自动化</i></div>
+        <div class="foot ember">A DEV MACHINE IN YOUR POCKET</div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== ARCHITECTURE ==================== -->
+<section id="architecture">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick teal">ARCHITECTURE // 一切皆插件</div>
+      <h2 class="h2">宿主只是一层壳，<span class="grad teal">行为住在包里</span>。</h2>
+      <p class="lead">宿主只留三样：Agent 循环 · 策略闸门 · 渲染原语 —— fail-safe 面，插件不该有能力扩大自己的权限。其余能力全部住在 29 个各自独立的 dex 包里。点任意一个包，看看它带来了哪些工具。</p>
+    </div>
+    <div class="arch">
+      <div class="arch-core" data-reveal>
+        <div class="art">
+          <img src="assets/site/img/core-3d.png" alt="29 个插件包环绕宿主核心的 3D 示意">
+          <div class="badge"><b>宿主</b><span>引擎 + 闸门</span></div>
+        </div>
+        <div class="pills"><span class="pill teal">Agent 循环</span><span class="pill gold">策略闸门</span><span class="pill">渲染原语</span></div>
+        <p class="cap">有意留在宿主里的只有这<b>三样</b>。每个包各自一个 dex、各自的 DexClassLoader，自带工具、设置节、提示词与技能声明 —— <b>加一个能力 = 加一个包，不是改壳。</b>工具表按会话冻结：开关插件只影响新会话，跑着的任务不会中途丢工具。</p>
+      </div>
+      <div data-reveal>
+        <div class="pk-head"><span class="t">29 个独立 dex 能力包 · 各自 DexClassLoader</span><span class="s">Pkg*.java → 各自一个 .dex</span></div>
+        <div class="pk-grid" id="pkGrid" aria-label="插件包列表"></div>
+        <div class="card pk-detail" id="pkDetail" aria-live="polite">
+          <div class="row"><span class="id">PACKAGE</span><h4>选择任意插件包</h4></div>
+          <p class="dim">点击上方任意一个包名，查看它的中文名、工具数量与工具清单。</p>
+        </div>
+      </div>
+    </div>
+    <div class="arch-stats">
+      <div class="card astat" data-reveal><b class="ember">29</b><span>个独立<br>dex 能力包</span></div>
+      <div class="card astat" data-reveal><b>113</b><span>个工具<br>全部过统一闸门</span></div>
+      <div class="card astat" data-reveal><b class="teal">28</b><span>项能力<br>声明式 · 可审计</span></div>
+      <div class="card astat" data-reveal><b class="gold">3</b><span>样留在宿主：<br>循环 · 闸门 · 渲染原语</span></div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== SHOTS ==================== -->
+<section id="shots">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick">ON DEVICE // 真机实拍</div>
+      <h2 class="h2">不是一个 Demo —— <span class="grad">已经在真机上跑通</span>。</h2>
+      <p class="lead">HUAWEI ADA-AL10U · Android 12 · arm64-v8a · 最新版本 v101.100（2026-12-20 发布）。</p>
+    </div>
+    <div class="shots-grid">
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-dark.jpg" alt="读屏对话：模型通过无障碍读屏并回答问题"></div><div class="ph-cap"><b>它会看屏，也会动手</b>无障碍读屏 · 节点 + 坐标 · 点按 / 输入</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-plugin.jpg" alt="端内浏览器抓取网页并总结"></div><div class="ph-cap"><b>端内真实浏览器</b>WebView 抓取 / 执行 JS / 读正文</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-selfcheck.jpg" alt="端上自检全部通过"></div><div class="ph-cap"><b>dev_selfcheck 端上自检</b>真机生成 docx/xlsx/pptx/pdf/wav/m4a/mp4 并校验，19/19 通过</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-vdisplay-confirm.jpg" alt="后台虚拟屏的授权确认框"></div><div class="ph-cap"><b>后台虚拟屏授权</b>每一次越界都要你点头 · 敏感界面立刻停手</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-modes.jpg" alt="深色模式下的对话界面"></div><div class="ph-cap"><b>三档权限模式</b>审批 / 常规（默认）/ 自动 · 范围化授权 8 小时</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-tools.jpg" alt="工具目录界面"></div><div class="ph-cap"><b>113 个工具 · 29 个包</b>全部可见、可审计、可装卸</div></div>
+    </div>
+    <p class="shots-note">截图取自真机（v101.99 / v101.100）。如实说：早期软件 · 单维护者 · 无障碍自动化存在系统边界（部分 App 拒绝屏幕操作）· 虚拟屏需内置 Android shell 或 root。</p>
+  </div>
+</section>
+
+<!-- ==================== FILM ==================== -->
+<section id="film">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick">FILM // 宣传片</div>
+      <h2 class="h2">3 分 43 秒，看懂 ArsNova Agens。</h2>
+      <p class="lead">纯代码渲染的动画 + 真机实录帧 + 原创配乐（numpy 合成）+ 自然女声旁白。</p>
+    </div>
+    <div class="film-wrap">
+      <div class="video-shell" data-reveal>
+        <video controls preload="none" playsinline poster="assets/site/img/promo-poster.jpg" width="1280" height="720">
+          <source src="assets/site/video/promo-720p.mp4" type="video/mp4">
+          你的浏览器不支持视频播放 —— <a href="assets/site/video/promo-720p.mp4">直接下载 720p 宣传片</a>。
+        </video>
+      </div>
+      <div class="film-side" data-reveal>
+        <div class="card fi"><b>01</b><span><strong>一切皆插件 + 极高自由度</strong>：29 个包环绕核心；想要什么功能，就定制一个插件。</span></div>
+        <div class="card fi"><b>02</b><span><strong>生态全兼容</strong>：Claude Code / Codex / DSH 插件、npm、MCP、.anp 汇入同一个 hub，实测 <span class="mono">@mem0/deepseek-plugin</span>。</span></div>
+        <div class="card fi"><b>03</b><span><strong>自我迭代 · 后台虚拟屏 · 闸门</strong>：会自己写插件；主屏照常用、隐藏屏干活；强大绝不等于失控。</span></div>
+        <div class="card fi"><b>04</b><span><strong>AI 普惠 · 平权</strong>：“让每一个只有手机的人，也能拥有一支随叫随到的智能体军团。”</span></div>
+        <div class="card fi"><b>NOTE</b><span>本页是 720p 轻量版（11 MB）；1080p 原片在仓库 <span class="mono">promo/</span> 目录，可用脚本随时重渲染。</span></div>
+      </div>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== 3D DEMO ==================== -->
+<section id="demo3d">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick violet">INTERACTIVE 3D // three.js</div>
+      <h2 class="h2">转一转：29 个插件包、六路生态、分层手机。</h2>
+      <p class="lead">拖拽旋转 · 滚轮缩放 · 点击节点或层查看详情；按 1 / 2 / 3 切换场景，空格自动巡航。三个场景全部由 three.js 实时渲染。</p>
+    </div>
+    <div class="demo3d-shell" id="demo3dShell" data-reveal>
+      <div class="demo3d-placeholder" id="demo3dPh">
+        <div class="ring" id="demo3dLoad" role="button" tabindex="0" aria-label="加载 3D 互动演示"><svg><use href="#i-play"/></svg></div>
+        <div style="font:800 20px/1.3 var(--sans)">点击加载 3D 互动演示</div>
+        <p>场景 1「一切皆插件 · 29 包星系」· 场景 2「生态全兼容 · 六路汇流」· 场景 3「原生运行时 · 分层手机」。<br>需要支持 WebGL 的浏览器；也可以在新窗口全屏打开。</p>
+      </div>
+    </div>
+    <div class="demo3d-bar">
+      <span><span class="kbd">拖拽</span> 旋转</span><span><span class="kbd">滚轮</span> 缩放</span><span><span class="kbd">点击</span> 节点 / 层查看详情</span><span><span class="kbd">1</span><span class="kbd">2</span><span class="kbd">3</span> 切换场景</span><span><span class="kbd">空格</span> 自动巡航</span>
+      <a href="assets/site/arsnova-3d.html" target="_blank" rel="noopener">在新窗口打开 3D 演示 ↗</a>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DECK ==================== -->
+<section id="deck">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick gold">PITCH DECK // 路演材料</div>
+      <h2 class="h2">24 页：产品、竞争格局与商业规划。</h2>
+      <p class="lead">从问题、市场时机到六张亮点页与真机实测；后半部分讲我们怎么看商业价值：<span class="ember">对群众完全免费开放</span>，收入来自高校 / 企业合作定制与广告投放。</p>
+    </div>
+    <div class="deck-grid">
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-1.jpg" alt="路演第 1 页：封面"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-2.jpg" alt="路演第 6 页：架构"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-3.jpg" alt="路演第 7 页：原生运行时"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-4.jpg" alt="路演第 10 页：生态全兼容"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-5.jpg" alt="路演第 18 页：商业模式"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-6.jpg" alt="路演第 19 页：AI 普惠 · 平权"></a>
+    </div>
+    <div class="deck-cta" data-reveal>
+      <a class="btn btn-ghost" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg>下载路演 PDF（24 页 · 3.4 MB）</a>
+      <span class="note">商业模式：对群众完全免费开放 · 高校 / 企业合作与定制 · 克制广告投放（详见 PDF 第 16–21 页）。<br>其中市场规模、合作数与收入为偏保守的假设推演，非承诺。</span>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== DOWNLOAD ==================== -->
+<section id="download">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick">DOWNLOAD // 下载与安装</div>
+      <h2 class="h2">三步，把工作台装进手机。</h2>
+      <p class="lead">不需要 root，不需要电脑，没有配套软件。Android 8.0+（API 26）· arm64-v8a。</p>
+    </div>
+    <div class="dl-grid">
+      <div class="card hot step" data-reveal>
+        <div class="no">01</div>
+        <h3>下载 APK</h3>
+        <p>从 GitHub Releases 下载最新版（v101.100，约 190 MB），每次构建都附带 SHA-256 校验。</p>
+        <a class="btn btn-primary" href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener"><svg><use href="#i-download"/></svg>最新版 Releases</a>
+      </div>
+      <div class="card step" data-reveal>
+        <div class="no">02</div>
+        <h3>安装，填一个 API key</h3>
+        <p>设置页会带你过五个权限，并说明每个开了能干什么。模型 key 由你自带（BYOK），加密存进本机 Keystore，不经过任何服务器。</p>
+      </div>
+      <div class="card step" data-reveal>
+        <div class="no">03</div>
+        <h3>开一个新会话，让它干活</h3>
+        <p>默认「常规模式」：只有危险操作才问。工作区内跑命令、读写文件不打扰你；越界、装插件、外发数据都会先过闸门。</p>
+      </div>
+    </div>
+    <div class="card dl-meta" data-reveal>
+      <span>最新版本 <b>v101.100</b></span><span>发布 <b>2026-12-20</b></span><span>SHA-256 <b>5f4051a8…</b></span><span>包名 <b>com.arsnova.agens</b></span><span>模型 <b>9 家 OpenAI 兼容 + 本地 Ollama</b></span>
+    </div>
+    <div class="dl-links" data-reveal>
+      <a href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener">GitHub 源码</a>
+      <a href="https://github.com/YSCTG/ArsNova-Agens/releases" target="_blank" rel="noopener">全部 Releases</a>
+      <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/docs/README.md" target="_blank" rel="noopener">使用文档 docs/</a>
+      <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/CHANGELOG.md" target="_blank" rel="noopener">更新日志 CHANGELOG</a>
+      <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/SECURITY.md" target="_blank" rel="noopener">安全披露 SECURITY</a>
+      <a href="https://github.com/YSCTG/ArsNova-Agens/issues" target="_blank" rel="noopener">问题反馈 Issues</a>
+    </div>
+    <p class="dl-note" data-reveal><b>许可：</b>代码以 PolyForm Noncommercial 1.0.0 发布 —— 对个人免费，商用需单独授权（v34.7 及更早版本为 MIT）。<b>合规提示：</b>本工具可操作界面与系统设置，请遵守法律法规与各 App 的用户协议；敏感界面会被自动拦截并交还主屏。<b>广告与数据：</b>对个人无订阅、无内购、无账号；不卖对话与个人数据。</p>
+  </div>
+</section>
+
+<!-- ==================== FOOTER ==================== -->
+<footer>
+  <div class="wrap">
+    <div class="foot-in">
+      <div>
+        <div class="foot-brand">
+          <svg class="mark" width="34" height="34" viewBox="0 0 48 48" aria-hidden="true">
+            <circle cx="24" cy="24" r="19" fill="none" stroke="#ff6a1a" stroke-width="4"/>
+            <ellipse cx="24" cy="24" rx="25" ry="9" fill="none" stroke="rgba(255,255,255,.6)" stroke-width="1.8" transform="rotate(-24 24 24)"/>
+            <circle cx="43.6" cy="14.8" r="2.4" fill="#ffd9b0"/>
+            <text x="24" y="32.5" text-anchor="middle" font-family="Arial, sans-serif" font-weight="900" font-size="24" fill="#f6f1e7">A</text>
+          </svg>
+          ARSNOVA AGENS
+        </div>
+        <div class="foot-tag">让每一部手机，都成为人工智能工作台。<span class="ember"> · </span>AI 普惠 · 平权</div>
+      </div>
+      <div class="foot-links">
+        <a href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener">GitHub</a>
+        <a href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener">Releases</a>
+        <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/docs/README.md" target="_blank" rel="noopener">Docs</a>
+        <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
+        <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/SECURITY.md" target="_blank" rel="noopener">SECURITY</a>
+        <a href="https://github.com/YSCTG/ArsNova-Agens/issues" target="_blank" rel="noopener">Issues</a>
+      </div>
+    </div>
+    <div class="foot-bottom">
+      <span>开发者 YSCTG · v101.100 · 2026.12</span>
+      <span>STATIC SITE · HOSTED ON GITHUB PAGES · NO TRACKERS</span>
+    </div>
+  </div>
+</footer>
+
+<script src="assets/site/main.js" defer></script>
+</body>
+</html>
