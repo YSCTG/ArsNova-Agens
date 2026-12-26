@@ -413,6 +413,13 @@ public final class PkgAgent {
             String code = a.optString("code", "");
             if (code.trim().isEmpty()) return "错误：需要 code";
             if (!ctx.gate("shell", "workflow_script")) return ctx.denied("shell");
+            // 2026-12-26（安全 Medium）：编排脚本跑在完整 Node 里（能 require('child_process') / fs.rmSync）——
+            // 命中不可回滚模式就先确认（Headless / 后台会话必拒）。
+            if (Run.dangerousCode(code)) {
+                if (!ctx.confirm("危险代码（不可回滚）", Run.capForConfirm(code))) {
+                    return "用户拒绝了这段编排脚本（命中不可回滚：执行外部命令 / 递归删除）。不要换个写法重试。";
+                }
+            }
             return ctx.agent().workflowScript(code, Math.max(1, Math.min(6, a.optInt("max_rounds", 4))));
         }
     }

@@ -488,9 +488,17 @@ public final class Main {
     private static JSONObject inspect(JSONObject req) throws Exception {
         int displayId = req.optInt("displayId", -1);
         if (displayId < 0) return err("缺 displayId");
-        List<TaskInfo> all = parseStacks(exec(java.util.Arrays.asList("/system/bin/am", "stack", "list"), 8000));
+        String amOut = exec(java.util.Arrays.asList("/system/bin/am", "stack", "list"), 8000);
+        // 2026-12-26（安全 Medium）：inspect 任何一步失败（超时 / 命令报错 / 输出解析不出来）都 fail-closed ——
+        // 以前超时只拼一段 "[超时]" 仍返回 ok:true + secure=false，上层把「查不到」当成「不敏感」，
+        // FLAG_SECURE / 银行 App 的拦截会被静默跳过。am 输出解析不出任何任务也算失败（fast failure 不再漏）。
+        if (timedOut(amOut)) return err("inspect 超时：无法确认敏感状态");
+        List<TaskInfo> all = parseStacks(amOut);
+        if (all.isEmpty()) return err("inspect 失败：读不到任务栈（无法确认敏感状态）");
 
         String winOut = exec(java.util.Arrays.asList("/system/bin/dumpsys", "window", "windows"), 8000);
+        if (timedOut(winOut)) return err("inspect 超时：无法确认敏感状态");
+        if (winOut == null || !winOut.contains("Window #")) return err("inspect 失败：读不到窗口列表（无法确认敏感状态）");
         boolean secure = false;
         List<String> securePkgs = new ArrayList<>();
         int curDisp = -1;
@@ -598,6 +606,11 @@ public final class Main {
     }
 
     // ---------------------------------------------------------------- 小工具
+
+    /** exec 超时会在输出末尾拼 "[超时]"（不抛异常）—— 调用方必须认得，别把残缺输出当成功。 */
+    private static boolean timedOut(String out) {
+        return out != null && out.endsWith("[超时]");
+    }
 
     private static String exec(List<String> cmd, long timeoutMs) throws Exception {
         ProcessBuilder pb = new ProcessBuilder(cmd);

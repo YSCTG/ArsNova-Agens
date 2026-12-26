@@ -364,6 +364,9 @@ public final class PkgVScreen {
             req.put("displayId", s.displayId);
             JSONObject r = callHelper(ctx, "capture", req);
             if (!r.optBoolean("ok", false)) return "错误：" + r.optString("error", "截帧失败");
+            // 截完再复核一次敏感状态：缩小 inspect → capture 之间的 TOCTOU 窗口（帧只在内存里，不落盘、不挂给模型）
+            String hit2 = sensitiveReason(ctx, s);
+            if (!hit2.isEmpty()) return blocked(ctx, s, hit2);
             int w = r.optInt("width", 0), h = r.optInt("height", 0);
             String b64 = r.optString("data", "");
             if (w <= 0 || h <= 0 || b64.isEmpty()) return "错误：没拿到画面帧";
@@ -714,13 +717,22 @@ public final class PkgVScreen {
      */
     private static String sensitiveReason(Kernel.Ctx ctx, VSession s) {
         JSONObject info = null;
+        String fail = "";
         try {
             JSONObject req = new JSONObject();
             req.put("displayId", s.displayId);
             JSONObject r = callHelper(ctx, "inspect", req);
             if (r.optBoolean("ok", false)) info = r;
-        } catch (Throwable ignored) {}
-        if (info == null) return "";
+            else fail = r.optString("error", "inspect 失败");
+        } catch (Throwable t) {
+            fail = t.getMessage() == null ? t.toString() : t.getMessage();
+        }
+        // 2026-12-26（安全 Medium）：fail-closed —— 查不清这块屏敏感不敏感，就按敏感处理。
+        // 以前 info==null 直接 return ""（可操作），helper 挂了 / 超时 / inspect 非 ok 时
+        // FLAG_SECURE、银行包、密码框的拦截会被静默跳过。
+        if (info == null) {
+            return "无法确认敏感状态（" + (fail == null || fail.isEmpty() ? "inspect 失败" : fail) + "）";
+        }
         String pkg = info.optString("topPackage", "");
         if (sensitivePkg(pkg)) return "敏感应用 " + pkg;
         if (info.optBoolean("secure", false)) {
@@ -743,6 +755,17 @@ public final class PkgVScreen {
      * 迁成功就关会话并通知用户接管；迁不动就保留会话（操作仍会被逐次拦截）并通知用户。
      */
     private static String blocked(Kernel.Ctx ctx, VSession s, String reason) throws Exception {
+        boolean still;
+        synchronized (SESSIONS) { still = SESSIONS.containsKey(s.slot); }
+        if (!still) {
+            // 会话已经被 callHelper 的 sessionLost 清理（helper 断了 / 超时）：别再说「会话保留」，
+            // 否则模型会去 vdisplay_close 一个不存在的会话（自审发现）。
+            ctx.onTool("vdisplay_sensitive", s.slot + " · " + reason);
+            notifyUser(ctx, "敏感界面已拦截",
+                    "虚拟屏 " + s.slot + "：" + reason + "。会话已失效并清理，敏感操作已拒绝，请重新 vdisplay_open。");
+            return "已拦截（敏感屏：" + reason + "）：不读取、不截图、不输入。会话 " + s.slot
+                    + " 已失效并清理，请重新 vdisplay_open。";
+        }
         boolean moved = false;
         try {
             JSONObject req = new JSONObject();

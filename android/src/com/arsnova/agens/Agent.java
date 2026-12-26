@@ -483,14 +483,18 @@ public final class Agent {
             }
             @Override public boolean root() { return Agent.this.root; }
             @Override public boolean confirm(String title, String text) {
-                // 自动模式：常规操作不弹窗直接放行；但危险命令属于极危，照问。
-                if (Policy.autoMode(ctx)
-                        && !(title != null && title.startsWith("危险命令"))) {
+                boolean dangerCmd = title != null && title.startsWith("危险命令");
+                boolean dangerCode = title != null && title.startsWith("危险代码");
+                // 自动模式：常规操作不弹窗直接放行；危险命令 / 危险代码属于极危，照问。
+                if (Policy.autoMode(ctx) && !(dangerCmd || dangerCode)) {
                     try { listener.onTool("auto", title == null ? "放行" : title); } catch (Throwable ignored) {}
                     return true;
                 }
-                boolean danger = title != null && title.startsWith("危险命令");
-                if (!danger) return listener.confirm(title, text);
+                if (!dangerCmd && !dangerCode) return listener.confirm(title, text);
+                // 2026-12-26（自审）：python / node / workflow_script 的「危险代码」确认不走进 dangerOk 缓存，
+                // 也不按用户原话免问 —— baseOf("import shutil…") 只是 "import"，缓存会把之后所有
+                // import 开头的危险脚本一起放行。代码类每次都要人点头（Headless / 后台仍由 listener 拒绝）。
+                if (dangerCode) return listener.confirm(title, text);
 
                 String base = baseOf(text);
                 // 用户自己在要求里就说了"删/清空/格式化"，那就不用再问一遍（只对同一类命令生效，F40）。

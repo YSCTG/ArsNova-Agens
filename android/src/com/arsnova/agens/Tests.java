@@ -900,6 +900,30 @@ public final class Tests {
             if (tmp != null) tmp.delete();
         }
 
+        // ---- 2026-12-26 安全 Medium：危险代码判定（python / node / npm）/ 迁移偏好白名单 ----
+        total++; if (!Run.dangerousCode("import shutil; shutil.rmtree('/sdcard')")) fails.add("python rmtree 应算危险代码");
+        total++; if (!Run.dangerousCode("import os; os.system('pm uninstall x')")) fails.add("python os.system 应算危险代码");
+        total++; if (!Run.dangerousCode("const {execSync} = require('child_process'); execSync('id')")) fails.add("node child_process 应算危险代码");
+        total++; if (!Run.dangerousCode("require('fs').rmSync('/sdcard/x', {recursive:true})")) fails.add("node rmSync 应算危险代码");
+        total++; if (Run.dangerousCode("print(sum(range(10)))")) fails.add("普通 python 不该算危险代码");
+        total++; if (Run.dangerousCode("console.log(1 + 1)")) fails.add("普通 node 不该算危险代码");
+        total++; if (!Run.dangerousCode("from shutil import rmtree\nrmtree('/sdcard/Download')")) fails.add("from-import rmtree 应算危险代码");
+        total++; if (!Run.dangerousCode("import os as o; o.system('id')")) fails.add("import as 别名应算危险代码");
+        total++; if (Run.dangerousCode("shutil.rmtree('build')")) fails.add("相对路径 rmtree 不该算危险代码");
+        total++; if (!Run.dangerousCommand("node -e \"require('fs').rmSync('/sdcard/Download',{recursive:true})\"")) fails.add("sh 内联 node 危险代码应算危险命令");
+        total++; if (!Run.dangerousNpm("install")) fails.add("npm install 应算危险");
+        total++; if (!Run.dangerousNpm("init")) fails.add("npm init 应算危险");
+        total++; if (Run.dangerousNpm("ls")) fails.add("npm ls 不该算危险");
+        total++; if (MigratePolicy.sanitizeValue("reasoning_effort", 1) != null) fails.add("reasoning_effort 非字符串应丢弃");
+        total++; if (MigratePolicy.sanitizeValue("max_turns", 99999) != (Object) 400) fails.add("max_turns 应钳到 400");
+        total++; if (!MigratePolicy.importableKey("reasoning_effort")) fails.add("reasoning_effort 应可迁移");
+        total++; if (MigratePolicy.importableKey("exec_ok_p1")) fails.add("exec_ok_ 绝不能迁移");
+        total++; if (MigratePolicy.importableKey("mode")) fails.add("mode 绝不能迁移");
+        total++; if (MigratePolicy.importableKey("plug_on_p1")) fails.add("plug_on_ 绝不能迁移");
+        total++; if (!MigratePolicy.consentKey("exec_ok_p1") || !MigratePolicy.consentKey("market_ok_p1")
+                || !MigratePolicy.consentKey("uiplug_key_x")) fails.add("同意键识别漏了");
+        total++; if (MigratePolicy.consentKey("reasoning_effort")) fails.add("普通键不该当同意键");
+
         return new Result(total, total - fails.size(), fails);
     }
 }

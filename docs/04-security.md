@@ -126,8 +126,9 @@ FS.WRITE
 | 更新包 SHA-256 | 下载后与缓存复用时都校验，不匹配删包拒装 |
 | 审计哈希链 | 每条记录以上一条哈希为前缀 |
 | Keystore 加密 | API key 存 Android Keystore + AES-256-GCM |
-| 外部 Intent 令牌 | `MainActivity`（exported）的 `prompt` 与 `import_src` 都要 `token` = 外部指令令牌（或显式打开 `ext_prompt_open`）；`SettingsActivity` 的 `import_src` 同样校验 |
-| 迁移需确认 + 脱敏 | `.migrate` 不再冷启动自动导入：启动时弹确认框（显示来源/时间/数量），只认 `com.arsnova.agens*` / `com.dshs*` 写出的 meta；凭据、`base_url`、权限模式、更新开关、能力包开关等敏感键不导出也不导入 |
+| 外部 Intent 令牌 | `MainActivity`（exported）的 `prompt`、`import_src` **以及调试入口 `action=update / pdftest`、`screen=settings`、`edit_key`** 都要 `token` = 外部指令令牌（或显式打开 `ext_prompt_open`）；`SettingsActivity` 的 `import_src` 同样校验；调试 extra 用完即 `removeExtra`，并加 `savedInstanceState == null` 防进程被杀重开时重放 |
+| 迁移需确认 + 脱敏 | `.migrate` 不再冷启动自动导入：启动时弹确认框（明确来源标记可被伪造），只认 `com.arsnova.agens*` / `com.dshs*` 写出的 meta（仅作标签）。偏好改为**白名单**导入/导出（`MigratePolicy.importableKey`：`reasoning_effort` / `max_turns` / `jury_models`）；导入后清掉同意/信任键（`exec_ok_` / `market_ok_` / `uiplug_key_`），导入的插件（按 manifest / 市场清单的真实 id，含 `plugins/*.json`）默认停用（`plug_on_*` / `plugin_on_*` / `pkg_on_*` = false）并强制 `scope=lab`；白名单值经 `MigratePolicy.sanitizeValue` 清洗；`prefs.json` 坏了也照常清理；`key.txt` 不导入；`copyDir` 拒绝符号链接逃逸 / 环 |
+| 虚拟屏敏感屏拦截 | `FLAG_SECURE` 窗口 / 支付·银行·密码管理器·验证器包名 / 无障碍树里的密码输入框 → 拒绝 dump/截图/输入 → `am display move-stack` 把根任务迁回主屏 → 关会话 → 通知用户。helper `inspect` 超时 / `am stack` 解析为空 / 读不到窗口列表都返回 `ok:false`；**inspect 失败 / 异常一律 fail-closed（按敏感处理）**；`vdisplay_screenshot` 截帧后再复核一次；会话已失效时不再误报保留 |
 | 虚拟屏 helper 校验 | `helper.dex` 从 APK 资产解出 → 拷到 `/data/local/tmp` 后用 `sha256sum` 与资产哈希比对，不符拒启（暂存目录在 `/sdcard`，可被其他 App 改写） |
 | 虚拟屏敏感屏拦截 | `FLAG_SECURE` 窗口 / 支付·银行·密码管理器·验证器包名 / 无障碍树里的密码输入框 → 拒绝 dump/截图/输入 → `am display move-stack` 把根任务迁回主屏 → 关会话 → 通知用户 |
 | 虚拟屏通信 | helper 只绑 `127.0.0.1` 随机端口 + 128-bit token；白名单命令（open/launch/input/capture/close/list/inspect/move/ping）；无通用 exec；宿主断连/空闲 45s 自毁并释放虚拟屏 |
@@ -135,6 +136,7 @@ FS.WRITE
 | 插件 id 校验 | `.anp` / 界面插件 / 市场清单的 id 统一走 `Market.safeName`（拒绝 `.`、`..`、分隔符、首尾点） |
 | 危险命令免确认按命令族对应（F40） | `Agent.userAskedForCommand`：用户说「删除/清理/remove」只放行删除命令（rm/rmdir/del），格式化/卸载/清数据/重启各自对应自己的命令族；`settings put secure`、`am force-stop com.android`、`dd of=/dev`、`su -c rm` 一律确认。`rm -rf /sdcard|/storage|/data|/system|...` 也算危险命令 |
 | 市场插件 MCP 脚本同意（H10） | `Mcp.all` 只启动在插件列表里启用过（`market_ok_<id>` 里记了脚本 sha256）的 MCP 脚本；脚本换了哈希对不上自动停；插件行会提示「MCP 脚本待启用确认」 |
+| 危险代码判定（python / node / npm / workflow_script） | 与 `sh` 的 `Run.dangerousCommand` 同一套语义：`Run.dangerousCode`（os.system / subprocess / os.exec* / shutil.rmtree / child_process / execSync / rmSync / rimraf…）与 `Run.dangerousNpm`（install / ci / update / exec / run / test…）命中即 `ctx.confirm("危险代码（不可回滚）", …)` —— Headless / 后台会话必拒、自动模式照问、**不进 dangerOk 缓存 / 不按用户原话免问**（每次都要点头）；模式含 from-import / 别名 / `__import__` / `require('fs').rm` / 解构 rm；npm 用只读白名单（其余子命令含缩写一律确认）；`sh` 内联 `node -e` / `python -c` 同样算危险；`node` 的 file+code 都扫、读不到或 >256KB fail-closed、args 拒绝 `-` 开头选项；注释行与简单相对字面量（`rmtree('build')`）不误报 |
 | 隐藏 WebView 本地页隔离（F17/F79） | `Browser.open` 只在 `file://` 页面开文件访问，且禁用 `AllowFileAccessFromFileURLs` / `AllowUniversalAccessFromFileURLs` / `AllowContentAccess`；本地页面的 JS 不能读其他本地文件或向外部发请求（页面渲染、`<script src>`、图片不受影响）；`WebOffice` 预览同理 |
 
 ## 七、审计

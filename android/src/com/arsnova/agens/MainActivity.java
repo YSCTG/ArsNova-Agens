@@ -201,15 +201,27 @@ public class MainActivity extends Activity implements Agent.Listener {
         try { System.setProperty("java.net.preferIPv4Stack", "true"); } catch (Exception ignored) {}
         prefs = getSharedPreferences(PREFS, MODE_PRIVATE);
 
-        // 自动化/测试入口：am start … --es action update → 启动即检查更新
+        // 自动化/测试入口：--es action update / pdftest（以及后面的 screen / edit_key）——
+        // 2026-12-26（安全 Medium）：与 prompt / import_src 一样必须带外部指令令牌
+        // （--es token <t>，或设置里显式打开「允许无令牌外部调用」）。以前这几个调试入口不校验令牌，
+        // 任意 App 发个显式 Intent 就能在冷启动时跑整段 pdftest 自检（用 gate()=true 的测试 Ctx
+        // 调 Kernel 工具、切能力包开关、清 TOFU、往 /sdcard/Download 写文件）。
+        // removeExtra 只改本进程手里的 Intent 副本（system_server 的 ActivityRecord 仍保留原始 Intent）：
+        // 进程被杀后从最近任务重开会带着原 Intent 重建 Activity —— 所以再加 savedInstanceState == null，
+        // 与下面 prompt 路径同一道防重放（自审发现只靠 removeExtra 挡不住）。
+        boolean extOk = savedInstanceState == null && extAllowed(this, getIntent());
         try {
-            if ("update".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
+            if (!extOk && getIntent() != null && getIntent().getStringExtra("action") != null) {
+                android.util.Log.w("ARNSEC", "拒绝了无令牌的调试入口 action="
+                        + getIntent().getStringExtra("action"));
+            }
+            if (extOk && "update".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
                 ui.postDelayed(new Runnable() {
                     @Override public void run() { checkUpdate(); }
                 }, 1200);
             }
             // 自检：生成一份样例 docx 再转矢量 PDF，结果写日志 + 落盘到 /sdcard
-            if ("pdftest".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
+            if (extOk && "pdftest".equals(getIntent() == null ? null : getIntent().getStringExtra("action"))) {
                 new Thread(new Runnable() {
                     @Override public void run() {
                         try {
@@ -1003,6 +1015,8 @@ Runtime rt = Runtime.getRuntime();
                 }).start();
             }
         } catch (Throwable ignored) {}
+        // 调试入口的 extra 本进程内只消费一次（跨进程重建由上面的 savedInstanceState == null 挡住）
+        if (getIntent() != null) getIntent().removeExtra("action");
 
         // 启动时清掉历史遗留的空会话（点 ＋ 从没发过消息的那些）
         try {
@@ -1087,12 +1101,14 @@ Runtime rt = Runtime.getRuntime();
             Pkgs.installAll();
             Pkgs.loadDex(this);
         } catch (Throwable ignored) {}
-        // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）
+        // 验收用：--es screen settings 直接进设置页（SettingsActivity 未导出，adb 拉不起来）；
+        // 同样要带外部令牌（extOk），无令牌的显式 Intent 一律忽略
         try {
             String scr = getIntent() == null ? null : getIntent().getStringExtra("screen");
-            if ("settings".equals(scr)) {
+            if ("settings".equals(scr) && extOk) {
                 startActivity(new android.content.Intent(this, SettingsActivity.class));
             }
+            if (getIntent() != null) getIntent().removeExtra("screen");
         } catch (Throwable ignored) {}
         Skin.applyFrom(Skin.ui(this));
         View rootView = withDrawer(buildUi());
@@ -1132,9 +1148,10 @@ Runtime rt = Runtime.getRuntime();
             refreshMeta();
         }
 
-        if (getIntent() != null && getIntent().getBooleanExtra("edit_key", false)) {
+        if (extOk && getIntent() != null && getIntent().getBooleanExtra("edit_key", false)) {
             askKey();
         }
+        if (getIntent() != null) getIntent().removeExtra("edit_key");
         // adb/外部投递的 prompt 只能消费一次：
         // 之前没清掉 extra，进程被重装/重建后同一个 intent 会再次触发，
         // 于是"刚开的新会话"莫名其妙自己开始跑任务。
@@ -3063,9 +3080,10 @@ Runtime rt = Runtime.getRuntime();
             }
             android.widget.TextView body = new android.widget.TextView(this);
             body.setText("工作区的 .migrate 目录里有一份上一版导出的数据：\n\n"
-                    + "来源：" + from + "\n时间：" + when
+                    + "来源标记：" + from + "（仅作参考，可被其他 App 伪造）\n时间：" + when
                     + "\n会话 " + meta.optInt("sessions", 0) + " 条 · 插件 " + meta.optInt("plugins", 0) + " 个\n\n"
-                    + "只有在你刚换包名 / 换机时才需要导入。凭据、API 地址、权限模式等敏感项不会导入，"
+                    + "只有在你刚换包名 / 换机时才需要导入。不会导入凭据、API 地址、权限模式、"
+                    + "插件同意记录与开关；导入的插件默认停用（lab 作用域）并需重新同意。"
                     + "换好后要重新填 API key。");
             body.setTextSize(TypedValue.COMPLEX_UNIT_SP, 12);
             body.setTextColor(getColor(R.color.label_secondary));

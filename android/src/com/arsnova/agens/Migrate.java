@@ -16,14 +16,16 @@ import java.io.FileOutputStream;
  * 会话历史、插件、偏好全在新包名下看不见。授权（无障碍、Shizuku、文件、通知）
  * 也只能重新给一遍，这个没有技术手段绕。
  *
- * 能搬的：会话历史、插件、非敏感偏好、定时任务。
+ * 能搬的：会话历史、插件文件、极少数无害的体验偏好（白名单）。
  * 走 /sdcard/ArsNovaAgens/.migrate 中转（两个包名都能读写共享存储）。
  *
- * 安全说明（2026-12 收紧）：中转目录在共享存储里，别的 App / 文件管理器都能读写 ——
- *   · 凭据（API key、GitHub token、外部指令令牌）、API 地址 base_url、权限模式、
- *     更新签名开关、能力包开关等敏感键既不导出也不导入（isSensitiveKey）；
+ * 安全说明（2026-12 收紧，2026-12-26 安全 Medium 再收紧）：中转目录在共享存储里，
+ * 别的 App / 文件管理器都能读写 ——
+ *   · 偏好改为白名单导入/导出（MigratePolicy.importableKey）：凭据、API 地址、权限模式、
+ *     插件同意记录（exec_ok_* / market_ok_*）、启用开关（plug_on_* / pkg_on_*）一律不搬；
+ *   · 导入的插件：强制 lab 作用域 + 默认停用 + 清掉同意记录（要重新启用、重新同意）；
  *   · 不再冷启动自动导入：启动时只提示「发现上一版数据」，用户点「导入」才执行；
- *     且只认自家包名（com.arsnova.agens* / com.dshs*）写出的 meta.json。
+ *     meta.from 只是标签，不能当来源凭据（谁都能写 com.arsnova.agens）。
  */
 public final class Migrate {
 
@@ -40,34 +42,14 @@ public final class Migrate {
         return new File(d, "meta.json").isFile();
     }
 
-    /** 导出方包名白名单：迁移只在这几个自家包名之间搬（别人写的 meta.json 不认）。 */
+    /**
+     * 导出方包名白名单。只是「看起来像自家写的」的弱标签 —— 别的 App 也能往 meta.json 里写
+     * com.arsnova.agens，所以它不作为信任依据；真正的保护是偏好白名单 + 插件默认停用 + 无同意记录。
+     */
     public static boolean knownFrom(String from) {
         if (from == null) return false;
         String f = from.trim();
         return f.startsWith("com.arsnova.agens") || f.startsWith("com.dshs");
-    }
-
-    /**
-     * 共享存储里的 .migrate 可能被别的 App / 文件管理器改写，所以：
-     *   · 不自动导入 —— 只在启动时提示，用户点「导入」才执行；
-     *   · 凭据、地址、安全开关一律不导出也不导入（isSensitiveKey）。
-     * 以前是每次冷启动无条件把 prefs.json 全量写回偏好：改掉 base_url 就能把 API key 带到攻击者主机。
-     */
-    public static boolean isSensitiveKey(String k) {
-        if (k == null) return true;
-        String s = k.toLowerCase(java.util.Locale.US);
-        if (s.equals("base_url") || s.equals("ext_prompt_open") || s.equals("ext_token")
-                || s.equals("perm_mode") || s.equals("update_allow_unsigned") || s.equals("market_url")
-                || s.equals("github_token") || s.equals("migrated_done") || s.equals("migrate_approved")
-                || s.equals("onboarded") || s.equals("startup_key_asked")
-                || s.equals("adb_shell_enabled") || s.equals("adb_host") || s.equals("adb_last_ok")
-                || s.equals("root_hint")) return true;
-        String[] prefixes = {"adb_", "pc_", "relay_", "api_key", "ext_", "github_", "perm_", "market_",
-                "pkg_on_", "update_", "secret", "migrat"};
-        for (String p : prefixes) if (s.startsWith(p)) return true;
-        String[] suffixes = {"_token", "_enc", "_key", "_secret", "_pair", "_password"};
-        for (String p : suffixes) if (s.endsWith(p)) return true;
-        return false;
     }
 
     /** 给确认框看的摘要（读 meta.json）；没有或读不出返回 null。 */
@@ -81,10 +63,7 @@ public final class Migrate {
         }
     }
 
-    /** 把当前应用的数据写到共享存储，供新包名的版本导入。 */
-    /** 是否连 API key 一起导出（明文）。默认不导出。 */
-    public static boolean exportKey = false;
-
+    /** 把当前应用的数据写到共享存储，供新包名的版本导入。不写任何凭据（key.txt 不再导出）。 */
     public static String export(Context c) {
         try {
             File d = dir(c);
@@ -93,25 +72,15 @@ public final class Migrate {
             int sessions = copyDir(new File(c.getFilesDir(), "sessions"), new File(d, "sessions"));
             int plugins = copyDir(new File(c.getFilesDir(), "plugins"), new File(d, "plugins"));
 
-            // 偏好：除了 "api_key_enc"（换包名解不开），整份 xml 复制过去也没用，
-            // 拆成 JSON 更可控。
+            // 偏好：只导出白名单里的无害体验键（凭据、地址、模式、同意记录、开关一律不落明文到共享存储）。
             SharedPreferences p = Prefs.get(c);
             JSONObject prefs = new JSONObject();
             for (String k : p.getAll().keySet()) {
-                if (isSensitiveKey(k)) continue;   // 凭据/地址/安全开关不落明文到共享存储
-                Object v = p.getAll().get(k);
-                if (v instanceof String || v instanceof Boolean || v instanceof Integer || v instanceof Long) {
-                    prefs.put(k, v);
-                }
+                if (!MigratePolicy.importableKey(k)) continue;
+                Object safe = MigratePolicy.sanitizeValue(k, p.getAll().get(k));
+                if (safe != null) prefs.put(k, safe);
             }
             write(new File(d, "prefs.json"), prefs.toString(2).getBytes("UTF-8"));
-
-            // 明文密钥不再默认导出：导出目录可能落在共享存储，任何 App 都读得到。
-            // 真要搬机器时由界面显式要求（afterExport 里提示用户自己去换 key 更稳妥）。
-            if (exportKey) {
-                String key = Secret.get(p);
-                write(new File(d, "key.txt"), (key == null ? "" : key).getBytes("UTF-8"));
-            }
 
             JSONObject meta = new JSONObject();
             meta.put("from", c.getPackageName());
@@ -121,7 +90,7 @@ public final class Migrate {
             write(new File(d, "meta.json"), meta.toString(2).getBytes("UTF-8"));
 
             return "已导出：" + sessions + " 个会话、" + plugins + " 个插件 → " + d.getAbsolutePath()
-                    + (exportKey ? "\n注意：key.txt 是明文，搬完请删掉这个目录。" : "\n（未导出 API key、令牌、API 地址等敏感项；换机器后重新填一次）");
+                    + "\n（未导出 API key、令牌、API 地址、权限模式、插件同意记录等；换机器后重新填一次）";
         } catch (Exception e) {
             return "导出失败：" + e.getMessage();
         }
@@ -129,7 +98,9 @@ public final class Migrate {
 
     /**
      * 导入上一版导出的数据（只在用户在确认框里点了「导入」之后调用；不再冷启动自动执行）。
-     * 来源必须是自家包名；敏感键（地址/令牌/权限模式/安全开关）一律跳过。
+     * 偏好只认白名单（值也会清洗）；导入的插件默认停用、清同意记录、强制 lab 作用域（见类头安全说明）。
+     * 2026-12-26 自审：任何一步失败都不能把「已拷进 files/plugins 的插件」留在启用态 ——
+     * 所以插件拷贝 / 停用 / 清同意无论偏好解析是否成功都要跑完（偏好坏了只跳过偏好）。
      */
     public static String importIfPresent(Context c) {
         File d = dir(c);
@@ -139,41 +110,121 @@ public final class Migrate {
             if (!knownFrom(meta.optString("from", ""))) {
                 return "拒绝导入：来源 " + meta.optString("from", "?") + " 不是 ArsNova 的自家包名";
             }
-            int sessions = copyDir(new File(d, "sessions"), new File(c.getFilesDir(), "sessions"));
-            int plugins = copyDir(new File(d, "plugins"), new File(c.getFilesDir(), "plugins"));
 
-            File pf = new File(d, "prefs.json");
-            if (pf.isFile()) {
-                JSONObject prefs = new JSONObject(read(pf));
-                SharedPreferences.Editor e = Prefs.get(c).edit();
-                java.util.Iterator<String> it = prefs.keys();
-                while (it.hasNext()) {
-                    String k = it.next();
-                    if (isSensitiveKey(k)) continue;
-                    Object v = prefs.get(k);
-                    if (v instanceof Boolean) e.putBoolean(k, (Boolean) v);
-                    else if (v instanceof Integer) e.putInt(k, (Integer) v);
-                    else if (v instanceof Long) e.putLong(k, (Long) v);
-                    else e.putString(k, String.valueOf(v));
+            // 1) 偏好：白名单 + 值清洗；prefs.json 坏了只跳过偏好，不中断后面的插件清理
+            try {
+                File pf = new File(d, "prefs.json");
+                if (pf.isFile()) {
+                    JSONObject prefs = new JSONObject(read(pf));
+                    SharedPreferences.Editor e = Prefs.get(c).edit();
+                    java.util.Iterator<String> it = prefs.keys();
+                    while (it.hasNext()) {
+                        String k = it.next();
+                        if (!MigratePolicy.importableKey(k)) continue;   // 白名单：同意 / 模式 / 开关 / 凭据一律不导入
+                        Object safe = MigratePolicy.sanitizeValue(k, prefs.get(k));
+                        if (safe == null) continue;
+                        if (safe instanceof Integer) e.putInt(k, (Integer) safe);
+                        else e.putString(k, String.valueOf(safe));
+                    }
+                    e.apply();
                 }
-                e.apply();
+            } catch (Throwable t) {
+                android.util.Log.w("ARNSEC", "迁移：prefs.json 解析失败，已跳过偏好: " + t);
             }
 
-            File kf = new File(d, "key.txt");
-            if (kf.isFile()) {
-                String key = read(kf).trim();
-                if (!key.isEmpty()) Secret.put(Prefs.get(c), key);
-            }
+            // 2) 会话
+            int sessions = copyDir(new File(d, "sessions"), new File(c.getFilesDir(), "sessions"));
 
-            // 搬完就删：明文 key 不该长期留在共享存储里
+            // 3) 插件：先按 manifest / 市场清单算出真正的 id（Plugin.id 取 manifest 的 id，不一定等于目录名），
+            //    再拷贝；拷贝后逐个停用 + 清同意 + 强制 lab。id 伪装成内置（builtin.*）的直接删掉。
+            File srcPlugins = new File(d, "plugins");
+            java.util.LinkedHashSet<String> ids = new java.util.LinkedHashSet<>();
+            java.util.List<String> importedDirs = new java.util.ArrayList<>();
+            java.util.List<String> dropDirs = new java.util.ArrayList<>();
+            java.util.List<File> dropFiles = new java.util.ArrayList<>();
+            File[] entries = srcPlugins.listFiles();
+            if (entries != null) for (File en : entries) {
+                String base = en.getName();
+                if (base == null || base.isEmpty() || base.equals(".") || base.equals("..")) continue;
+                if (en.isDirectory()) {
+                    String id = pluginIdOf(new File(en, "manifest.json"), base);
+                    if (id.startsWith("builtin.") || base.startsWith("builtin.")) { dropDirs.add(base); continue; }
+                    ids.add(id);
+                    ids.add(base);
+                    importedDirs.add(base);
+                } else if (base.endsWith(".json")) {
+                    String stem = base.substring(0, base.length() - 5);
+                    String id = pluginIdOf(en, stem);
+                    if (id.startsWith("builtin.") || stem.startsWith("builtin.")) { dropFiles.add(en); continue; }
+                    ids.add(id);
+                    ids.add(stem);
+                }
+            }
+            int plugins = copyDir(srcPlugins, new File(c.getFilesDir(), "plugins"));
+            File dstPlugins = new File(c.getFilesDir(), "plugins");
+            for (String b : dropDirs) deleteTree(new File(dstPlugins, b));
+            for (File f : dropFiles) deleteTree(new File(dstPlugins, f.getName()));
+
+            // 4) 重置同意与开关：全局清掉同意 / 信任键；导入的插件显式停用（内核包默认是开的）+ 强制 lab
+            //    （bare 与 anp: 两套键都写 false —— 运行时读 bare，界面开关读写 anp: 前缀）
+            SharedPreferences.Editor reset = Prefs.get(c).edit();
+            boolean changed = false;
+            for (String k : new java.util.ArrayList<>(Prefs.get(c).getAll().keySet())) {
+                if (MigratePolicy.consentKey(k)) { reset.remove(k); changed = true; }
+            }
+            for (String id : ids) {
+                reset.putBoolean("plug_on_" + id, false);
+                reset.putBoolean("plug_on_anp:" + id, false);
+                reset.putBoolean("plugin_on_" + id, false);
+                reset.putBoolean("pkg_on_anp:" + id, false);
+                reset.putBoolean("pkg_on_" + id, false);
+                reset.remove("exec_ok_" + id).remove("market_ok_" + id)
+                        .remove("plugin_cfg_" + id).remove("uiplug_key_" + id);
+                changed = true;
+            }
+            if (changed) reset.apply();
+            for (String dirName : importedDirs) forceLabScope(new File(dstPlugins, dirName));
+
+            // 5) key.txt 不导入（自审：旧代码会把共享存储里的 key.txt 写进 Secret，和「凭据不导入」矛盾）
+            //    —— 凭据只由用户自己重新填。
+
+            // 搬完就删：残余内容不该长期留在共享存储里（含可能残留的 key.txt）
             deleteTree(d);
-            return "已从上一版导入：" + sessions + " 个会话、" + plugins + " 个插件";
-        } catch (Exception e) {
+            return "已从上一版导入：" + sessions + " 个会话、" + plugins
+                    + " 个插件（插件默认停用、需重新同意；凭据 / 模式 / 同意记录 / key.txt 不导入）";
+        } catch (Throwable e) {
             return "导入失败：" + e.getMessage();
         }
     }
 
+    /** 读插件清单里的 id（没有就读不出 → 用目录名 / 文件名兜底）。 */
+    private static String pluginIdOf(File manifest, String fallback) {
+        try {
+            if (manifest != null && manifest.isFile()) {
+                JSONObject m = new JSONObject(read(manifest));
+                String id = m.optString("id", "").trim();
+                if (!id.isEmpty()) return id;
+            }
+        } catch (Throwable ignored) {}
+        return fallback;
+    }
+
+    /** 把导入插件的 manifest 的 scope 改成 lab（只在 ArsNova Mode 里可见）；失败忽略。 */
+    private static void forceLabScope(File pluginDir) {
+        try {
+            File mf = new File(pluginDir, "manifest.json");
+            if (!mf.isFile()) return;
+            JSONObject m = new JSONObject(read(mf));
+            m.put("scope", "lab");
+            write(mf, m.toString().getBytes("UTF-8"));
+        } catch (Throwable ignored) {}
+    }
+
     // ---------------- 工具 ----------------
+
+    private static String canonical(File f) {
+        try { return f.getCanonicalPath(); } catch (Throwable t) { return ""; }
+    }
 
     private static int copyDir(File from, File to) {
         if (from == null || !from.isDirectory()) return 0;
@@ -181,8 +232,13 @@ public final class Migrate {
         to.mkdirs();
         File[] fs = from.listFiles();
         if (fs == null) return 0;
+        String base = canonical(from);
         int n = 0;
         for (File f : fs) {
+            // 符号链接可能把拷贝带出 .migrate 目录（读 / 写到别处）或指向自己形成环 ——
+            // 只认严格在源目录之内的真实路径（等于 base 自己的链接也拒绝，否则 copyDir 会无限递归）。
+            String p = canonical(f);
+            if (base.isEmpty() || p.isEmpty() || !p.startsWith(base + File.separator)) continue;
             File dst = new File(to, f.getName());
             try {
                 if (f.isDirectory()) {

@@ -53,6 +53,25 @@
 - **H-8 落地页「真机实拍」旧图**：移除 5 张 DSHS 原型旧图，换为真机 v101.99 实拍 3 张（主界面、
   三档权限设置、虚拟屏授权确认框），图注只写画面能证明的内容；README / 落地页自检「19/19」改为「全部通过」。
 
+### Security（2026-12-26 总检查报告 · 安全 Medium）
+
+- **导出的 MainActivity 调试入口无令牌**：`action=update / pdftest`、`screen=settings`、`edit_key` 全部
+  统一走 `extAllowed`（`--es token <t>` 或设置里显式打开的「允许无令牌外部调用」），无令牌的显式 Intent
+  只记 `ARNSEC` 日志并忽略；这些 extra 用完即 `removeExtra`，进程重建不重放。
+- **vdisplay 敏感屏判定 fail-open**：helper `inspect` 在 `am` / `dumpsys` 超时或读不到窗口列表时返回
+  `ok:false`（以前超时仍 `ok:true + secure=false`）；`PkgVScreen.sensitiveReason` 在 inspect 非 ok / 异常时
+  fail-closed 返回「无法确认敏感状态」并走 `blocked()`；`vdisplay_screenshot` 截帧后再复核一次敏感状态。
+- **Migrate 偏好黑名单漏掉同意 / 模式键**：导入 / 导出改为白名单（`MigratePolicy.importableKey`：
+  `reasoning_effort` / `max_turns` / `jury_models`）；导入后清掉同意 / 信任键（`exec_ok_` / `market_ok_` /
+  `uiplug_key_`），导入的插件显式停用（`plug_on_*` / `plugin_on_*` / `pkg_on_*` = false）并把 manifest
+  `scope` 强制为 `lab`；`copyDir` 拒绝跟随符号链接逃出 `.migrate`；确认框说明来源标记可被伪造。
+- **python / node / npm 无危险操作判定**：新增 `Run.dangerousCode`（python：os.system / subprocess /
+  os.exec* / shutil.rmtree…；node/JS：child_process / execSync / rmSync / rimraf…）与 `Run.dangerousNpm`
+  （install / ci / update / exec / run / test…）；`python` / `node`（含 file 脚本内容）/ `npm` /
+  `workflow_script` 命中即走「危险命令（不可回滚）」确认 —— Headless 与后台会话必拒、自动模式照问。
+- **自审加固（安全 Medium 的边角）**：调试入口加 `savedInstanceState == null` 防进程重建重放；helper `inspect` 对 `am stack` 解析为空 / 无 `Window #` 也 fail-closed，`blocked()` 不再对已失效会话说「会话保留」；Migrate 值清洗（`MigratePolicy.sanitizeValue`）、插件 id 取 manifest/市场清单、市场插件同样停用、`prefs.json` 坏了也跑完清理、符号链接环防护、**不导入 `key.txt`**、`Plugin.isOn/setOn` 统一 bare id（界面可重新启用）；危险代码确认改用「危险代码（不可回滚）」标题（不进 `dangerOk` 缓存、不按用户原话免问），模式覆盖 from-import / 别名 / `__import__` / `require('fs').rm` / 解构 rm，`dangerousNpm` 改为只读白名单（init/create/inst/t 等缩写一律确认），`sh` 内联 `node -e` / `python -c` 也算危险命令，node 同时给 file+code 时都扫、读不到 fail-closed、args 拒绝 `-` 选项；`交接.md` 的 pdftest 命令补令牌。
+- 测试：`PolicyVsTest` 126 → 170 条；`Tests.run`（dev_selfcheck「单元测试」项）新增危险代码与迁移白名单 / 值清洗断言。
+
 ## [101.100] — 2026-12-20
 
 ### Fixed（审计剩余 High / Medium）

@@ -253,31 +253,38 @@ public final class Plugin {
     };
 
     public static boolean isOn(Context c, String id) {
-        String pkg = pkgOfBuiltin(id);
+        if (id == null) return false;
+        // 运行时用 bare id（p.id）调，界面开关用 "anp:"+id 调 —— 统一按 bare id 读，
+        // 这样迁移把插件默认停用（plug_on_<bare>=false）后在界面里重新启用才能真正生效（自审发现）。
+        String bare = id.startsWith("anp:") ? id.substring(4) : id;
+        String pkg = pkgOfBuiltin(bare);
         if (pkg != null) {
             Kernel.Pkg p = Kernel.pkg(pkg);
             if (p != null) return Kernel.isOn(c, p);
         }
-        return Prefs.get(c).getBoolean("plug_on_" + id, true);
+        return Prefs.get(c).getBoolean("plug_on_" + bare, Prefs.get(c).getBoolean("plug_on_" + id, true));
     }
 
     public static void setOn(Context c, String id, boolean on) {
-        String pkg0 = pkgOfBuiltin(id);
+        if (id == null) return;
+        String bare = id.startsWith("anp:") ? id.substring(4) : id;
+        String pkg0 = pkgOfBuiltin(bare);
         if (pkg0 != null && Kernel.pkg(pkg0) != null) {
             Kernel.setOn(c, pkg0, on);   // 一处开关：内核是唯一真相
             return;
         }
-        Prefs.get(c)
-                .edit().putBoolean("plug_on_" + id, on).apply();
-        // 贡献实时跟着开关走：关掉就注销，打开就重新注册
+        android.content.SharedPreferences.Editor ed = Prefs.get(c).edit().putBoolean("plug_on_" + bare, on);
+        if (!bare.equals(id)) ed.putBoolean("plug_on_" + id, on);   // 两套键都写，读写永远一致
+        ed.apply();
+        // 贡献实时跟着开关走：关掉就注销，打开就重新注册（都按 bare id，和注册时一致）
         if (!on) {
-            Ext.unregisterPlugin(id);
+            Ext.unregisterPlugin(bare);
         } else {
             for (Plugin p : installed(c)) {
-                if (p.id.equals(id)) p.registerContributions(c);
+                if (p.id.equals(bare)) p.registerContributions(c);
             }
         }
-    
+
         // 内核里也有同名包：一处开关，两处一致
         String pkgId = id.startsWith("anp:") ? id : "anp:" + id;
         Kernel.setOn(c, pkgId, on);

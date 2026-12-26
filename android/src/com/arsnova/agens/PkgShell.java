@@ -163,6 +163,13 @@ public final class PkgShell {
                         String code = a.optString("code", "");
             if (code == null || code.trim().isEmpty()) return "错误：空代码";
             if (!ctx.gate("shell", "python")) return ctx.denied("shell");
+            // 2026-12-26（安全 Medium）：python 以前不查危险操作 —— shutil.rmtree / os.system
+            // 能绕过 sh 的不可回滚确认，Headless 定时任务里也能删。命中就照 sh 的规矩来。
+            if (Run.dangerousCode(code)) {
+                if (!ctx.confirm("危险代码（不可回滚）", Run.capForConfirm(code))) {
+                    return "用户拒绝了这段代码（命中不可回滚：执行外部命令 / 递归删除）。不要换个写法重试。";
+                }
+            }
             int secs = a.optInt("timeout", 30);
             if (secs <= 0) secs = 30;
             if (secs > 600) secs = 600;
@@ -258,10 +265,12 @@ public final class PkgShell {
             String code = a.optString("code", "");
             String file = a.optString("file", "").trim();
             java.util.List<String> args = new java.util.ArrayList<>();
+            File scriptFile = null;
             if (!file.isEmpty()) {
                 File f = new File(file);
                 if (!f.isAbsolute()) f = new File(ctx.workspace(), file);
                 if (!f.isFile()) return "错误：找不到脚本 " + file;
+                scriptFile = f;
                 args.add(f.getAbsolutePath());
             } else if (!code.isEmpty()) {
                 args.add("-e");
@@ -269,9 +278,34 @@ public final class PkgShell {
             } else {
                 return "错误：需要 code 或 file";
             }
+            // 2026-12-26（安全 Medium + 自审）：node 以前不查危险操作 —— child_process / fs.rmSync 等
+            // 能绕过 sh 的不可回滚确认，Headless 定时任务里也放行。file 与 code 都扫（执行的是 file 时别漏读），
+            // 读不到 / 超过 256KB 无法扫描 → fail-closed（照样要求确认）。
+            String dangerSrc = "";
+            boolean scanFail = false;
+            if (scriptFile != null) {
+                String head = Run.readHead(scriptFile, 256 * 1024);
+                if (head == null || scriptFile.length() > 256 * 1024) scanFail = true;
+                else dangerSrc = head;
+            }
+            if (!code.isEmpty()) dangerSrc = dangerSrc.isEmpty() ? code : (dangerSrc + "\n" + code);
+            if (scanFail || Run.dangerousCode(dangerSrc)) {
+                String shown = (scanFail ? "（脚本读取失败或超过 256KB，无法扫描危险代码）\n" : "")
+                        + Run.capForConfirm(dangerSrc);
+                if (!ctx.confirm("危险代码（不可回滚）", shown)) {
+                    return "用户拒绝了这段脚本（命中不可回滚：执行外部命令 / 递归删除）。不要换个写法重试。";
+                }
+            }
             java.util.List<String> extra = new java.util.ArrayList<>();
             JSONArray argv = a.optJSONArray("args");
-            if (argv != null) for (int i = 0; i < argv.length(); i++) extra.add(argv.optString(i));
+            if (argv != null) for (int i = 0; i < argv.length(); i++) {
+                String one = argv.optString(i);
+                // 自审：args 里的 --import / --require / -r 会被 node 当选项执行（绕过代码扫描），一律拒绝
+                if (one != null && one.startsWith("-")) {
+                    return "错误：args 不能以 - 开头（防止 --import / --require 之类选项绕过危险代码检查）";
+                }
+                extra.add(one);
+            }
             args.addAll(extra);
             int timeout = Math.max(2000, Math.min(180_000, a.optInt("timeout_ms", 60000)));
             ProcessBuilder pb = Node.command(c, args);
@@ -296,6 +330,13 @@ public final class PkgShell {
             File cli = Node.npmCli(c);
             if (!cli.isFile()) return "错误：npm 没有解压出来（" + cli.getAbsolutePath() + "）";
             String sub = a.optString("command", "install").trim();
+            // 2026-12-26（安全 Medium）：install / ci / update / exec / run … 会下载并执行第三方包脚本
+            // （= 跑别人的代码）；以前只有 net.fetch + shell 两个 AUTO 能力，Headless 里也放行。
+            if (Run.dangerousNpm(sub)) {
+                if (!ctx.confirm("危险代码（不可回滚）", "npm " + sub)) {
+                    return "用户拒绝了 npm " + sub + "（会下载 / 执行第三方包脚本）。不要换个写法重试。";
+                }
+            }
             java.util.List<String> args = new java.util.ArrayList<>();
             args.add(cli.getAbsolutePath());
             args.add(sub);
