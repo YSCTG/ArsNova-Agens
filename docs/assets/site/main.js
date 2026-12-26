@@ -133,6 +133,14 @@
     }).catch(() => {});
   }
 
+  /* ---------- terminal card: staged reveal when scrolled into view ---------- */
+  const termCard = $('#termCard');
+  if (termCard) {
+    const go = () => termCard.classList.add('go');
+    if (reduceMotion || !('IntersectionObserver' in window)) termCard.classList.add('go', 'no-anim');
+    else new IntersectionObserver((en, obs) => { if (en[0].isIntersecting) { go(); obs.disconnect(); } }, { threshold: 0.35 }).observe(termCard);
+  }
+
   /* ---------- 3D demo: load on click ---------- */
   const loadBtn = $('#demo3dLoad'), ph = $('#demo3dPh'), shell = $('#demo3dShell');
   function load3d() {

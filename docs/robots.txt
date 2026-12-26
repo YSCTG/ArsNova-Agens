@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://ysctg.github.io/ArsNova-Agens/sitemap.xml

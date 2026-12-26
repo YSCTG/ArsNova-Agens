@@ -6,6 +6,10 @@
 <title>ArsNova Agens — 让每一部手机，都成为人工智能工作台</title>
 <meta name="description" content="ArsNova Agens 是全网唯一的原生安卓智能体运行时：不塞 Linux、不跑虚拟机、不用电脑。一个 APK，装下 29 个 dex 插件包、113 个工具、28 项能力；免 root、免账号，对个人永久免费。">
 <meta name="theme-color" content="#05070f">
+<meta name="color-scheme" content="dark">
+<link rel="canonical" href="https://ysctg.github.io/ArsNova-Agens/">
+<meta property="og:locale" content="zh_CN">
+<meta property="og:site_name" content="ArsNova Agens">
 <link rel="icon" type="image/svg+xml" href="assets/site/favicon.svg">
 <meta property="og:type" content="website">
 <meta property="og:title" content="ArsNova Agens — 让每一部手机，都成为人工智能工作台">
@@ -13,9 +17,12 @@
 <meta property="og:url" content="https://ysctg.github.io/ArsNova-Agens/">
 <meta property="og:image" content="https://ysctg.github.io/ArsNova-Agens/assets/site/img/og-cover.jpg">
 <meta name="twitter:card" content="summary_large_image">
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "SoftwareApplication", "name": "ArsNova Agens", "alternateName": "ARSNOVA AGENS", "applicationCategory": "DeveloperApplication", "applicationSubCategory": "AI Agent Runtime", "operatingSystem": "Android 8.0+ (API 26), arm64-v8a", "softwareVersion": "101.100", "datePublished": "2026-12-20", "url": "https://ysctg.github.io/ArsNova-Agens/", "downloadUrl": "https://github.com/YSCTG/ArsNova-Agens/releases/latest", "codeRepository": "https://github.com/YSCTG/ArsNova-Agens", "license": "https://github.com/YSCTG/ArsNova-Agens/blob/master/LICENSE", "offers": {"@type": "Offer", "price": "0", "priceCurrency": "CNY"}, "author": {"@type": "Person", "name": "YSCTG"}, "featureList": ["29 dex plugin packages", "113 tools", "28 capabilities", "Native Android agent runtime (no Linux container, no root, no PC)", "Background virtual display", "On-device APK build", "MCP & Cordis/npm plugin compatible"], "description": "ArsNova Agens is a native Android agent runtime: everything is a plugin. One APK ships 29 dex plugin packages, 113 tools and 28 capabilities. No root, no Linux container, no PC. Free for personal use."}</script>
+<script type="application/ld+json">{"@context": "https://schema.org", "@type": "FAQPage", "mainEntity": [{"@type": "Question", "name": "它和「在 Termux 里跑 Claude Code」有什么区别？", "acceptedAnswer": {"@type": "Answer", "text": "它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 起步（约 190 MB，而塞 Linux 的方案通常是 APK + 约 1 GB），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。"}}, {"@type": "Question", "name": "需要 root 或电脑吗？", "acceptedAnswer": {"@type": "Answer", "text": "不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。"}}, {"@type": "Question", "name": "我的 API key 和对话数据会被上传吗？", "acceptedAnswer": {"@type": "Answer", "text": "不会经过我们的服务器：BYOK，key 加密存进本机 Android Keystore；没有账号、没有后端；唯一的网络出口是你自己配置的模型接口（9 家 OpenAI 兼容服务商或本地 Ollama）。"}}, {"@type": "Question", "name": "它会不会乱点、误删或者乱花钱？", "acceptedAnswer": {"@type": "Answer", "text": "有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及运行熔断（同工具同参数连续 4 次、结果连续 5 次相同、单轮花费 $0.15）。后台与定时任务越界一律硬拒。"}}, {"@type": "Question", "name": "收费吗？", "acceptedAnswer": {"@type": "Answer", "text": "对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。"}}, {"@type": "Question", "name": "支持哪些 Android 版本？什么 App 都能操作吗？", "acceptedAnswer": {"@type": "Answer", "text": "Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。"}}]}</script>
 <link rel="stylesheet" href="assets/site/style.css">
 </head>
 <body>
+<a class="skip" href="#main">跳到主要内容</a>
 
 <svg width="0" height="0" style="position:absolute" aria-hidden="true"><defs>
   <symbol id="i-cpu" viewBox="0 0 24 24"><rect x="6" y="6" width="12" height="12" rx="2"/><rect x="10" y="10" width="4" height="4"/><path d="M9 3v3M15 3v3M9 18v3M15 18v3M3 9h3M3 15h3M18 9h3M18 15h3"/></symbol>
@@ -59,13 +66,14 @@
     </a>
     <nav class="nav-links" id="navLinks">
       <a href="#mission">使命</a>
-      <a href="#why">为什么</a>
       <a href="#features">亮点</a>
       <a href="#architecture">架构</a>
-      <a href="#shots">真机实拍</a>
+      <a href="#usecases">用例</a>
+      <a href="#shots">实拍</a>
       <a href="#film">宣传片</a>
       <a href="#demo3d">3D 演示</a>
       <a href="#deck">路演</a>
+      <a href="#faq">FAQ</a>
       <a href="#download">下载</a>
     </nav>
     <div class="nav-cta">
@@ -77,10 +85,11 @@
 </header>
 
 <!-- ==================== HERO ==================== -->
+<main id="main">
 <section class="hero" id="top">
   <canvas id="embers" aria-hidden="true"></canvas>
   <div class="hero-glow"></div>
-  <img class="hero-3d" src="assets/site/img/core-3d.png" alt="" aria-hidden="true">
+  <img class="hero-3d" src="assets/site/img/core-3d.png" alt="" aria-hidden="true" width="1600" height="1600" fetchpriority="high" decoding="async">
   <div class="wrap hero-in">
     <div class="kick">ANDROID NATIVE AGENT RUNTIME · v101.100 · 2026.12</div>
     <h1>ARSNOVA AGENS</h1>
@@ -106,9 +115,14 @@
   <div class="scroll-hint">SCROLL</div>
 </section>
 
+<div class="ticker" aria-hidden="true"><div class="ticker-track">
+  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>对个人永久免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
+  <span>一切皆插件</span><i>◆</i><span>29 dex 插件包</span><i>◆</i><span>113 工具</span><i>◆</i><span>28 项能力</span><i>◆</i><span>vdisplay 后台虚拟屏</span><i>◆</i><span>ArsNova Mode 自迭代</span><i>◆</i><span>CPython 3.14</span><i>◆</i><span>端上编译 APK</span><i>◆</i><span>Office 四件套</span><i>◆</i><span>MCP · HTTP + stdio</span><i>◆</i><span>Cordis + esbuild</span><i>◆</i><span>SHA-256 审计链</span><i>◆</i><span>Kernel.call 统一闸门</span><i>◆</i><span>对个人永久免费</span><i>◆</i><span>AI 普惠 · 平权</span><i>◆</i>
+</div></div>
+
 <!-- ==================== MISSION ==================== -->
 <section class="mission" id="mission">
-  <img class="mission-halo" src="assets/site/img/halo.png" alt="" aria-hidden="true">
+  <img class="mission-halo" src="assets/site/img/halo.png" alt="" aria-hidden="true" width="1920" height="1080" decoding="async">
   <div class="wrap inner">
     <div class="kick gold">MISSION // 为什么我们坚持免费</div>
     <div class="big grad gold">AI 普惠 · 平权</div>
@@ -243,6 +257,37 @@
   </div>
 </section>
 
+<!-- ==================== USE CASES ==================== -->
+<section id="usecases">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick gold">USE CASES // 它能替你做什么</div>
+      <h2 class="h2">用你平时说话的方式，把事办了。</h2>
+      <p class="lead">不用先学提示词工程：说一句任务，它自己看屏、翻文件、跑代码、出结果。下面是几类最常见的用法。</p>
+    </div>
+    <div class="uc-grid">
+      <div class="card term-card" id="termCard" data-reveal>
+        <div class="term-bar"><i></i><i></i><i></i><span>arsnova · 新会话</span><em>示意 · 一次任务的工具调用链</em></div>
+        <div class="term-body" id="termBody">
+          <div class="tl"><b>$</b><span>把这份招标公告整理成表格，保存到工作区</span></div>
+          <div class="tl"><b class="teal">▸</b><span>ui_dump() → 42 个节点 · 找到正文区域</span></div>
+          <div class="tl"><b class="teal">▸</b><span>browser_open(url) → browser_text() 抓正文</span></div>
+          <div class="tl"><b class="teal">▸</b><span>python · 抽取 6 个字段 → data.csv</span></div>
+          <div class="tl"><b class="teal">▸</b><span>office_write("招标公告汇总.xlsx")</span></div>
+          <div class="tl"><b class="ember">✓</b><span>完成 · 工具调用 7 次 · 用时约 38 秒 · 文件已保存到工作区</span></div>
+        </div>
+        <div class="term-foot">示意：一次典型任务的工具调用链；实际步骤、耗时与模型费用取决于任务与所选模型。你的数据只在本机与模型接口之间流动。</div>
+      </div>
+      <div class="uc-cards">
+        <div class="card uc" data-reveal><div class="ic gold"><svg><use href="#i-doc"/></svg></div><h3>资料 → 表格 / 文档</h3><p>把网页、通知、截图里的信息整理成 xlsx / docx / pptx / pdf，还能预览回灌、让模型自己检查排版。</p></div>
+        <div class="card uc" data-reveal><div class="ic teal"><svg><use href="#i-hand"/></svg></div><h3>替你读屏、点按、填表</h3><p>无障碍读屏 + 后台虚拟屏自动化：照着界面一步步操作；遇到支付 / 银行 / 密码立刻停手并交还主屏。</p></div>
+        <div class="card uc" data-reveal><div class="ic ember"><svg><use href="#i-code"/></svg></div><h3>把想法写成小工具</h3><p>用 Python / Node 写脚本，甚至端上编译成 APK 装进手机；常用流程还能沉淀成你自己的插件。</p></div>
+        <div class="card uc" data-reveal><div class="ic violet"><svg><use href="#i-loop"/></svg></div><h3>定时自动干活</h3><p>每天的汇总、巡检、提醒，在手机上按时完成并通知你；越界操作会被闸门硬拒。</p></div>
+      </div>
+    </div>
+  </div>
+</section>
+
 <!-- ==================== ARCHITECTURE ==================== -->
 <section id="architecture">
   <div class="wrap">
@@ -254,7 +299,7 @@
     <div class="arch">
       <div class="arch-core" data-reveal>
         <div class="art">
-          <img src="assets/site/img/core-3d.png" alt="29 个插件包环绕宿主核心的 3D 示意">
+          <img src="assets/site/img/core-3d.png" alt="29 个插件包环绕宿主核心的 3D 示意" width="1600" height="1600" decoding="async">
           <div class="badge"><b>宿主</b><span>引擎 + 闸门</span></div>
         </div>
         <div class="pills"><span class="pill teal">Agent 循环</span><span class="pill gold">策略闸门</span><span class="pill">渲染原语</span></div>
@@ -287,12 +332,12 @@
       <p class="lead">HUAWEI ADA-AL10U · Android 12 · arm64-v8a · 最新版本 v101.100（2026-12-20 发布）。</p>
     </div>
     <div class="shots-grid">
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-dark.jpg" alt="读屏对话：模型通过无障碍读屏并回答问题"></div><div class="ph-cap"><b>它会看屏，也会动手</b>无障碍读屏 · 节点 + 坐标 · 点按 / 输入</div></div>
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-plugin.jpg" alt="端内浏览器抓取网页并总结"></div><div class="ph-cap"><b>端内真实浏览器</b>WebView 抓取 / 执行 JS / 读正文</div></div>
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-selfcheck.jpg" alt="端上自检全部通过"></div><div class="ph-cap"><b>dev_selfcheck 端上自检</b>真机生成 docx/xlsx/pptx/pdf/wav/m4a/mp4 并校验，19/19 通过</div></div>
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-vdisplay-confirm.jpg" alt="后台虚拟屏的授权确认框"></div><div class="ph-cap"><b>后台虚拟屏授权</b>每一次越界都要你点头 · 敏感界面立刻停手</div></div>
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-modes.jpg" alt="深色模式下的对话界面"></div><div class="ph-cap"><b>三档权限模式</b>审批 / 常规（默认）/ 自动 · 范围化授权 8 小时</div></div>
-      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-tools.jpg" alt="工具目录界面"></div><div class="ph-cap"><b>113 个工具 · 29 个包</b>全部可见、可审计、可装卸</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-dark.jpg" width="560" height="1270" decoding="async" alt="读屏对话：模型通过无障碍读屏并回答问题"></div><div class="ph-cap"><b>它会看屏，也会动手</b>无障碍读屏 · 节点 + 坐标 · 点按 / 输入</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-plugin.jpg" width="560" height="1270" decoding="async" alt="端内浏览器抓取网页并总结"></div><div class="ph-cap"><b>端内真实浏览器</b>WebView 抓取 / 执行 JS / 读正文</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-selfcheck.jpg" width="560" height="1270" decoding="async" alt="端上自检全部通过"></div><div class="ph-cap"><b>dev_selfcheck 端上自检</b>真机生成 docx/xlsx/pptx/pdf/wav/m4a/mp4 并校验，19/19 通过</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-vdisplay-confirm.jpg" width="560" height="1270" decoding="async" alt="后台虚拟屏的授权确认框"></div><div class="ph-cap"><b>后台虚拟屏授权</b>每一次越界都要你点头 · 敏感界面立刻停手</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-ui-modes.jpg" width="560" height="1270" decoding="async" alt="深色模式下的对话界面"></div><div class="ph-cap"><b>三档权限模式</b>审批 / 常规（默认）/ 自动 · 范围化授权 8 小时</div></div>
+      <div class="phone-card" data-reveal><div class="phone"><img src="assets/site/img/shot-tools.jpg" width="560" height="1270" decoding="async" alt="工具目录界面"></div><div class="ph-cap"><b>113 个工具 · 29 个包</b>全部可见、可审计、可装卸</div></div>
     </div>
     <p class="shots-note">截图取自真机（v101.99 / v101.100）。如实说：早期软件 · 单维护者 · 无障碍自动化存在系统边界（部分 App 拒绝屏幕操作）· 虚拟屏需内置 Android shell 或 root。</p>
   </div>
@@ -308,7 +353,7 @@
     </div>
     <div class="film-wrap">
       <div class="video-shell" data-reveal>
-        <video controls preload="none" playsinline poster="assets/site/img/promo-poster.jpg" width="1280" height="720">
+        <video controls preload="none" playsinline poster="assets/site/img/promo-poster.jpg" width="1280" height="720" aria-label="ArsNova Agens 宣传片（3 分 43 秒）">
           <source src="assets/site/video/promo-720p.mp4" type="video/mp4">
           你的浏览器不支持视频播放 —— <a href="assets/site/video/promo-720p.mp4">直接下载 720p 宣传片</a>。
         </video>
@@ -355,12 +400,12 @@
       <p class="lead">从问题、市场时机到六张亮点页与真机实测；后半部分讲我们怎么看商业价值：<span class="ember">对群众完全免费开放</span>，收入来自高校 / 企业合作定制与广告投放。</p>
     </div>
     <div class="deck-grid">
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-1.jpg" alt="路演第 1 页：封面"></a>
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-2.jpg" alt="路演第 6 页：架构"></a>
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-3.jpg" alt="路演第 7 页：原生运行时"></a>
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-4.jpg" alt="路演第 10 页：生态全兼容"></a>
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-5.jpg" alt="路演第 18 页：商业模式"></a>
-      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-6.jpg" alt="路演第 19 页：AI 普惠 · 平权"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-1.jpg" width="960" height="540" decoding="async" alt="路演第 1 页：封面"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-2.jpg" width="960" height="540" decoding="async" alt="路演第 6 页：架构"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-3.jpg" width="960" height="540" decoding="async" alt="路演第 7 页：原生运行时"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-4.jpg" width="960" height="540" decoding="async" alt="路演第 10 页：生态全兼容"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-5.jpg" width="960" height="540" decoding="async" alt="路演第 18 页：商业模式"></a>
+      <a class="deck-th" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener" data-reveal><img src="assets/site/img/deck-6.jpg" width="960" height="540" decoding="async" alt="路演第 19 页：AI 普惠 · 平权"></a>
     </div>
     <div class="deck-cta" data-reveal>
       <a class="btn btn-ghost" href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener"><svg><use href="#i-doc"/></svg>下载路演 PDF（24 页 · 3.4 MB）</a>
@@ -410,6 +455,34 @@
   </div>
 </section>
 
+<!-- ==================== FAQ ==================== -->
+<section id="faq">
+  <div class="wrap">
+    <div class="sec-head" data-reveal>
+      <div class="kick teal">FAQ // 常见问题</div>
+      <h2 class="h2">你大概会问的六个问题。</h2>
+    </div>
+    <div class="faq-list" data-reveal>
+      <details class="faq" open><summary><span class="qn">01</span>它和「在 Termux 里跑 Claude Code」有什么区别？<i></i></summary><div class="fa">它是原生的 Android Agent 运行时：不塞 Linux 用户态、不跑虚拟机，用 Java 直接长在 Android 里。一个 APK 起步（约 190 MB，而塞 Linux 的方案通常是 APK + 约 1 GB），冷启动 321–424 ms、空闲内存 74 MB；还把读屏、后台虚拟屏、Office 四件套、端上编译 APK 做成了内置插件包。</div></details>
+      <details class="faq"><summary><span class="qn">02</span>需要 root 或电脑吗？<i></i></summary><div class="fa">不需要。无障碍 / 内置 ADB（uid 2000，不装 Shizuku）/ Root 三通道按可用性动态启用，不可用即 fail-closed；不要求电脑、不要求 Linux 容器。</div></details>
+      <details class="faq"><summary><span class="qn">03</span>我的 API key 和对话数据会被上传吗？<i></i></summary><div class="fa">不会经过我们的服务器：BYOK，key 加密存进本机 Android Keystore；没有账号、没有后端；唯一的网络出口是你自己配置的模型接口（9 家 OpenAI 兼容服务商或本地 Ollama）。</div></details>
+      <details class="faq"><summary><span class="qn">04</span>它会不会乱点、误删或者乱花钱？<i></i></summary><div class="fa">有三道防线：三档权限模式（审批 / 常规 / 自动）；Kernel.call 统一闸门 + 范围化授权 + SHA-256 审计链；以及运行熔断（同工具同参数连续 4 次、结果连续 5 次相同、单轮花费 $0.15）。后台与定时任务越界一律硬拒。</div></details>
+      <details class="faq"><summary><span class="qn">05</span>收费吗？<i></i></summary><div class="fa">对个人永久免费开放：无订阅、无内购、无账号。代码以 PolyForm Noncommercial 1.0.0 发布，商用需单独授权（v34.7 及更早版本为 MIT）。收入来自高校 / 企业合作定制与克制的广告投放，而不是向用户收费。</div></details>
+      <details class="faq"><summary><span class="qn">06</span>支持哪些 Android 版本？什么 App 都能操作吗？<i></i></summary><div class="fa">Android 8.0+（API 26）· arm64-v8a。部分 App 会拒绝屏幕自动化；支付 / 银行 / 密码等敏感界面会被立即拦截并交还主屏。后台虚拟屏需要内置 Android shell 或 root（已在 Android 12 真机端到端验证）。</div></details>
+    </div>
+  </div>
+</section>
+
+<!-- ==================== IN ENGLISH ==================== -->
+<section id="en" class="en-sec">
+  <div class="wrap" data-reveal>
+    <div class="kick">IN ENGLISH</div>
+    <p class="en-p"><b>ArsNova Agens</b> is a native Android agent runtime — <b>everything is a plugin</b>. One APK ships 29 dex plugin packages, 113 tools and 28 capabilities: accessibility screen reading, a background virtual display, a real shell with CPython 3.14 and Node, Office document generation, on-device APK builds, MCP (HTTP + stdio), and Cordis/npm plugins compatible with Claude Code / Codex / DSH. No root, no Linux container, no PC. Free for personal use (PolyForm Noncommercial 1.0.0).</p>
+    <div class="en-links"><a href="https://github.com/YSCTG/ArsNova-Agens" target="_blank" rel="noopener">GitHub</a><span>·</span><a href="https://github.com/YSCTG/ArsNova-Agens/releases/latest" target="_blank" rel="noopener">Download APK</a><span>·</span><a href="https://github.com/YSCTG/ArsNova-Agens#english" target="_blank" rel="noopener">README (English)</a><span>·</span><a href="assets/site/ArsNova-Agens-Pitch-Deck-web.pdf" target="_blank" rel="noopener">Pitch Deck (PDF)</a></div>
+  </div>
+</section>
+</main>
+
 <!-- ==================== FOOTER ==================== -->
 <footer>
   <div class="wrap">
@@ -433,6 +506,8 @@
         <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/CHANGELOG.md" target="_blank" rel="noopener">CHANGELOG</a>
         <a href="https://github.com/YSCTG/ArsNova-Agens/blob/master/SECURITY.md" target="_blank" rel="noopener">SECURITY</a>
         <a href="https://github.com/YSCTG/ArsNova-Agens/issues" target="_blank" rel="noopener">Issues</a>
+        <a href="#faq">FAQ</a>
+        <a href="#en">English</a>
       </div>
     </div>
     <div class="foot-bottom">
