@@ -114,7 +114,7 @@ release 14.1 and have not regressed since; the self check is measured on every r
 | Cold start (`am start -W`) | **321 / 330 / 424 ms** |
 | PSS at idle | **74 MB** |
 | APK size | **~190 MB** (bundled toolchain + office rendering engine) |
-| On-device self check | **19/19 in about 250 ms** |
+| On-device self check | **all checks pass in about 250 ms** |
 | Context compaction | `1,200,463 → 61,223 characters` |
 
 `dev_selfcheck` is a tool, not a script you run on a PC. It generates a docx / xlsx / pptx /
@@ -133,9 +133,11 @@ is not restated.
 message is injected at the next safe point (after the current tool returns, before the next
 model call) instead of interrupting the work.
 
-**Three guards, each for a different failure.** The same tool and arguments four times in a
-row, five identical tool results in a row, or $0.15 spent in one turn — each stops the run
-and says why. A hard cap of 80 model round-trips sits behind them.
+**Two loop guards, plus a turn cap.** The same tool and arguments four times in a row, or
+five identical tool results in a row — either stops the run and says why. Behind them sits
+a model round-trip cap: 60 by default with the `loop` package (`max_turns` setting), and a
+hard ceiling of 400 when that package is off. Cost is metered and shown per turn; it is not
+auto-capped — pick a cheaper model or set your provider's own quota if you want a hard budget.
 
 **Interrupted turns resume themselves.** If the process dies mid-task, the next launch
 notices the dangling tool call, patches a placeholder result, and continues without a tap.
@@ -404,7 +406,7 @@ Releases up to **v34.7** were MIT and stay MIT for anyone who already has them
 | 冷启动（`am start -W`） | **321 / 330 / 424 ms** |
 | 空闲 PSS | **74 MB** |
 | APK | **约 190 MB**（内置工具链 + 文档渲染引擎） |
-| 端上自检 | **19/19，约 250 ms** |
+| 端上自检 | **全部通过，约 250 ms** |
 | 上下文压缩 | `1,200,463 → 61,223 字符` |
 
 `dev_selfcheck` 是个工具，不是电脑上跑的脚本。它会真的生成 docx / xlsx / pptx / pdf /
@@ -419,8 +421,9 @@ WAV 头按小端读出 44100、m4a 和 mp4 第 4 字节是 `ftyp`。另外还跑
 **跑着的时候可以插话。** 在输入框打字，发送键会变成 `↪`，消息在下一个安全点注入
 （当前工具返回之后、下一次模型请求之前），不打断正在做的事。
 
-**三道闸，各管一种病。** 同一工具同一参数连续四次、工具结果连续五次完全相同、
-单轮花掉 $0.15 —— 任意一条触发都会停下并说明原因。最后还有 80 轮往返的硬上限。
+**两道循环闸 + 轮次上限，各管一种病。** 同一工具同一参数连续四次、工具结果连续五次完全相同 ——
+任意一条触发都会停下并说明原因。后面还有模型往返轮次上限：默认开 `loop` 包时 60 轮（`max_turns` 可配），
+关掉时硬上限 400。花费按轮计量并展示，**不设自动熔断** —— 想硬控预算就选便宜的模型，或在服务商那边设额度。
 
 **被打断的回合会自己接上。** 进程中途死掉，下次启动会发现悬空的工具调用，补一条占位结果，
 然后继续，不用你点任何东西。

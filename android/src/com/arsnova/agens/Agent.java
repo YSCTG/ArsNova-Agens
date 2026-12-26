@@ -218,6 +218,8 @@ public final class Agent {
     /** 会话开始时冻结的档位：账本要显示"这一轮真正有哪些工具"，不是此刻的实时状态。 */
     private final String frozenTiers;
     private volatile boolean cancelled;
+    /** 当前工具调用跑在哪个工作线程上（取消时要精确杀它名下的子进程，见 Shell.killFor）。 */
+    private volatile Thread toolThread;
     /** 当前是否正在跑一轮：决定新一轮要不要清中止状态。 */
     private volatile boolean turnRunning;
     /** 上一次请求实际发出去的 prompt token，用来判断要不要压缩。 */
@@ -704,7 +706,7 @@ public final class Agent {
         if (reason != null && cancelReason == null) cancelReason = reason;
         cancelled = true;
         client.cancel();
-        Shell.killCurrent();      // 正在跑的命令立刻掐掉，别等它自己超时
+        Shell.killFor(toolThread);      // 正在跑的命令立刻掐掉（只杀本会话当前工具的子进程）
     }
 
     public DeepSeekClient.Usage usage() { return sessionUsage; }
@@ -1654,47 +1656,53 @@ public final class Agent {
         });
         t.setDaemon(true);
         t.start();
-        long waited = 0;
-        while (t.isAlive() && waited < TOOL_TIMEOUT_MS) {
-            try { t.join(200); } catch (InterruptedException ignored) {}
-            waited += 200;
-            if (cancelled) { Shell.killCurrent(); return "已取消。"; }
-        }
-        if (t.isAlive()) {
-            return "错误：工具 " + name + " 超过 " + (TOOL_TIMEOUT_MS / 1000)
-                    + " 秒没有返回，已放弃这次调用。换个更小的做法，或者告诉用户这一步卡住了。";
-        }
-        if (err[0] != null) return "错误：" + err[0];
-        // 插件可视化输出：AN_UI:<path>
+        toolThread = t;
         try {
-            String r0 = box[0];
-            if (r0 != null) {
-                int at = r0.indexOf("AN_UI:");
-                if (at >= 0) {
-                    String path = r0.substring(at + "AN_UI:".length()).trim();
-                    int nl = path.indexOf('\n');
-                    if (nl > 0) path = path.substring(0, nl).trim();
-                    java.io.File f = new java.io.File(path);
-                    if (f.isFile()) {
-                        java.util.List<String> one = new java.util.ArrayList<>();
-                        // "ui|" 前缀 = 插件显式要求挂卡片（不受"回答里是否点名"限制）
-                        one.add("ui|" + path);
-                        listener.onFilesTouched(one);
+            long waited = 0;
+            while (t.isAlive() && waited < TOOL_TIMEOUT_MS) {
+                try { t.join(200); } catch (InterruptedException ignored) {}
+                waited += 200;
+                if (cancelled) { Shell.killFor(t); return "已取消。"; }
+            }
+            if (t.isAlive()) {
+                Shell.killFor(t);      // 看门狗放弃等待时也把子进程掐掉，别让它留在后台继续跑
+                return "错误：工具 " + name + " 超过 " + (TOOL_TIMEOUT_MS / 1000)
+                        + " 秒没有返回，已放弃这次调用。换个更小的做法，或者告诉用户这一步卡住了。";
+            }
+            if (err[0] != null) return "错误：" + err[0];
+            // 插件可视化输出：AN_UI:<path>
+            try {
+                String r0 = box[0];
+                if (r0 != null) {
+                    int at = r0.indexOf("AN_UI:");
+                    if (at >= 0) {
+                        String path = r0.substring(at + "AN_UI:".length()).trim();
+                        int nl = path.indexOf('\n');
+                        if (nl > 0) path = path.substring(0, nl).trim();
+                        java.io.File f = new java.io.File(path);
+                        if (f.isFile()) {
+                            java.util.List<String> one = new java.util.ArrayList<>();
+                            // "ui|" 前缀 = 插件显式要求挂卡片（不受"回答里是否点名"限制）
+                            one.add("ui|" + path);
+                            listener.onFilesTouched(one);
+                        }
                     }
                 }
-            }
-        } catch (Throwable ignored) {}
-        String done = box[0] == null ? "" : box[0];
-        // 工具跑完：post_tool 钩子可以补一句提醒（改不结果，只追加）
-        try {
-            org.json.JSONObject after = new org.json.JSONObject();
-            after.put("event", "tool.after");
-            after.put("tool", name);
-            after.put("args", args);
-            String note = PluginHooks.after(ctx, after);
-            if (note != null && !note.isEmpty()) done = done + "\n\n[插件提醒] " + note;
-        } catch (Throwable ignored) {}
-        return done;
+            } catch (Throwable ignored) {}
+            String done = box[0] == null ? "" : box[0];
+            // 工具跑完：post_tool 钩子可以补一句提醒（改不结果，只追加）
+            try {
+                org.json.JSONObject after = new org.json.JSONObject();
+                after.put("event", "tool.after");
+                after.put("tool", name);
+                after.put("args", args);
+                String note = PluginHooks.after(ctx, after);
+                if (note != null && !note.isEmpty()) done = done + "\n\n[插件提醒] " + note;
+            } catch (Throwable ignored) {}
+            return done;
+        } finally {
+            if (toolThread == t) toolThread = null;
+        }
     }
     private String execute(String name, String argsJson) {
         try {

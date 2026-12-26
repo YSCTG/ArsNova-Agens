@@ -35,6 +35,7 @@ $files = @(
     (Join-Path $src 'Policy.java'),
     (Join-Path $src 'ToolPolicy.java'),
     (Join-Path $src 'Run.java'),
+    (Join-Path $src 'ProcRegistry.java'),
     (Join-Path $src 'Prefs.java'),
     (Join-Path $Here 'PolicyVsTest.java')
 )

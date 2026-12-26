@@ -1,4 +1,5 @@
 import com.arsnova.agens.Policy;
+import com.arsnova.agens.ProcRegistry;
 import com.arsnova.agens.Run;
 import com.arsnova.agens.ToolPolicy;
 
@@ -51,6 +52,28 @@ public class PolicyVsTest {
                 .matcher(src);
         while (g.find()) out.add(g.group(1));
         return out;
+    }
+
+    /** 假进程：只为了验证 ProcRegistry 的取消语义（不真的起子进程）。 */
+    static final class FakeProc extends Process {
+        volatile boolean killed = false;
+        public java.io.OutputStream getOutputStream() { return null; }
+        public java.io.InputStream getInputStream() { return null; }
+        public java.io.InputStream getErrorStream() { return null; }
+        public int waitFor() { return 0; }
+        public int exitValue() { return 0; }
+        public void destroy() { killed = true; }
+        public Process destroyForcibly() { killed = true; return this; }
+    }
+
+    static String sha256File(String path) {
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            byte[] d = md.digest(java.nio.file.Files.readAllBytes(new java.io.File(path).toPath()));
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Throwable ignored) { return null; }
     }
 
     /** 某个 PkgTool 子类 capability() 的字面量（按 "class X extends Kernel.PkgTool" 定位）。 */
@@ -198,6 +221,46 @@ public class PolicyVsTest {
         eq("safe ls", Run.dangerousCommand("ls -la /sdcard"), false);
         eq("safe echo rm", Run.dangerousCommand("echo rm"), false);
         eq("safe find name", Run.dangerousCommand("find /sdcard -name '*.tmp'"), false);
+        // H-5：AbTools.EXPECT_SHA256 必须等于 android/assets/abt.zip 的 SHA-256（换包必须同步常量）；
+        // 并且不能再有第三方代理回退。
+        String abSrc = fileText("AbTools.java");
+        java.util.regex.Matcher am = java.util.regex.Pattern
+                .compile("EXPECT_SHA256\\s*=\\s*\"([0-9a-fA-F]{64})\"")
+                .matcher(abSrc);
+        String abWant = am.find() ? am.group(1).toLowerCase() : null;
+        eq("AbTools.EXPECT_SHA256 present", abWant != null && abWant.length() == 64, true);
+        eq("AbTools has no third-party proxy URL", abSrc.contains("https://gh-proxy"), false);
+        java.io.File abRoot = new java.io.File(srcDir()).getParentFile().getParentFile()
+                .getParentFile().getParentFile();
+        java.io.File abZip = new java.io.File(new java.io.File(abRoot, "assets"), "abt.zip");
+        eq("abt.zip present", abZip.isFile(), true);
+        if (abZip.isFile()) {
+            eq("abt.zip matches EXPECT_SHA256", sha256File(abZip.getAbsolutePath()), abWant);
+        }
+        // H-4：ProcRegistry 按「发起线程」精确取消（并发会话互不误杀）
+        FakeProc p1 = new FakeProc();
+        ProcRegistry.track(p1);
+        eq("registry tracks current thread", ProcRegistry.size(), 1);
+        eq("killFor(other thread) does nothing", ProcRegistry.killFor(new Thread()), false);
+        eq("other-thread kill leaves process alive", p1.killed, false);
+        eq("killFor(owner) kills", ProcRegistry.killFor(Thread.currentThread()), true);
+        eq("killed flag set", p1.killed, true);
+        eq("registry empty after kill", ProcRegistry.size(), 0);
+        final FakeProc pA = new FakeProc();
+        final Thread worker = new Thread(new Runnable() {
+            @Override public void run() { ProcRegistry.track(pA); }
+        });
+        worker.start();
+        try { worker.join(2000); } catch (InterruptedException ignored) {}
+        ProcRegistry.killCurrent();   // 主线程取消：不能误杀 worker 线程名下的进程
+        eq("killCurrent does not kill other thread's proc", pA.killed, false);
+        // 注意：worker 线程已退出，但 map 的 key 仍是那个 Thread 对象
+        eq("killFor(worker) kills its own proc", ProcRegistry.killFor(worker), true);
+        eq("worker proc killed", pA.killed, true);
+        FakeProc p2 = new FakeProc();
+        ProcRegistry.track(p2);
+        ProcRegistry.untrack(p2);
+        eq("untrack removes", ProcRegistry.size(), 0);
         System.out.println(pass + " pass, " + fail + " fail");
         System.exit(fail == 0 ? 0 : 1);
     }

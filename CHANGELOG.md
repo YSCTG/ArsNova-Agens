@@ -27,9 +27,31 @@
   只收普通 `.apk` 文件，推送前后 `rm -rf` 暂存位；`Kernel.gateTarget` 给 `schedule.add` 显示 prompt + 频率、
   给 `import_key` / `app_run` 显示真实文件 / 工作区路径；`Run.dangerousCommand` 先去引号再匹配，并补齐
   `rm -rf -- /sdcard/…`、`rm -rf --no-preserve-root …`、`find /sdcard/… -delete` 形式。
-- 测试：`PolicyVsTest` 50 → 112 条（新增 `ToolPolicy` 的 adb 动作→能力映射、路径 / 包名 / 组件名白名单、
+- 测试：`PolicyVsTest` 50 → 126 条（新增 `ToolPolicy` 的 adb 动作→能力映射、路径 / 包名 / 组件名白名单、
   `schedule.add` / `pkg.*` 断言、具体工具能力声明的源码级哨兵（`plugin_dsh_probe` → `code.exec` 等）、
-  `Run.dangerousCommand` 引号 / `--` / `find -delete` 用例）。
+  `Run.dangerousCommand` 引号 / `--` / `find -delete` 用例、`ProcRegistry` 按线程取消、
+  `AbTools.EXPECT_SHA256` 与 `abt.zip` 一致性）。
+
+### Fixed（2026-12-26 总检查报告 · 其余 High H-4 ~ H-8）
+
+- **H-4 `Shell.run / runIn` 超时失效、停止按钮杀不掉 `sh`**：统一到一个 `Shell.exec`——先登记进程
+  （新 `ProcRegistry`，按发起线程索引），两个读线程持续排空 stdout / stderr，主线程 `waitFor(timeoutMs)`，
+  超时 `destroyForcibly()`；`Agent.cancel` / `executeGuarded` 用 `Shell.killFor(工具线程)` 精确杀掉本会话
+  子进程（看门狗超时也杀），并发会话互不误杀；`Python.run` / `Run.runProcess` 同样登记，可被停止键取消。
+- **H-5 AbTools 下载工具链无哈希校验**：`AbTools` 硬编码 `abt.zip` 的 SHA-256 与精确大小，APK 自带资产、
+  缓存包、下载包都必须命中校验才解压，删除第三方 `gh-proxy.org` 回退，解压加条目数 / 单条 / 总量上限；
+  `build-apk.ps1` 加守卫（`abt.zip` 哈希必须等于 `AbTools.EXPECT_SHA256`）；`tools/fetch-lok.ps1`
+  对 LibreOffice APK 加固定 SHA-256 / 大小校验（取自 F-Droid 官方索引）。
+- **H-6 对外口径「单轮 $0.15 熔断 + 80 轮硬上限」不存在**：README 中英、落地页 FAQ 与其 JSON-LD 改为
+  如实描述：两道循环闸（同调用 ×4 / 同结果 ×5）+ 轮次上限（`loop` 包默认 60，关掉时硬上限 400，可配）；
+  花费按轮计量展示、不设自动熔断。
+- **H-7 路演 PDF 缺页 / 分步帧重复**：`deck/tools/build_html.py` 的隐藏规则改为按帧限定
+  （每个 build 帧 `data-build-id`，逗号分隔的每个选择器都加前缀；final 帧不再被隐藏），并加生成期断言；
+  重渲 34 帧（10 对相邻帧哈希全部不同，`--check` 0 越界）→ 重建 PPTX（validate 通过）/ 24 页 PDF /
+  预览图；更新落地页 web PDF 与 6 张缩略图、桌面副本；第 13 页真机图换成 v101.99 当前界面（主界面 /
+  三档权限 / 虚拟屏确认框），「19/19」改为「全部通过」。
+- **H-8 落地页「真机实拍」旧图**：移除 5 张 DSHS 原型旧图，换为真机 v101.99 实拍 3 张（主界面、
+  三档权限设置、虚拟屏授权确认框），图注只写画面能证明的内容；README / 落地页自检「19/19」改为「全部通过」。
 
 ## [101.100] — 2026-12-20
 

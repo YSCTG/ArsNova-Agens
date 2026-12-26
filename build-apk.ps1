@@ -84,6 +84,25 @@ if (-not (Test-Path $Keystore)) {
     Write-Host "[1/7] reuse signing key"
 }
 
+# ---- 1b. abt.zip hash guard (H-5) ----
+# AbTools.EXPECT_SHA256 must match android/assets/abt.zip; both the in-APK assets
+# path and the release fallback download are verified against this constant at runtime.
+$AbZip = Join-Path $Proj "assets\abt.zip"
+$AbToolsSrc = Join-Path $Proj "src\com\arsnova\agens\AbTools.java"
+if ((Test-Path $AbZip) -and (Test-Path $AbToolsSrc)) {
+    $abSrc = Get-Content $AbToolsSrc -Raw -Encoding UTF8
+    if ($abSrc -match 'EXPECT_SHA256\s*=\s*"([0-9a-fA-F]{64})"') {
+        $wantSha = $Matches[1].ToLowerInvariant()
+        $gotSha = (Get-FileHash -Algorithm SHA256 -Path $AbZip).Hash.ToLowerInvariant()
+        if ($gotSha -ne $wantSha) {
+            throw "abt.zip SHA-256 mismatch: file=$gotSha  AbTools.EXPECT_SHA256=$wantSha (update the constant when replacing android/assets/abt.zip)"
+        }
+        Write-Host "  [ok] abt.zip sha256 matches AbTools.EXPECT_SHA256"
+    } else {
+        throw "AbTools.java has no EXPECT_SHA256 constant"
+    }
+}
+
 # —— 守卫：dex 包要调宿主的 *Pub 方法，包私有会 IllegalAccessError ——
 $bad = @()
 foreach ($f in Get-ChildItem android\src\com\arsnova\agens\*.java) {

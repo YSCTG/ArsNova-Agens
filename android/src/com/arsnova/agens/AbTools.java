@@ -31,12 +31,20 @@ public final class AbTools {
     private static final String TAG = "ARN";
     private static final String ZIP = "abt.zip";
     /** 工具链发布地址（兜底：主路径是 APK 自带的 assets/abt.zip）；跟着 App 版本走，改版本时同步。
-     * 从 101.100 起 tools/release.ps1 会把 android/assets/abt.zip 一起挂到每个 release 上。 */
+     * 从 101.100 起 tools/release.ps1 会把 android/assets/abt.zip 一起挂到每个 release 上。
+     * 2026-12-26（H-5）：去掉第三方 gh-proxy.org 回退；下载内容必须命中下面的 SHA-256 才解压。 */
     private static final String[] URLS = {
             "https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.100/abt.zip",
-            "https://gh-proxy.org/https://github.com/YSCTG/ArsNova-Agens/releases/download/v101.100/abt.zip",
     };
-    private static final long EXPECT_SIZE = 24541944;   // 约 16.5 MB
+    /** abt.zip 的精确长度与 SHA-256（= android/assets/abt.zip；build-apk.ps1 有守卫，换包必须同步这里）。 */
+    private static final long EXPECT_SIZE = 24541944;
+    private static final String EXPECT_SHA256 =
+            "66bfca03ed6daf4465f8b8c93121848a3826ad97911a9cbca092bca6527db09e";
+
+    /** 解压上限：条目数 / 单条 / 总量（防 zip 炸弹）。 */
+    private static final int MAX_ENTRIES = 1000;
+    private static final long MAX_ENTRY_BYTES = 128L * 1024 * 1024;
+    private static final long MAX_TOTAL_BYTES = 256L * 1024 * 1024;
 
     private AbTools() {}
 
@@ -96,7 +104,8 @@ public final class AbTools {
                 zipLooksOld = !VERSION.equals(v);
                 zf.close();
             } catch (Throwable ignored) {}
-            if (!zip.isFile() || zip.length() < EXPECT_SIZE / 2 || zipLooksOld) {
+            if (!zip.isFile() || zip.length() != EXPECT_SIZE
+                    || !EXPECT_SHA256.equalsIgnoreCase(sha256(zip)) || zipLooksOld) {
                 String err = download(zip);
                 if (err != null) return err;
             }
@@ -111,44 +120,29 @@ public final class AbTools {
     }
 
 
-    /** 从 APK 的 assets/abt.zip 直接解压；成功返回 true。 */
+    /** 从 APK 的 assets/abt.zip 直接解压；成功返回 true。先校验 SHA-256（与下载用同一个常量）。 */
     private static boolean extractFromAssets(Context c, File dir) {
-        java.io.FileOutputStream os = null;
+        File tmp = new File(c.getFilesDir(), ZIP + ".asset");
         try {
             java.io.InputStream in = c.getAssets().open(ZIP);
-            File tmp = new File(c.getFilesDir(), ZIP + ".asset");
-            os = new java.io.FileOutputStream(tmp);
+            java.io.FileOutputStream os = new java.io.FileOutputStream(tmp);
             byte[] buf = new byte[64 * 1024];
             int n;
             while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
             os.close();
-            os = null;
             in.close();
-            // 复用同一套解压逻辑
-            java.util.zip.ZipFile zf = new java.util.zip.ZipFile(tmp);
-            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
-            while (en.hasMoreElements()) {
-                java.util.zip.ZipEntry e = en.nextElement();
-                if (e.isDirectory()) continue;
-                if (!Zipx.safe(dir, e.getName())) continue;   // Zip Slip：条目名带 ../ 或绝对路径的丢弃
-                File f = new File(dir, e.getName());
-                File parent = f.getParentFile();
-                if (parent != null && !parent.isDirectory()) parent.mkdirs();
-                java.io.InputStream zi = zf.getInputStream(e);
-                java.io.FileOutputStream zo = new java.io.FileOutputStream(f);
-                int m;
-                byte[] b2 = new byte[64 * 1024];
-                while ((m = zi.read(b2)) > 0) zo.write(b2, 0, m);
-                zo.close();
-                zi.close();
+            if (tmp.length() != EXPECT_SIZE || !EXPECT_SHA256.equalsIgnoreCase(sha256(tmp))) {
+                Log.w(TAG, "安装包内 abt.zip 与 EXPECT_SHA256 不符（长度 " + tmp.length() + "），拒绝解压");
+                return false;
             }
-            zf.close();
-            tmp.delete();
+            extract(tmp, dir);   // 和下载包共用同一套 Zip Slip / 大小上限检查
             return true;
         } catch (Throwable t) {
             Log.i(TAG, "安装包内没有工具链（回退到下载）: " + t);
-            if (os != null) try { os.close(); } catch (Throwable ignored) {}
             return false;
+        } finally {
+            //noinspection ResultOfMethodCallIgnored
+            tmp.delete();
         }
     }
 
@@ -174,8 +168,13 @@ public final class AbTools {
                 while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
                 os.close();
                 in.close();
-                if (out.length() > EXPECT_SIZE / 2) return null;
-                last = new Exception("下载不完整 " + out.length());
+                long len = out.length();
+                String got = sha256(out);
+                if (len == EXPECT_SIZE && EXPECT_SHA256.equalsIgnoreCase(got)) return null;
+                //noinspection ResultOfMethodCallIgnored
+                out.delete();
+                last = new Exception("校验失败（长度 " + len + "，sha256 "
+                        + (got == null ? "?" : got.substring(0, 12) + "…") + "）");
             } catch (Exception e) {
                 last = e;
             } finally {
@@ -185,25 +184,61 @@ public final class AbTools {
         return "错误：工具链下载失败（" + (last == null ? "未知" : last.getMessage()) + "）";
     }
 
+    /** 文件 SHA-256（小写十六进制）；出错返回 null。纯 JCA，不依赖 Android。 */
+    static String sha256(File f) {
+        java.io.FileInputStream in = null;
+        try {
+            java.security.MessageDigest md = java.security.MessageDigest.getInstance("SHA-256");
+            in = new java.io.FileInputStream(f);
+            byte[] buf = new byte[64 * 1024];
+            int n;
+            while ((n = in.read(buf)) > 0) md.update(buf, 0, n);
+            byte[] d = md.digest();
+            StringBuilder sb = new StringBuilder();
+            for (byte b : d) sb.append(String.format("%02x", b));
+            return sb.toString();
+        } catch (Throwable t) {
+            return null;
+        } finally {
+            if (in != null) try { in.close(); } catch (Throwable ignored) {}
+        }
+    }
+
     private static void extract(File zip, File dir) throws Exception {
         java.util.zip.ZipFile zf = new java.util.zip.ZipFile(zip);
-        java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
-        byte[] buf = new byte[64 * 1024];
-        while (en.hasMoreElements()) {
-            java.util.zip.ZipEntry e = en.nextElement();
-            if (e.isDirectory()) continue;
-            if (!Zipx.safe(dir, e.getName())) continue;   // Zip Slip：条目名带 ../ 或绝对路径的丢弃
-            File f = new File(dir, e.getName());
-            File parent = f.getParentFile();
-            if (parent != null && !parent.isDirectory()) parent.mkdirs();
-            InputStream in = zf.getInputStream(e);
-            FileOutputStream os = new FileOutputStream(f);
-            int n;
-            while ((n = in.read(buf)) > 0) os.write(buf, 0, n);
-            os.close();
-            in.close();
+        try {
+            java.util.Enumeration<? extends java.util.zip.ZipEntry> en = zf.entries();
+            byte[] buf = new byte[64 * 1024];
+            int entries = 0;
+            long total = 0;
+            while (en.hasMoreElements()) {
+                java.util.zip.ZipEntry e = en.nextElement();
+                if (e.isDirectory()) continue;
+                if (++entries > MAX_ENTRIES) throw new Exception("abt.zip 条目数超出上限 " + MAX_ENTRIES);
+                if (!Zipx.safe(dir, e.getName())) continue;   // Zip Slip：条目名带 ../ 或绝对路径的丢弃
+                File f = new File(dir, e.getName());
+                File parent = f.getParentFile();
+                if (parent != null && !parent.isDirectory()) parent.mkdirs();
+                InputStream in = zf.getInputStream(e);
+                FileOutputStream os = new FileOutputStream(f);
+                long one = 0;
+                int n;
+                while ((n = in.read(buf)) > 0) {
+                    one += n;
+                    total += n;
+                    if (one > MAX_ENTRY_BYTES || total > MAX_TOTAL_BYTES) {
+                        os.close();
+                        in.close();
+                        throw new Exception("abt.zip 解压超出上限（防 zip 炸弹）");
+                    }
+                    os.write(buf, 0, n);
+                }
+                os.close();
+                in.close();
+            }
+        } finally {
+            zf.close();
         }
-        zf.close();
     }
 
     private static void deleteTree(File f) {

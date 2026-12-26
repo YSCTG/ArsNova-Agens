@@ -197,6 +197,7 @@ public final class Python {
         ensureSite(c);      // 预装的第三方包（幂等，有自己的标记）
         long t0 = System.currentTimeMillis();
         File script = new File(home(c), "tmp/run_" + System.currentTimeMillis() + ".py");
+        Process proc = null;
         try {
             FileOutputStream os = new FileOutputStream(script);
             os.write(code.getBytes("UTF-8"));
@@ -231,6 +232,8 @@ public final class Python {
             pb.redirectErrorStream(true);
 
             final Process p = pb.start();
+            proc = p;
+            ProcRegistry.track(p);      // 登记给取消路径：停止按钮 / 工具看门狗能把它掐掉（H-4）
             final StringBuilder sb = new StringBuilder();
             Thread reader = new Thread(new Runnable() {
                 @Override public void run() {
@@ -258,6 +261,7 @@ public final class Python {
         } catch (Exception ex) {
             return new Result(-1, "运行失败：" + ex.getMessage(), System.currentTimeMillis() - t0);
         } finally {
+            ProcRegistry.untrack(proc);
             //noinspection ResultOfMethodCallIgnored
             script.delete();
         }

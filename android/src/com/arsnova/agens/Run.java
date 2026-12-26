@@ -38,6 +38,7 @@ public final class Run {
         Process proc = null;
         try {
             proc = pb.start();
+            ProcRegistry.track(proc);   // 登记给取消路径（H-4：node / npm / workflow_script 也能被停止键掐掉）
             final Process p = proc;
             final StringBuilder buf = sb;
             Thread reader = new Thread(new Runnable() {
@@ -66,6 +67,7 @@ public final class Run {
         } catch (Exception e) {
             return "错误：启动失败 " + e.getMessage();
         } finally {
+            ProcRegistry.untrack(proc);
             if (proc != null && proc.isAlive()) proc.destroyForcibly();
         }
     }

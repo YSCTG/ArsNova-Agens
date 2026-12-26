@@ -13,6 +13,10 @@ $ErrorActionPreference = "Stop"
 [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
 $root = Split-Path -Parent $PSScriptRoot
 $apkUrl = "https://f-droid.org/repo/org.documentfoundation.libreoffice_135.apk"
+# 2026-12-26 (H-5)：固定版本 + SHA-256 / 大小校验（取自 F-Droid 官方索引 index-v1.json）。
+# 这个 APK 里的 .so 与 classes2.dex 会直接打进我们的 APK，下载/缓存被换过就必须停下。
+$apkSha256 = "E921BFB14170824572EB1E33643538803681226427948C245084F5E6356C3775"
+$apkSize   = 87531289
 $work = Join-Path $root "build\lok-src"
 New-Item -ItemType Directory -Force -Path $work | Out-Null
 $apk = Join-Path $work "viewer.apk"
@@ -24,6 +28,12 @@ if (-not (Test-Path $apk)) {
     } else {
         Invoke-WebRequest -Uri $apkUrl -OutFile $apk -TimeoutSec 1800 -UseBasicParsing
     }
+}
+$gotSize = (Get-Item $apk).Length
+$gotHash = (Get-FileHash -Algorithm SHA256 -Path $apk).Hash
+if ($gotSize -ne $apkSize -or $gotHash -ne $apkSha256) {
+    Remove-Item -Force $apk -ErrorAction SilentlyContinue
+    throw "LOK APK 校验失败：size=$gotSize (want $apkSize) sha256=$gotHash (want $apkSha256)；已删除缓存，重跑会重新下载"
 }
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
